@@ -409,7 +409,7 @@ function Invoke-PackagesPhase {
                             -ArgumentList @($package.Id)
                     }
                     'Python' {
-                        New-DevConfigStep -Name 'PythonCleanup' -Description 'Remove Python runtimes and uninstall Python (user, machine, and MSIX)' -BestEffort `
+                        New-DevConfigStep -Name 'PythonCleanup' -Description 'Remove Python runtimes and uninstall Python (user, machine, and MSIX)' -BestEffort -SkipIds $packageIds `
                             -Check { param($Id, $Ids) Test-DevConfigPythonRemoved -Ids $Ids } `
                             -Apply { param($Id, $Ids) Remove-DevConfigPython -ManagerId $Id -Ids $Ids } `
                             -ArgumentList @($package.Id, @(@($package.Id) + $package.AdditionalUninstallIds))
@@ -448,6 +448,7 @@ function Invoke-PackagesPhase {
                 -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'])
             if ($package['PythonVersion']) {
                 New-DevConfigStep -Name 'PythonRuntime' -Description "pymanager install $($package.PythonVersion)" -BestEffort `
+                    -SkipIds (@(Get-DevConfigSkipId -Name 'PythonRuntime') + (Get-DevConfigPackageSkipIds -Package $package)) `
                     -Check { param($Version) Test-DevConfigPythonRuntime -Version $Version } `
                     -Apply { param($Version) Install-DevConfigPythonRuntime -Version $Version } `
                     -ArgumentList @($package.PythonVersion)

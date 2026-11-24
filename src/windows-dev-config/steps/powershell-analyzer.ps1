@@ -349,7 +349,7 @@ function Set-DevConfigPowerShellAnalyzerSettings {
 function Invoke-PowerShellAnalyzerPhase {
     Show-DevConfigPhaseHeader
     $steps = @(
-        New-DevConfigStep -Name 'PowerShellAnalyzerSettings' -Description 'Configure PSScriptAnalyzer in VS Code.' `
+        New-DevConfigStep -Name 'PowerShellAnalyzerSettings' -Description 'Configure PSScriptAnalyzer in VS Code.' -PackageIds 'Microsoft.VisualStudioCode' `
             -Check { Test-DevConfigPowerShellAnalyzerSettings } `
             -Apply { Set-DevConfigPowerShellAnalyzerSettings }
     )
