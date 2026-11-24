@@ -11,7 +11,8 @@ foreach ($helper in @('_console', '_step-runner', '_elevation', '_reboot-resume'
         '_retry', '_terminal', '_winget', '_pwsh-bootstrap', '_workload')) {
     . (Join-Path $stepsDir "$helper.ps1")
 }
-foreach ($phase in @('prerequisites', 'registry-system', 'terminal', 'packages', 'wsl')) {
+foreach ($phase in @('prerequisites', 'registry-system', 'registry-explorer', 'terminal', 'powershell-profile', 'copilot', 'packages', 'wsl',
+        'typescript', 'vscode-extensions', 'powershell-analyzer')) {
     . (Join-Path $stepsDir "$phase.ps1")
 }
 
@@ -117,7 +118,10 @@ function Invoke-Phase {
     return @(Invoke-DevConfigWorkloadPhase -Phase $Phase -OrchestratorPath $orchestrator 6>&1 | ForEach-Object { "$_" })
 }
 $registrySystemPhase = @{ File = 'registry-system.ps1'; Function = 'Invoke-RegistrySystemPhase'; Title = 'System settings' }
+$registryExplorerPhase = @{ File = 'registry-explorer.ps1'; Function = 'Invoke-RegistryExplorerPhase'; Title = 'File Explorer tweaks' }
 $terminalPhase = @{ File = 'terminal.ps1'; Function = 'Invoke-TerminalPhase'; Title = 'Windows Terminal' }
+$powerShellProfilePhase = @{ File = 'powershell-profile.ps1'; Function = 'Invoke-PowerShellProfilePhase'; Title = 'PowerShell profile' }
+$copilotPhase = @{ File = 'copilot.ps1'; Function = 'Invoke-CopilotPhase'; Title = 'GitHub Copilot' }
 $wslPhase = @{ File = 'wsl.ps1'; Function = 'Invoke-WslPhase'; Title = 'WSL + Ubuntu' }
 function New-PackagesPhase([string[]] $Packages) {
     @{ File = 'packages.ps1'; Function = 'Invoke-PackagesPhase'; Title = 'Packages'; Parameters = @{ Packages = $Packages } }
@@ -143,9 +147,9 @@ $contractIds = @(
     'copilot/GitHubCopilotProfile', 'copilot/WinUITemplates', 'copilot/WinSkillsMarketplace', 'copilot/WinUIPlugin'
     'copilot/CopilotFragmentCleanup', 'copilot/WinUIPluginCleanup', 'copilot/WinSkillsMarketplaceCleanup', 'copilot/WinUITemplatesCleanup'
     'wsl/WslComponents', 'wsl/WslUbuntu', 'wsl/WslFirstRun', 'wsl/WslCleanup'
-    'packages/PowerToysAOT'
+    'packages/PowerToysAOT', 'packages/PythonRuntime'
     'Microsoft.WindowsTerminal', 'Microsoft.IntelligentTerminal', 'Microsoft.PowerShell', 'Git.Git', 'GitHub.cli'
-    'Microsoft.AzureCLI', 'GitHub.Copilot', 'Microsoft.VisualStudioCode', 'Microsoft.DotNet.SDK.10', 'Python.Python.3.14'
+    'Microsoft.AzureCLI', 'GitHub.Copilot', 'Microsoft.VisualStudioCode', 'Microsoft.DotNet.SDK.10', 'Python.PythonInstallManager'
     'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.arm64', 'astral-sh.uv', 'OpenJS.NodeJS.LTS'
     'CoreyButler.NVMforWindows', 'Microsoft.Coreutils', 'JanDeDobbeleer.OhMyPosh', 'Microsoft.WinAppCli', 'Microsoft.PowerToys'
 )
@@ -286,6 +290,59 @@ Check 'A skipped package is never installed, and its settings stay untouched' {
     Reset-Fakes -Skip @('Git.Git') -Action Full
     $null = Invoke-Phase (New-PackagesPhase @('Git'))
     Assert ($script:Calls.Count -eq 0) "Skipping every package must also skip WinGet setup: $($script:Calls -join '; ')"
+}
+
+Check 'Uninstall leaves skipped display settings out of ExplorerDisplayReset' {
+    function Reset-DevConfigExplorerDisplay {
+        param([string[]] $Settings, [switch] $CheckOnly)
+        $script:Calls.Add("display $(if ($CheckOnly) { 'check' } else { 'reset' }) $($Settings -join ',')")
+        return $false
+    }
+    Reset-Fakes -Skip @('registry-explorer/ShowHiddenFiles') -Action Uninstall
+    $null = Invoke-Phase $registryExplorerPhase
+    $display = @($script:Calls | Where-Object { $_ -like 'display *' } | Select-Object -Unique)
+    Assert (($display -join ';') -eq 'display check ShowFileExtensions,FullPathTitlebar;display reset ShowFileExtensions,FullPathTitlebar') "Unexpected display reset: $($display -join '; ')"
+    Assert (@($script:Calls | Where-Object { $_ -like '*\Hidden' -or $_ -like '*\Hidden=*' }).Count -eq 0) 'The skipped hidden-files setting was touched.'
+
+    Reset-Fakes -Skip @('registry-explorer/ShowHiddenFiles', 'registry-explorer/ShowFileExtensions', 'registry-explorer/FullPathTitlebar') -Action Uninstall
+    $output = Invoke-Phase $registryExplorerPhase
+    Assert (@($script:Calls | Where-Object { $_ -like 'display *' }).Count -eq 0) 'ExplorerDisplayReset must not run when all its settings are skipped.'
+    Assert (@($output | Where-Object { $_ -match '^\s+- ExplorerDisplayReset\s+skipped$' }).Count -eq 1) 'ExplorerDisplayReset must be reported as skipped.'
+}
+
+Check 'A skipped package leaves the steps that configure it in other phases alone' {
+    function Get-DevConfigCopilotFragmentDir { return 'C:\DevConfigSkipChecks\NoSuchDir' }
+    function Test-DevConfigCopilotTerminalProfile { $script:Calls.Add('copilot') }
+    function Test-DevConfigWinSkillsMarketplaceAdded { $script:Calls.Add('copilot') }
+    function Test-DevConfigWinSkillsMarketplaceRegistered { $script:Calls.Add('copilot') }
+    function Test-DevConfigWinUIPluginInstalled { $script:Calls.Add('copilot') }
+    function Get-DevConfigInstalledWinUIPlugin { $script:Calls.Add('copilot') }
+    function Test-DevConfigWinUITemplatesInstalled { $script:Calls.Add('templates'); return $true }
+    function Test-DevConfigWinUITemplatePackageInstalled { $script:Calls.Add('templates'); return $false }
+    function Test-DevConfigOhMyPoshProfileConfigured { $script:Calls.Add('ohmyposh') }
+    function Remove-DevConfigOhMyPoshProfile { $script:Calls.Add('ohmyposh') }
+    foreach ($action in @('Full', 'Uninstall')) {
+        Reset-Fakes -Skip @('GitHub.Copilot', 'JanDeDobbeleer.OhMyPosh') -Action $action
+        $output = @(Invoke-Phase $copilotPhase) + @(Invoke-Phase $powerShellProfilePhase)
+        Assert (($script:Calls -join ';') -eq 'templates') "$action touched a skipped package's configuration: $($script:Calls -join '; ')"
+        $skippedSteps = @($output | Where-Object { $_ -match '^\s+- \S+\s+skipped$' })
+        Assert ($skippedSteps.Count -eq 4) "$action must report 3 Copilot steps and the Oh My Posh step as skipped: $($skippedSteps -join '; ')"
+    }
+}
+
+Check 'A skipped package also skips the TypeScript, VS Code, and Python runtime steps that need it' {
+    function Test-DevConfigTypeScriptCompiler { $script:Calls.Add('typescript') }
+    function Test-DevConfigVSCodeExtensions { $script:Calls.Add('vscode') }
+    function Test-DevConfigPowerShellAnalyzerSettings { $script:Calls.Add('analyzer') }
+    function Test-DevConfigPythonRuntime { $script:Calls.Add('python runtime') }
+    Reset-Fakes -Skip @('OpenJS.NodeJS.LTS', 'Microsoft.VisualStudioCode', 'Python.PythonInstallManager') -Action Full
+    $output = @(Invoke-Phase @{ File = 'typescript.ps1'; Function = 'Invoke-TypeScriptPhase'; Title = 'TypeScript' }) +
+        @(Invoke-Phase @{ File = 'vscode-extensions.ps1'; Function = 'Invoke-VSCodeExtensionsPhase'; Title = 'VS Code extensions'; Parameters = @{ Extensions = @('ms-vscode.powershell') } }) +
+        @(Invoke-Phase @{ File = 'powershell-analyzer.ps1'; Function = 'Invoke-PowerShellAnalyzerPhase'; Title = 'PSScriptAnalyzer settings' }) +
+        @(Invoke-Phase (New-PackagesPhase @('Python')))
+    Assert ($script:Calls.Count -eq 0) "A skipped package's steps were checked or run: $($script:Calls -join '; ')"
+    $skippedSteps = @($output | Where-Object { $_ -match '^\s+- \S+\s+skipped$' })
+    Assert ($skippedSteps.Count -eq 5) "Expected 5 skipped steps: $($skippedSteps -join '; ')"
 }
 
 Check 'A skipped package is not removed during Uninstall' {
