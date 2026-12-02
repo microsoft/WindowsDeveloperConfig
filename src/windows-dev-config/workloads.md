@@ -34,6 +34,20 @@ These haven't moved to one-liners yet. They run with [`winget configure`](https:
 
 If `winget configure` isn't recognized, see [Troubleshooting](../../README.md#-troubleshooting).
 
+## Packages
+
+Packages these workloads install beyond [Windows Dev Config's](./README.md#packages):
+
+| Package | winget id |
+| --- | --- |
+| Visual Studio Community 2026 | `Microsoft.VisualStudio.Community` |
+| Go | `GoLang.Go` |
+| rustup | `Rustlang.Rustup` |
+| PHP 8.5 | `PHP.PHP.8.5` |
+| Microsoft Build of OpenJDK 25 | `Microsoft.OpenJDK.25` |
+| sqlcmd | `Microsoft.Sqlcmd` |
+| SQL Server 2025 Developer | `Microsoft.SQLServer.2025.Developer` |
+
 ## AI tooling
 
 Local AI dev setup, PyTorch, CUDA, ROCm, Intel AI, llama.cpp, Ollama, and Foundry Local all have their own page: [AI tooling workloads](./ai-workloads.md).

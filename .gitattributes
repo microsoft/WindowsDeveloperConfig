@@ -2,6 +2,9 @@
 *.psd1 text eol=crlf
 *.psm1 text eol=crlf
 
+# Generated catalog: LF on every OS, matching what the generator writes and raw.githubusercontent.com serves.
+catalog/*.json text eol=lf
+
 # Preserve signed release bytes; line-ending changes break Authenticode.
 windows-dev-config/**/*.ps1 -text
 windows-dev-config/**/*.psd1 -text
