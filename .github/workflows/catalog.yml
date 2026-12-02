@@ -1,0 +1,45 @@
+name: Catalog
+
+# Proves catalog/windows-dev-config.catalog.json describes the signed scripts
+# at the same commit, so consumers can fetch it per SHA and trust it
+# (see catalog/README.md). Fails if the committed catalog is stale, doesn't
+# match catalog/catalog.schema.json, or any script can't be read as data.
+#
+# Runs on every PR (no path filter): a change to the signed tree, the
+# generator, or the schema can each make the committed catalog wrong.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  catalog:
+    name: Catalog matches the signed scripts
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the committed catalog
+        shell: pwsh
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          pwsh -NoProfile -File ./src/tools/generate-catalog.ps1 -Check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Catalog unit tests
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File ./src/tests/catalog/unit.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

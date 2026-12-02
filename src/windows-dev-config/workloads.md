@@ -25,6 +25,21 @@ Run from any PowerShell window. Each one elevates, verifies signatures, and inst
 
 These use the same engine as [Windows Dev Config](./README.md#single-workloads): same elevation, signature checks, logging, and summary. Close Visual Studio before running WinUI, WinForms, or Rust — if the VS Installer wants a restart, the summary will say so.
 
+## Packages
+
+Packages these workloads install beyond [Windows Dev Config's](./README.md#packages):
+
+| Package | winget id |
+| --- | --- |
+| Visual Studio Community 2026 | `Microsoft.VisualStudio.Community` |
+| Go | `GoLang.Go` |
+| rustup | `Rustlang.Rustup` |
+| PHP 8.5 | `PHP.PHP.8.5` |
+| Microsoft Build of OpenJDK 25 | `Microsoft.OpenJDK.25` |
+| sqlcmd | `Microsoft.Sqlcmd` |
+| SQL Server 2025 Developer | `Microsoft.SQLServer.2025.Developer` |
+| SQL Server Management Studio 22 | `Microsoft.SQLServerManagementStudio.22` |
+
 ## AI tooling
 
 Local AI dev setup, PyTorch, CUDA, ROCm, Intel AI, llama.cpp, Ollama, and Foundry Local all have their own page: [AI tooling workloads](./ai-workloads.md).
