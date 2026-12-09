@@ -742,7 +742,7 @@
       "partial": true,
       "full": true,
       "uninstall": true,
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L185-L191",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L324-L330",
       "package": "PowerToys"
     }
   ],
@@ -961,7 +961,7 @@
       "uninstallOrder": null,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L72-L76",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L182-L186",
       "partial": true,
       "full": true,
       "uninstall": false
@@ -980,7 +980,7 @@
       "uninstallOrder": 12,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L77-L81",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L187-L191",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -999,7 +999,7 @@
       "uninstallOrder": 16,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L82-L86",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L192-L196",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1018,7 +1018,7 @@
       "uninstallOrder": 6,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L87-L92",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L197-L202",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1037,7 +1037,7 @@
       "uninstallOrder": 7,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L93-L97",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L203-L207",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1056,7 +1056,7 @@
       "uninstallOrder": 9,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L98-L102",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L208-L212",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1078,7 +1078,7 @@
         "XPDC8MMRVCF73P",
         "GitHub Copilot CLI"
       ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L103-L108",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L213-L218",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1097,7 +1097,7 @@
       "uninstallOrder": 14,
       "large": true,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L109-L115",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L219-L225",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1116,29 +1116,29 @@
       "uninstallOrder": 11,
       "large": true,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L116-L121",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L226-L231",
       "partial": true,
       "full": true,
       "uninstall": true
     },
     {
       "name": "Python",
-      "id": "Python.Python.3.14",
+      "id": "Python.PythonInstallManager",
       "ids": [
         {
           "when": "",
-          "id": "Python.Python.3.14"
+          "id": "Python.PythonInstallManager"
         }
       ],
-      "displayName": "Python 3.14",
+      "displayName": "Python install manager",
       "keepOnUninstall": false,
       "uninstallOrder": 5,
       "large": false,
       "additionalUninstallIds": [
-        "Python.Launcher",
-        "Python.PythonInstallManager"
+        "Python.Python.3.14",
+        "Python.Launcher"
       ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L122-L127",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L232-L240",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1161,7 +1161,7 @@
       "uninstallOrder": null,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L128-L132",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L241-L245",
       "partial": true,
       "full": true,
       "uninstall": false
@@ -1180,7 +1180,7 @@
       "uninstallOrder": 1,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L133-L137",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L246-L250",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1201,7 +1201,7 @@
       "additionalUninstallIds": [
         "OpenJS.NodeJS"
       ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L138-L143",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L251-L256",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1220,7 +1220,7 @@
       "uninstallOrder": 2,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L144-L148",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L257-L261",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1239,7 +1239,7 @@
       "uninstallOrder": 10,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L149-L153",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L262-L266",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1258,7 +1258,7 @@
       "uninstallOrder": 8,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L159-L163",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L272-L276",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1277,7 +1277,7 @@
       "uninstallOrder": 15,
       "large": false,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L169-L173",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L282-L286",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1296,7 +1296,7 @@
       "uninstallOrder": 13,
       "large": true,
       "additionalUninstallIds": [],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L179-L193",
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/steps/packages.ps1#L318-L332",
       "partial": true,
       "full": true,
       "uninstall": true
@@ -1327,6 +1327,306 @@
     }
   },
   "workloads": [
+    {
+      "id": "typescript",
+      "name": "TypeScript",
+      "title": "TypeScript",
+      "group": "developer",
+      "kind": "engine",
+      "description": "PowerShell 7, Node.js LTS, and the global TypeScript compiler",
+      "installs": "PowerShell 7, Node.js LTS, and the global TypeScript compiler",
+      "synopsis": "Node.js LTS and the global TypeScript compiler.",
+      "actions": [
+        "Full"
+      ],
+      "setupNote": null,
+      "notes": [
+        "Open a new terminal so node, npm, and tsc are on PATH.",
+        "Compile a file with: tsc hello.ts"
+      ],
+      "uninstallWarning": null,
+      "minimumOSVersion": null,
+      "minimumOSVersionRule": null,
+      "phases": [
+        "Getting ready",
+        "Packages",
+        "TypeScript"
+      ],
+      "packages": [
+        {
+          "name": "NodeJS",
+          "id": "OpenJS.NodeJS.LTS",
+          "ids": [
+            {
+              "when": "",
+              "id": "OpenJS.NodeJS.LTS"
+            }
+          ],
+          "displayName": "Node.js LTS"
+        }
+      ],
+      "components": [],
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/workloads/typescript.ps1",
+      "oneLiner": "irm https://aka.ms/devconfig/typescript/setup.ps1 | iex",
+      "arguments": {
+        "Workload": "typescript",
+        "Action": "Full"
+      },
+      "wrapperUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/typescript/setup.ps1"
+    },
+    {
+      "id": "java",
+      "name": "Java",
+      "title": "Java",
+      "group": "developer",
+      "kind": "engine",
+      "description": "PowerShell 7 and Microsoft Build of OpenJDK 25 LTS",
+      "installs": "PowerShell 7 and Microsoft Build of OpenJDK 25 LTS",
+      "synopsis": "Microsoft OpenJDK 25.",
+      "actions": [
+        "Full"
+      ],
+      "setupNote": null,
+      "notes": [
+        "Open a new terminal so java and javac are on PATH.",
+        "Run a source file with: java Hello.java"
+      ],
+      "uninstallWarning": null,
+      "minimumOSVersion": null,
+      "minimumOSVersionRule": null,
+      "phases": [
+        "Getting ready",
+        "Packages"
+      ],
+      "packages": [
+        {
+          "name": "Java",
+          "id": "Microsoft.OpenJDK.25",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.OpenJDK.25"
+            }
+          ],
+          "displayName": null
+        }
+      ],
+      "components": [],
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/workloads/java.ps1",
+      "oneLiner": "irm https://aka.ms/devconfig/java/setup.ps1 | iex",
+      "arguments": {
+        "Workload": "java",
+        "Action": "Full"
+      },
+      "wrapperUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/java/setup.ps1"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "title": "Python",
+      "group": "developer",
+      "kind": "engine",
+      "description": "PowerShell 7, Python 3.14, and uv",
+      "installs": "PowerShell 7, Python 3.14, and uv",
+      "synopsis": "CPython 3.14 and uv.",
+      "actions": [
+        "Full"
+      ],
+      "setupNote": null,
+      "notes": [
+        "Open a new terminal so python, pip, and uv are on PATH.",
+        "Create a project with: uv init"
+      ],
+      "uninstallWarning": null,
+      "minimumOSVersion": null,
+      "minimumOSVersionRule": null,
+      "phases": [
+        "Getting ready",
+        "Packages"
+      ],
+      "packages": [
+        {
+          "name": "Python",
+          "id": "Python.PythonInstallManager",
+          "ids": [
+            {
+              "when": "",
+              "id": "Python.PythonInstallManager"
+            }
+          ],
+          "displayName": "Python install manager"
+        },
+        {
+          "name": "UV",
+          "id": "astral-sh.uv",
+          "ids": [
+            {
+              "when": "",
+              "id": "astral-sh.uv"
+            }
+          ],
+          "displayName": "uv"
+        }
+      ],
+      "components": [],
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/workloads/python.ps1",
+      "oneLiner": "irm https://aka.ms/devconfig/python/setup.ps1 | iex",
+      "arguments": {
+        "Workload": "python",
+        "Action": "Full"
+      },
+      "wrapperUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/python/setup.ps1"
+    },
+    {
+      "id": "sql",
+      "name": "SQL Developer",
+      "title": "SQL Developer",
+      "group": "developer",
+      "kind": "engine",
+      "description": "PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects",
+      "installs": "PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects",
+      "synopsis": "Lightweight SQL developer workload.",
+      "actions": [
+        "Full"
+      ],
+      "setupNote": null,
+      "notes": [
+        "Open a new terminal so sqlcmd is on PATH.",
+        "Connect to a local server with: sqlcmd -S localhost -E"
+      ],
+      "uninstallWarning": null,
+      "minimumOSVersion": null,
+      "minimumOSVersionRule": null,
+      "phases": [
+        "Getting ready",
+        "Packages",
+        "VS Code extensions"
+      ],
+      "packages": [
+        {
+          "name": "PowerShell",
+          "id": "Microsoft.PowerShell",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.PowerShell"
+            }
+          ],
+          "displayName": "PowerShell 7"
+        },
+        {
+          "name": "VSCode",
+          "id": "Microsoft.VisualStudioCode",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.VisualStudioCode"
+            }
+          ],
+          "displayName": "Visual Studio Code"
+        },
+        {
+          "name": "Sqlcmd",
+          "id": "Microsoft.Sqlcmd",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.Sqlcmd"
+            }
+          ],
+          "displayName": null
+        },
+        {
+          "name": "SQLServerDeveloper",
+          "id": "Microsoft.SQLServer.2025.Developer",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.SQLServer.2025.Developer"
+            }
+          ],
+          "displayName": null
+        },
+        {
+          "name": "SSMS",
+          "id": "Microsoft.SQLServerManagementStudio.22",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.SQLServerManagementStudio.22"
+            }
+          ],
+          "displayName": null
+        }
+      ],
+      "components": [],
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/workloads/sql.ps1",
+      "oneLiner": "irm https://aka.ms/devconfig/sql/setup.ps1 | iex",
+      "arguments": {
+        "Workload": "sql",
+        "Action": "Full"
+      },
+      "wrapperUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/sql/setup.ps1"
+    },
+    {
+      "id": "powershell",
+      "name": "PowerShell",
+      "title": "PowerShell",
+      "group": "developer",
+      "kind": "engine",
+      "description": "PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings",
+      "installs": "PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings",
+      "synopsis": "PowerShell 7, VS Code, PowerShell tooling, and analyzer settings.",
+      "actions": [
+        "Full"
+      ],
+      "setupNote": null,
+      "notes": [
+        "Open a new terminal so pwsh is on PATH.",
+        "Start PowerShell with: pwsh"
+      ],
+      "uninstallWarning": null,
+      "minimumOSVersion": null,
+      "minimumOSVersionRule": null,
+      "phases": [
+        "Getting ready",
+        "Packages",
+        "VS Code extensions",
+        "PSScriptAnalyzer settings"
+      ],
+      "packages": [
+        {
+          "name": "PowerShell",
+          "id": "Microsoft.PowerShell",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.PowerShell"
+            }
+          ],
+          "displayName": "PowerShell 7"
+        },
+        {
+          "name": "VSCode",
+          "id": "Microsoft.VisualStudioCode",
+          "ids": [
+            {
+              "when": "",
+              "id": "Microsoft.VisualStudioCode"
+            }
+          ],
+          "displayName": "Visual Studio Code"
+        }
+      ],
+      "components": [],
+      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/windows-dev-config/workloads/powershell.ps1",
+      "oneLiner": "irm https://aka.ms/devconfig/powershell/setup.ps1 | iex",
+      "arguments": {
+        "Workload": "powershell",
+        "Action": "Full"
+      },
+      "wrapperUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/powershell/setup.ps1"
+    },
     {
       "id": "winui",
       "name": "WinUI",
@@ -1846,318 +2146,6 @@
         "Action": "Full"
       },
       "wrapperUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/php/setup.ps1"
-    },
-    {
-      "id": "typescript",
-      "name": "TypeScript",
-      "title": "TypeScript",
-      "group": "developer",
-      "kind": "winget-configure",
-      "description": "Node.js LTS + global typescript",
-      "installs": "Node.js LTS + global typescript",
-      "actions": [
-        "Full"
-      ],
-      "resources": [
-        {
-          "name": "Node",
-          "type": "Microsoft.WinGet/Package",
-          "id": "OpenJS.NodeJS.LTS",
-          "description": "Install Node.js LTS (provides node + npm)"
-        },
-        {
-          "name": "InstallTypeScript",
-          "type": "Microsoft.DSC.Transitional/RunCommandOnSet",
-          "id": null,
-          "description": "Install the TypeScript compiler globally via npm"
-        }
-      ],
-      "packages": [
-        {
-          "name": "Node",
-          "id": "OpenJS.NodeJS.LTS",
-          "ids": [
-            {
-              "when": "",
-              "id": "OpenJS.NodeJS.LTS"
-            }
-          ],
-          "displayName": "Node.js LTS"
-        }
-      ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/typescript/configuration.winget",
-      "oneLiner": null,
-      "command": "winget configure -f .\\Workloads\\typescript\\configuration.winget --accept-configuration-agreements --disable-interactivity",
-      "commandNote": "Run from the root of a clone of microsoft/WindowsDeveloperConfig. This workload has no one-liner yet."
-    },
-    {
-      "id": "java",
-      "name": "Java",
-      "title": "Java",
-      "group": "developer",
-      "kind": "winget-configure",
-      "description": "Microsoft Build of OpenJDK 25 LTS",
-      "installs": "Microsoft Build of OpenJDK 25 LTS",
-      "actions": [
-        "Full"
-      ],
-      "resources": [
-        {
-          "name": "OpenJdk",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.OpenJDK.25",
-          "description": null
-        }
-      ],
-      "packages": [
-        {
-          "name": "OpenJdk",
-          "id": "Microsoft.OpenJDK.25",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.OpenJDK.25"
-            }
-          ],
-          "displayName": null
-        }
-      ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/java/configuration.winget",
-      "oneLiner": null,
-      "command": "winget configure -f .\\Workloads\\java\\configuration.winget --accept-configuration-agreements --disable-interactivity",
-      "commandNote": "Run from the root of a clone of microsoft/WindowsDeveloperConfig. This workload has no one-liner yet."
-    },
-    {
-      "id": "python",
-      "name": "Python",
-      "title": "Python",
-      "group": "developer",
-      "kind": "winget-configure",
-      "description": "Python 3.14 + uv",
-      "installs": "Python 3.14 + uv",
-      "actions": [
-        "Full"
-      ],
-      "resources": [
-        {
-          "name": "Python",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Python.Python.3.14",
-          "description": null
-        },
-        {
-          "name": "Uv",
-          "type": "Microsoft.WinGet/Package",
-          "id": "astral-sh.uv",
-          "description": null
-        }
-      ],
-      "packages": [
-        {
-          "name": "Python",
-          "id": "Python.Python.3.14",
-          "ids": [
-            {
-              "when": "",
-              "id": "Python.Python.3.14"
-            }
-          ],
-          "displayName": "Python 3.14"
-        },
-        {
-          "name": "Uv",
-          "id": "astral-sh.uv",
-          "ids": [
-            {
-              "when": "",
-              "id": "astral-sh.uv"
-            }
-          ],
-          "displayName": "uv"
-        }
-      ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/python/configuration.winget",
-      "oneLiner": null,
-      "command": "winget configure -f .\\Workloads\\python\\configuration.winget --accept-configuration-agreements --disable-interactivity",
-      "commandNote": "Run from the root of a clone of microsoft/WindowsDeveloperConfig. This workload has no one-liner yet."
-    },
-    {
-      "id": "sql",
-      "name": "SQL",
-      "title": "SQL",
-      "group": "developer",
-      "kind": "winget-configure",
-      "description": "SQL Server + sqlcmd + VS Code extension",
-      "installs": "SQL Server + sqlcmd + VS Code extension",
-      "actions": [
-        "Full"
-      ],
-      "resources": [
-        {
-          "name": "PowerShell",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.PowerShell",
-          "description": "Install PowerShell 7"
-        },
-        {
-          "name": "VSCode",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.VisualStudioCode",
-          "description": "Install Visual Studio Code"
-        },
-        {
-          "name": "Sqlcmd",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.Sqlcmd",
-          "description": "Install sqlcmd command-line tools"
-        },
-        {
-          "name": "SQLServerDeveloper",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.SQLServer.2025.Developer",
-          "description": "Install SQL Server 2025 Developer"
-        },
-        {
-          "name": "InstallVSCodeDscModule",
-          "type": "Microsoft.DSC.Transitional/PowerShellScript",
-          "id": null,
-          "description": "Install the Microsoft.VSCode.Dsc prerelease resource module"
-        },
-        {
-          "name": "SqlDatabaseProjectsVSCodeExtension",
-          "type": "Microsoft.VSCode.Dsc/VSCodeExtension",
-          "id": null,
-          "description": "Install the SQL Database Projects VS Code extension"
-        }
-      ],
-      "packages": [
-        {
-          "name": "PowerShell",
-          "id": "Microsoft.PowerShell",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.PowerShell"
-            }
-          ],
-          "displayName": "PowerShell 7"
-        },
-        {
-          "name": "VSCode",
-          "id": "Microsoft.VisualStudioCode",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.VisualStudioCode"
-            }
-          ],
-          "displayName": "Visual Studio Code"
-        },
-        {
-          "name": "Sqlcmd",
-          "id": "Microsoft.Sqlcmd",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.Sqlcmd"
-            }
-          ],
-          "displayName": null
-        },
-        {
-          "name": "SQLServerDeveloper",
-          "id": "Microsoft.SQLServer.2025.Developer",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.SQLServer.2025.Developer"
-            }
-          ],
-          "displayName": null
-        }
-      ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/sql/configuration.winget",
-      "oneLiner": null,
-      "command": "winget configure -f .\\Workloads\\sql\\configuration.winget --accept-configuration-agreements --disable-interactivity",
-      "commandNote": "Run from the root of a clone of microsoft/WindowsDeveloperConfig. This workload has no one-liner yet."
-    },
-    {
-      "id": "powershell",
-      "name": "PowerShell",
-      "title": "PowerShell",
-      "group": "developer",
-      "kind": "winget-configure",
-      "description": "PowerShell 7 + VS Code PowerShell extension + PSScriptAnalyzer settings",
-      "installs": "PowerShell 7 + VS Code PowerShell extension + PSScriptAnalyzer settings",
-      "actions": [
-        "Full"
-      ],
-      "resources": [
-        {
-          "name": "PowerShell",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.PowerShell",
-          "description": "Install PowerShell 7"
-        },
-        {
-          "name": "VSCode",
-          "type": "Microsoft.WinGet/Package",
-          "id": "Microsoft.VisualStudioCode",
-          "description": "Install Visual Studio Code"
-        },
-        {
-          "name": "InstallVSCodeDscModule",
-          "type": "Microsoft.DSC.Transitional/PowerShellScript",
-          "id": null,
-          "description": "Install the Microsoft.VSCode.Dsc prerelease resource module"
-        },
-        {
-          "name": "PowerShellVSCodeExtension",
-          "type": "Microsoft.VSCode.Dsc/VSCodeExtension",
-          "id": null,
-          "description": "Install the PowerShell VS Code extension"
-        },
-        {
-          "name": "PesterTestVSCodeExtension",
-          "type": "Microsoft.VSCode.Dsc/VSCodeExtension",
-          "id": null,
-          "description": "Install the Pester Test VS Code extension"
-        },
-        {
-          "name": "ConfigurePowerShellScriptAnalyzer",
-          "type": "Microsoft.DSC.Transitional/PowerShellScript",
-          "id": null,
-          "description": "Enable PSScriptAnalyzer rules in VS Code user settings"
-        }
-      ],
-      "packages": [
-        {
-          "name": "PowerShell",
-          "id": "Microsoft.PowerShell",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.PowerShell"
-            }
-          ],
-          "displayName": "PowerShell 7"
-        },
-        {
-          "name": "VSCode",
-          "id": "Microsoft.VisualStudioCode",
-          "ids": [
-            {
-              "when": "",
-              "id": "Microsoft.VisualStudioCode"
-            }
-          ],
-          "displayName": "Visual Studio Code"
-        }
-      ],
-      "url": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/Workloads/powershell/configuration.winget",
-      "oneLiner": null,
-      "command": "winget configure -f .\\Workloads\\powershell\\configuration.winget --accept-configuration-agreements --disable-interactivity",
-      "commandNote": "Run from the root of a clone of microsoft/WindowsDeveloperConfig. This workload has no one-liner yet."
     },
     {
       "id": "local-ai",

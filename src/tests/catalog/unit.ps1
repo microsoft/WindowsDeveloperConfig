@@ -28,6 +28,9 @@ try {
     & $generator -Check 3>$null 6>$null
     Assert-True (Test-CatalogSchema $catalogText) 'committed catalog matches the schema'
     Assert-True (-not $catalogText.Contains("`r")) 'committed catalog uses LF line endings'
+    $shaLine = [IO.File]::ReadAllText("$catalogPath.sha256")
+    $actualSha = (Get-FileHash -LiteralPath $catalogPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-Equal $shaLine "$actualSha  windows-dev-config.catalog.json`n" 'committed .sha256 is the sha256sum line for the catalog bytes'
 
     # The IDs Dev Config binds stay stable.
     $itemIds = @($catalog.tweaks.id) + @($catalog.steps.id) + @($catalog.uninstallSteps.id)
@@ -54,6 +57,9 @@ try {
     Assert-ThrowsLike { & $generator -Check -OutFile $stale 3>$null 6>$null } '*is out of date with the signed scripts*' 'an edited catalog fails -Check'
     [IO.File]::WriteAllText($stale, $catalogText.Replace('"schemaVersion": 1', '"schemaVersion": 2'))
     Assert-ThrowsLike { & $generator -Check -OutFile $stale 3>$null 6>$null } "*doesn't match*" 'an unsupported schemaVersion fails -Check'
+    [IO.File]::WriteAllText($stale, $catalogText)
+    [IO.File]::WriteAllText("$stale.sha256", $shaLine.Replace($actualSha, '0' * 64))
+    Assert-ThrowsLike { & $generator -Check -OutFile $stale 3>$null 6>$null } "*.sha256 is missing or doesn't match*" 'a wrong checksum fails -Check'
 
     # Scripts the generator can't read as data fail generation instead of being guessed.
     $tree = Join-Path $scratch 'tree'

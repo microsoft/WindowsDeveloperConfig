@@ -20,14 +20,16 @@
     Anything else fails generation (fail closed) instead of being guessed. Workloads/_common/ai-catalog.psd1 is a
     data file, read with Import-PowerShellDataFile.
 
-    The result is validated against catalog/catalog.schema.json before it is written. With -Check, nothing is
-    written: the command fails if the committed catalog differs from a fresh generation.
+    The result is validated against catalog/catalog.schema.json before it is written, along with a
+    <catalog>.sha256 file (sha256sum format) for integrity checks. With -Check, nothing is written: the command
+    fails if the committed catalog or its .sha256 differs from a fresh generation.
 
 .PARAMETER RepoRoot
     Repository root to read. Defaults to the root of this checkout.
 
 .PARAMETER OutFile
     Catalog to write (or compare with -Check). Defaults to catalog/windows-dev-config.catalog.json under RepoRoot.
+    The checksum goes to OutFile + '.sha256'.
 
 .PARAMETER SchemaPath
     JSON schema to validate against. Defaults to catalog/catalog.schema.json next to this script's repository.
@@ -906,6 +908,10 @@ Assert-CatalogSchema $json 'The generated catalog'
 if ($MissingDisplayNames.Count -gt 0) {
     Write-Warning "displayName is null for winget ids no docs table lists: $($MissingDisplayNames -join ', '). Add them to the 'Package | winget id' table in src/$readmePath or src/$workloadsMd; the catalog picks them up once the signed copy ships."
 }
+# sha256sum format, so `sha256sum -c` works on a download of both files. Hashes the LF bytes raw.githubusercontent.com serves.
+$ShaFile = "$OutFile.sha256"
+$jsonBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
+$shaText = "$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($jsonBytes)).ToLowerInvariant())  $(Split-Path -Leaf $OutFile)`n"
 $summary = "$(@($packages).Count) packages, $($tweaks.Count) tweaks, $($steps.Count) steps, $($uninstallSteps.Count) uninstall steps, $(@($workloads).Count) workloads, $($aiMatrix.Count) AI matrix rows"
 
 if ($Check) {
@@ -920,10 +926,13 @@ if ($Check) {
         $show = { param($lines) ($lines[$from..([Math]::Min($lines.Count - 1, $line + 2))] | ForEach-Object { "    $_" }) -join "`n" }
         throw "$OutFile is out of date with the signed scripts (first difference at line $($line + 1)). Run: pwsh -NoProfile -File $Generator`n  committed:`n$(& $show $actual)`n  generated:`n$(& $show $expected)"
     }
+    $committedSha = if (Test-Path -LiteralPath $ShaFile -PathType Leaf) { [IO.File]::ReadAllText($ShaFile).Replace("`r`n", "`n") }
+    if ($committedSha -cne $shaText) { throw "$ShaFile is missing or doesn't match the catalog. Run: pwsh -NoProfile -File $Generator" }
     Write-Host "CATALOG_OK: $OutFile matches the signed scripts ($summary)"
 } else {
     $dir = Split-Path -Parent $OutFile
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir }
-    [IO.File]::WriteAllText($OutFile, $json, [Text.UTF8Encoding]::new($false))
-    Write-Host "Wrote $OutFile ($summary)"
+    [IO.File]::WriteAllBytes($OutFile, $jsonBytes)
+    [IO.File]::WriteAllText($ShaFile, $shaText, [Text.UTF8Encoding]::new($false))
+    Write-Host "Wrote $OutFile and $(Split-Path -Leaf $ShaFile) ($summary)"
 }

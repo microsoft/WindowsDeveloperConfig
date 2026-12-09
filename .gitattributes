@@ -4,6 +4,7 @@
 
 # Generated catalog: LF on every OS, matching what the generator writes and raw.githubusercontent.com serves.
 catalog/*.json text eol=lf
+catalog/*.sha256 text eol=lf
 
 # Preserve signed release bytes; line-ending changes break Authenticode.
 windows-dev-config/**/*.ps1 -text

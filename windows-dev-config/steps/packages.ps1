@@ -37,6 +37,116 @@ function Remove-DevConfigUv {
     }
 }
 
+# The Python install manager's execution alias exists before a refreshed PATH reaches this session.
+function Get-DevConfigPyManagerPath {
+    $path = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pymanager.exe'
+    if (Test-Path -LiteralPath $path) {
+        return $path
+    }
+    return $null
+}
+
+# Holds pip.exe and versioned commands such as python3.14.exe; pymanager install leaves it off PATH.
+function Get-DevConfigPythonCommandsPath {
+    return (Join-Path $env:LOCALAPPDATA 'Python\bin')
+}
+
+# pymanager can print notices around its JSON, so only the JSON line is parsed.
+function Get-DevConfigPyManagerList {
+    param(
+        [Parameter(Mandatory)] [string] $PyManager,
+        [Parameter(Mandatory)] [string[]] $Arguments
+    )
+    $result = Invoke-DevConfigNativeCommand -FilePath $PyManager -Arguments (@('list', '--format=json') + $Arguments) -TimeoutSeconds 300
+    $json = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.StartsWith('{"versions"') }) | Select-Object -Last 1
+    if ($result.ExitCode -ne 0 -or -not $json) {
+        throw "pymanager list $($Arguments -join ' ') failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
+    }
+    return @(($json | ConvertFrom-Json).versions)
+}
+
+# Like a winget package, the runtime counts as done only when it is the newest release in its line.
+function Test-DevConfigPythonRuntime {
+    param(
+        [Parameter(Mandatory)] [string] $Version
+    )
+    $pymanager = Get-DevConfigPyManagerPath
+    if (-not $pymanager) {
+        return $false
+    }
+    $installed = @(Get-DevConfigPyManagerList -PyManager $pymanager -Arguments @('--only-managed', $Version))
+    if ($installed.Count -eq 0) {
+        return $false
+    }
+    $latest = @(Get-DevConfigPyManagerList -PyManager $pymanager -Arguments @('--online', '--one', $Version))
+    if ($latest.Count -eq 0) {
+        throw "The Python install manager found no Python $Version release online."
+    }
+    $current = @($installed | Where-Object { $_.id -eq $latest[0].id -and $_.'sort-version' -eq $latest[0].'sort-version' })
+    return $current.Count -gt 0 -and (Test-DevConfigUserPathEntry -Directory (Get-DevConfigPythonCommandsPath))
+}
+
+function Install-DevConfigPythonRuntime {
+    param(
+        [Parameter(Mandatory)] [string] $Version
+    )
+    $pymanager = Get-DevConfigPyManagerPath
+    if (-not $pymanager) {
+        throw 'The pymanager command is missing because the Python install manager did not install. Re-run setup to retry.'
+    }
+    # --update installs the release when it is missing and replaces an older patch release.
+    $result = Invoke-DevConfigNativeCommand -FilePath $pymanager -Arguments @('install', '--update', '--yes', $Version) -TimeoutSeconds 1800
+    if ($result.ExitCode -ne 0) {
+        throw "pymanager install $Version failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
+    }
+    Add-DevConfigUserPathEntry -Directory (Get-DevConfigPythonCommandsPath)
+}
+
+function Get-DevConfigPythonInstallPath {
+    return (Join-Path $env:LOCALAPPDATA 'Python')
+}
+
+# The manager's install folder holds its runtimes and commands; purge leaves it empty.
+function Test-DevConfigPythonLeftover {
+    $installPath = Get-DevConfigPythonInstallPath
+    if ((Test-Path -LiteralPath $installPath) -and @(Get-ChildItem -LiteralPath $installPath -Force).Count -gt 0) {
+        return $true
+    }
+    return (Test-DevConfigUserPathEntry -Directory (Get-DevConfigPythonCommandsPath))
+}
+
+function Test-DevConfigPythonRemoved {
+    param(
+        [Parameter(Mandatory)] [string[]] $Ids
+    )
+    # Removing the manager on its own leaves runtimes behind, so packages alone don't prove cleanup.
+    return (-not (Test-DevConfigPythonLeftover)) -and (Invoke-DevConfigPackageCleanup -Ids $Ids -CheckOnly)
+}
+
+function Remove-DevConfigPython {
+    param(
+        [Parameter(Mandatory)] [string] $ManagerId,
+        [Parameter(Mandatory)] [string[]] $Ids
+    )
+    # Uninstalling the manager leaves its runtimes, so purge them while pymanager still exists.
+    # Purge also removes the commands directory from the user PATH.
+    $pymanager = Get-DevConfigPyManagerPath
+    if (-not $pymanager -and (Test-DevConfigPythonLeftover)) {
+        # Only pymanager can purge its runtimes, so restore a manager that was removed on its own.
+        Invoke-DevConfigCleanupCommand -FilePath 'winget.exe' `
+            -Arguments (Get-DevConfigWingetInstallArguments -Id $ManagerId -DisableInteractivity) `
+            -SuccessCodes @(0, $Script:DevConfigWingetNoUpgrade) | Out-Null
+        $pymanager = Get-DevConfigPyManagerPath
+        if (-not $pymanager) {
+            throw "Python runtimes remain in $(Get-DevConfigPythonInstallPath), and the Python install manager could not be restored to remove them. Run 'winget install -e --id $ManagerId', then run uninstall again."
+        }
+    }
+    if ($pymanager) {
+        Invoke-DevConfigCleanupCommand -FilePath $pymanager -Arguments @('uninstall', '--purge', '--yes') | Out-Null
+    }
+    Invoke-DevConfigPackageCleanup -Ids $Ids
+}
+
 function Remove-DevConfigNvm {
     $uninstallers = @(
         foreach ($scope in @('User', 'Machine')) {
@@ -121,9 +231,12 @@ function Get-DevConfigPackageCatalog {
         }
         @{
             Name                   = 'Python'
-            Id                     = 'Python.Python.3.14'
+            Id                     = 'Python.PythonInstallManager'
+            # Installed with pymanager after the manager itself; see Install-DevConfigPythonRuntime.
+            PythonVersion          = '3.14'
             UninstallOrder         = 5
-            AdditionalUninstallIds = @('Python.Launcher', 'Python.PythonInstallManager')
+            # Cleanup also removes the per-version installer and legacy py launcher that earlier setup versions used.
+            AdditionalUninstallIds = @('Python.Python.3.14', 'Python.Launcher')
         }
         @{
             Name            = 'VCRedist'
@@ -175,6 +288,32 @@ function Get-DevConfigPackageCatalog {
             Name           = 'Rustup'
             Id             = 'Rustlang.Rustup'
             UninstallOrder = 19
+        }
+        @{
+            Name           = 'Java'
+            Id             = 'Microsoft.OpenJDK.25'
+            UninstallOrder = 20
+        }
+        @{
+            Name           = 'Sqlcmd'
+            Id             = 'Microsoft.Sqlcmd'
+            UninstallOrder = 21
+        }
+        @{
+            Name           = 'SQLServerDeveloper'
+            Id             = 'Microsoft.SQLServer.2025.Developer'
+            Large          = $true
+            # SQL Setup reports an unknown version to WinGet; don't reinstall and create another instance.
+            AnyVersion     = $true
+            UninstallOrder = 22
+        }
+        @{
+            Name           = 'SSMS'
+            Id             = 'Microsoft.SQLServerManagementStudio.22'
+            Large          = $true
+            # SSMS updates itself through the Visual Studio Installer, so a rerun must not start an upgrade that needs it closed.
+            AnyVersion     = $true
+            UninstallOrder = 23
         }
         @{
             Name           = 'PowerToys'
@@ -268,6 +407,12 @@ function Invoke-PackagesPhase {
                             -Apply { param($Id) Remove-DevConfigNvm } `
                             -ArgumentList @($package.Id)
                     }
+                    'Python' {
+                        New-DevConfigStep -Name 'PythonCleanup' -Description 'Remove Python runtimes and uninstall Python (user, machine, and MSIX)' -BestEffort `
+                            -Check { param($Id, $Ids) Test-DevConfigPythonRemoved -Ids $Ids } `
+                            -Apply { param($Id, $Ids) Remove-DevConfigPython -ManagerId $Id -Ids $Ids } `
+                            -ArgumentList @($package.Id, @(@($package.Id) + $package.AdditionalUninstallIds))
+                    }
                     default {
                         $ids = @($package.Id)
                         if ($package['AdditionalUninstallIds']) {
@@ -299,6 +444,12 @@ function Invoke-PackagesPhase {
                     Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
                 } `
                 -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'])
+            if ($package['PythonVersion']) {
+                New-DevConfigStep -Name 'PythonRuntime' -Description "pymanager install $($package.PythonVersion)" -BestEffort `
+                    -Check { param($Version) Test-DevConfigPythonRuntime -Version $Version } `
+                    -Apply { param($Version) Install-DevConfigPythonRuntime -Version $Version } `
+                    -ArgumentList @($package.PythonVersion)
+            }
         }
         foreach ($setting in $settings) {
             New-DevConfigRegistryStep -Setting $setting
@@ -311,8 +462,8 @@ function Invoke-PackagesPhase {
 # SIG # Begin signature block
 # MIInUAYJKoZIhvcNAQcCoIInQTCCJz0CAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCJdrtIN19M5wyp
-# UC3fksejA5jM5Yppg86k5O1Xylsz66CCDMkwggYEMIID7KADAgECAhMzAAACHPrN
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAfVGlaL7F9aR/w
+# PVcsPgTp+YvKbOlVCsodV04XDU5LtaCCDMkwggYEMIID7KADAgECAhMzAAACHPrN
 # xZvoL37EAAAAAAIcMA0GCSqGSIb3DQEBCwUAMFcxCzAJBgNVBAYTAlVTMR4wHAYD
 # VQQKExVNaWNyb3NvZnQgQ29ycG9yYXRpb24xKDAmBgNVBAMTH01pY3Jvc29mdCBD
 # b2RlIFNpZ25pbmcgUENBIDIwMjQwHhcNMjYwNDE2MTg1OTQxWhcNMjcwNDE1MTg1
@@ -384,62 +535,62 @@ function Invoke-PackagesPhase {
 # MFcxCzAJBgNVBAYTAlVTMR4wHAYDVQQKExVNaWNyb3NvZnQgQ29ycG9yYXRpb24x
 # KDAmBgNVBAMTH01pY3Jvc29mdCBDb2RlIFNpZ25pbmcgUENBIDIwMjQCEzMAAAIc
 # +s3Fm+gvfsQAAAAAAhwwDQYJYIZIAWUDBAIBBQCggZAwGQYJKoZIhvcNAQkDMQwG
-# CisGAQQBgjcCAQQwLwYJKoZIhvcNAQkEMSIEIJU9TPIxwAMBl83lGjOtnlmdXbiU
-# gsqFIVxwwo3l/AASMEIGCisGAQQBgjcCAQwxNDAyoBSAEgBNAGkAYwByAG8AcwBv
+# CisGAQQBgjcCAQQwLwYJKoZIhvcNAQkEMSIEIALzBETg6P6gdaId0/Z374BLIBdX
+# yWTFR8xtJbsuQxJKMEIGCisGAQQBgjcCAQwxNDAyoBSAEgBNAGkAYwByAG8AcwBv
 # AGYAdKEagBhodHRwOi8vd3d3Lm1pY3Jvc29mdC5jb20wDQYJKoZIhvcNAQEBBQAE
-# ggEAHhBZD6736vwccYZEP8MQQ/a2XA4T0zYkxB3sY3bMA8oGrDsZpG4hQ6FbCjN3
-# glgs/aHLcR34S8tTMmNnF+nKGxg0UknQJAZFJu0XR8yXramMuEM2oIzO9lsPzoWI
-# w7ZrmElGRnMJt39G6JFt96dfux3Mqv/F8iTw7286U10r/i4EZnFQK/NY4qp0o/+N
-# tYGq9wNLDPzZwT5MYfg1AaAAbbNnSrtXcysXChkqTu1BMt/vqpmtvBNTP8OYdswW
-# VRg6pcxVJEqoI5Ah180Bt9KLjZ9/P+18KOd8rlQ1UNHtjANDrJWlznnIzrux1B3x
-# WDJmWlV/JJenSy9qYVSoGQ9ezaGCF60wghepBgorBgEEAYI3AwMBMYIXmTCCF5UG
+# ggEAO2ak1j7kPtAn+tHu6i2Lgd6OsLUkNeco/nmbmE5tJFdH0vqYdlcFn1MpoNQs
+# 7cmgxkAKufW1FijEYkCq/Pv3x/9tYJyaaItRU3RDEDL7OPApzhKUcyqiTpNypl8t
+# F+SG+csCuRL7yrayu9bREbKrC+77DahQAXO9j8Su3WOLFTbNg04BGHcADRA8ISSY
+# UY60rloDDn638SWcnaVDp0CipiPrq/uBKGHAKv7FiFSWfatHPTD8oeWONA4vFMYW
+# OQXEfooAQSpfZnVaX6pcLVxwOWB6QLABjmelkr5NYfyKI9II6iG0l4krxakHL7W0
+# RLGwtzcPVRKtPYnhrCa1zewiSaGCF60wghepBgorBgEEAYI3AwMBMYIXmTCCF5UG
 # CSqGSIb3DQEHAqCCF4YwgheCAgEDMQ8wDQYJYIZIAWUDBAIBBQAwggFaBgsqhkiG
 # 9w0BCRABBKCCAUkEggFFMIIBQQIBAQYKKwYBBAGEWQoDATAxMA0GCWCGSAFlAwQC
-# AQUABCAToFJtNuOyn4XJ33PSl94lSYyCuBPInKoK6/It3LQJcAIGaq8ms07eGBMy
-# MDI2MTAwOTIxNDQ1Mi42MzZaMASAAgH0oIHZpIHWMIHTMQswCQYDVQQGEwJVUzET
+# AQUABCBoobuABhENgPzKT1MkPA6plaGhv88iDBkX8du0UrchDgIGawCqGUqMGBMy
+# MDI2MTIwODE4MzE1OC4xNjZaMASAAgH0oIHZpIHWMIHTMQswCQYDVQQGEwJVUzET
 # MBEGA1UECBMKV2FzaGluZ3RvbjEQMA4GA1UEBxMHUmVkbW9uZDEeMBwGA1UEChMV
 # TWljcm9zb2Z0IENvcnBvcmF0aW9uMS0wKwYDVQQLEyRNaWNyb3NvZnQgSXJlbGFu
-# ZCBPcGVyYXRpb25zIExpbWl0ZWQxJzAlBgNVBAsTHm5TaGllbGQgVFNTIEVTTjo1
-# NTFBLTA1RTAtRDk0NzElMCMGA1UEAxMcTWljcm9zb2Z0IFRpbWUtU3RhbXAgU2Vy
-# dmljZaCCEfswggcoMIIFEKADAgECAhMzAAACG9CyuAJn93LPAAEAAAIbMA0GCSqG
+# ZCBPcGVyYXRpb25zIExpbWl0ZWQxJzAlBgNVBAsTHm5TaGllbGQgVFNTIEVTTjoz
+# MjFBLTA1RTAtRDk0NzElMCMGA1UEAxMcTWljcm9zb2Z0IFRpbWUtU3RhbXAgU2Vy
+# dmljZaCCEfswggcoMIIFEKADAgECAhMzAAACLD5lujjFQzAsAAEAAAIsMA0GCSqG
 # SIb3DQEBCwUAMHwxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpXYXNoaW5ndG9uMRAw
 # DgYDVQQHEwdSZWRtb25kMR4wHAYDVQQKExVNaWNyb3NvZnQgQ29ycG9yYXRpb24x
-# JjAkBgNVBAMTHU1pY3Jvc29mdCBUaW1lLVN0YW1wIFBDQSAyMDEwMB4XDTI1MDgx
-# NDE4NDgzMFoXDTI2MTExMzE4NDgzMFowgdMxCzAJBgNVBAYTAlVTMRMwEQYDVQQI
+# JjAkBgNVBAMTHU1pY3Jvc29mdCBUaW1lLVN0YW1wIFBDQSAyMDEwMB4XDTI2MTAx
+# NTE4MzczMFoXDTI4MDExMTE4MzczMFowgdMxCzAJBgNVBAYTAlVTMRMwEQYDVQQI
 # EwpXYXNoaW5ndG9uMRAwDgYDVQQHEwdSZWRtb25kMR4wHAYDVQQKExVNaWNyb3Nv
 # ZnQgQ29ycG9yYXRpb24xLTArBgNVBAsTJE1pY3Jvc29mdCBJcmVsYW5kIE9wZXJh
-# dGlvbnMgTGltaXRlZDEnMCUGA1UECxMeblNoaWVsZCBUU1MgRVNOOjU1MUEtMDVF
+# dGlvbnMgTGltaXRlZDEnMCUGA1UECxMeblNoaWVsZCBUU1MgRVNOOjMyMUEtMDVF
 # MC1EOTQ3MSUwIwYDVQQDExxNaWNyb3NvZnQgVGltZS1TdGFtcCBTZXJ2aWNlMIIC
-# IjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAjsWd52ZZkzB5Xe5g/l2GsOjA
-# z30sg6jVxfFJV+w4xIDVyaI3LO8bIpmzYul3AZHg50UIQ8PrSRZGpQqFkRNu+o3Y
-# KJ4g2uGYBRksHnHYR0uVSCQg58ThkYyeplGX3oAvGRVuPIpQtAiTsR76A/gdoU7H
-# DwEbb73bJwTyrbKHhR+WaMy9DQHI4k5Qo4+bZDs0kj76bvhJvdGU+S8zxQBp7UAh
-# jJnFqKxIusSITE7zCCR422ELhkhVVOFqK2w6h1MAvILe76hxRIcPj0SBL2r8O9tx
-# 5njU4+tg2rAdU153pmyhqazdpUccYBE9wDRFUd/e9CoWx7TdnUicB+Mai7RT6qse
-# 7e5aGqX1B7bnj/ZHvrrfF+BJEIlS9iDXAUgekvXZ+FZmjvLwP+dN+0/crh++r4e8
-# FknF7EX6IJfnmNeDN/68Z59kbaJ1f+P5mnKYfydCeZmxrGpS0taWkDk36D3jPVZf
-# lvxrc+1rhCIlM5v9agLEFI12QiBTfpOBOBr3AGCPk+eH0+latjQajug+2/BD12qb
-# 82500LQytUWT2ota/HYnRgSv1jvZ0/dml1FsxWYzOnCrjfdB/7N6pNySt4vn+PGN
-# 6dFLim7kxos+B9WfQPezJi3fuKyyDAB9zSHPj1Zu8nZfecZJ9um4zj7DFgvJXTDT
-# nG5qlG4ZdbFRa/rrfzkCAwEAAaOCAUkwggFFMB0GA1UdDgQWBBS2vp93/lxLppNK
-# 8OkauJ2AvNmIUDAfBgNVHSMEGDAWgBSfpxVdAF5iXYP05dJlpxtTNRnpcjBfBgNV
+# IjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA5gm6XJ6k0U1gZrEItXrJw6he
+# QU8Pdc8N+9ehJOoPF/3bWtjjiqihiueL/4fAcnE6Uswy9Bd6p7B7Dj1RN/qE7vyO
+# 1V4tp4Vjzv2YXYZ6GOqT6WmpgQia5e+PM+2Z65iv9XHCH/5tPTF725BPCsd/FTC+
+# 39xbVlEVbK3Y8vjVT6XcSWcB7h9Y3lZvoGkDNYgxZPGaxasA2Ovnzs3NeoZJVG0k
+# U768+wAVlqgYdqhODoJBsjaLhkKaM4/zHvMqD3zpi//y5V6/RdByJ/HQks4c8dC/
+# 6q4ZAciPcmO8Ar8223CRyHHbqabU5cvAAl6fhaIy6lzOEGkFMn/JKgPlKFyTrQQc
+# LIFDQqFzR9Qr4XumDduWEwx9ukvXX2NFIjM1OEC7tji0fKhq7UdVwvsYdMmQXhJT
+# 1iFPiCveBXR0WH8YbTSl+oNV5tCBM+iSEsOi4haV+WuOdMLUXayZq2+we/Hv95la
+# xGVvdpmm4gCIpqSV0IbaZRzjx3g0lETBm7QC7gfwkBBPYmtr4IlGa4+uNGpy7IHp
+# GA6M+oYo5JNDuZY/4d3dzaUC/6ju41Bze+s7JW4LVyqh1s+eL0AlxHRgpoARoGzM
+# 8OF/CvaWxuIHjho9ZOd+daroFxMdQXYJY3oXgwALxu1RI1rJBRbrZn+poW3HXfap
+# A6IUIvbtuWndDeW0TwECAwEAAaOCAUkwggFFMB0GA1UdDgQWBBQnQwSwc37Wcpo4
+# pSa2oXXhfOB6ATAfBgNVHSMEGDAWgBSfpxVdAF5iXYP05dJlpxtTNRnpcjBfBgNV
 # HR8EWDBWMFSgUqBQhk5odHRwOi8vd3d3Lm1pY3Jvc29mdC5jb20vcGtpb3BzL2Ny
 # bC9NaWNyb3NvZnQlMjBUaW1lLVN0YW1wJTIwUENBJTIwMjAxMCgxKS5jcmwwbAYI
 # KwYBBQUHAQEEYDBeMFwGCCsGAQUFBzAChlBodHRwOi8vd3d3Lm1pY3Jvc29mdC5j
 # b20vcGtpb3BzL2NlcnRzL01pY3Jvc29mdCUyMFRpbWUtU3RhbXAlMjBQQ0ElMjAy
 # MDEwKDEpLmNydDAMBgNVHRMBAf8EAjAAMBYGA1UdJQEB/wQMMAoGCCsGAQUFBwMI
-# MA4GA1UdDwEB/wQEAwIHgDANBgkqhkiG9w0BAQsFAAOCAgEAZkU1XxQD4OTM3GTh
-# t32TXShIfPBoMfSsFsBQqFOZqLJOxyJOllIBFpmpvOtGNPkC5Z8ldG8aCpvgFNo/
-# jDWeT5FiW53dAj9KnZxpsQ3Pf5fRzSGHRcxEMOdXIVzDJwcZUX0cjfxna7ydNv8e
-# XB/Xk6G6SyrR2OH6S1LHMW11m3UvKF+eLjIPl45rximuDCoEd+ad0lOAXA5/vZOK
-# N5n/ePYeP0LRchZX0Q6H8n/ZmSPMlbli3MO851Q09RmT/ZGHa+/Fdy+WLDrwcYyk
-# V9mUy/4TbwKw6FtdR6ZPHxMdIi1pk8Y2mC/GzCq0LCsH0uTFeQ6Q7Nc3MRmER/3m
-# LWUhbaWHgX1FbYchvR22b+Bup+YPR5Q/0BhaaAN6AIBfcGs+u/nJoIByyZKA8cTy
-# CmnUI/4vW6D4vywg3XBFf4f2DwFHy/evsC+58KMl+k2wa05X2kK0T/bCPLhaov9Z
-# XyobawfNOLYGiauKT2FWvbwZzHIFCTxjBww6Pt5uRvCE/jnUcf/xhlOGMn6iKO9X
-# t49vZTE2SfIBk/34iLTRBJ6H7aGPTTQnza3OfWu1/dRycC6Wl5ons3PjnGXTSKSx
-# XllJPmg6R/ulGonP/UCYoJ6mN+EXjfyDLPXLqsr91+VTG1rYzRCjPwBFAHv4EIwa
-# E0ajCrf75eUGI3+oXU0UP6rloZ8wggdxMIIFWaADAgECAhMzAAAAFcXna54Cm0mZ
+# MA4GA1UdDwEB/wQEAwIHgDANBgkqhkiG9w0BAQsFAAOCAgEABBz1+ZhL6yC4p9GK
+# UdeWarzTZ1xDvkYqAnhWZihJdtkFdaM9xd5WxyK2/J42q1m6FDCBymBY/vgfjKWA
+# 2/E6CafohJHfNG83fdleIC+q4P7xCw3XY5+rczR6ytZvHADuOSlGyatjiduzoqTg
+# CT864L4iZpA9nQSh8cbEgA1MNPLFK63gZaxsPkfx6CxEE4LBBc5uf4uu8LCb4GQr
+# YP+f52DNolnbqsQg0/q7d8cuj8nqLIndG1gjKLI7RFCzwK/TGeLAhznyzD67T5T7
+# Bug0Kabh1/Ij5T9wlSbf+EzKWZLbwi5HADnjVvUuCBJMS2hdskQRm99edGFSXtE9
+# tM+daFjb70daiwGFkW6Zr5NWsXnfTTifdWhw5HJuIKOgIK7GTZIauJPY1yHG8UaR
+# 3HTfyNwL9FNOpfWf2RL2X7jEIES1KxxwZK519ikphKG6lP/c3ouIFYEjIkim3a3m
+# /MqUWrEZlfnv/FXka5WfWat03KibyN9tZzU1vuHdORrTUfts8Z5qSJmNndoe0sXq
+# oSFooLaQw0LGN0nxox5m9fPzMD9yqvzQyEm907nPADqoZLoWbjsapNFb82g4W+oZ
+# LCdNC5jaz47TL2s+5EqE5IJDG4xf6ZyKnqgwt+gnTyw2cnjR3YF4O8tA8RZz6N2E
+# ikP816iTuSsAadeLHYQI6zpBfVMwggdxMIIFWaADAgECAhMzAAAAFcXna54Cm0mZ
 # AAAAAAAVMA0GCSqGSIb3DQEBCwUAMIGIMQswCQYDVQQGEwJVUzETMBEGA1UECBMK
 # V2FzaGluZ3RvbjEQMA4GA1UEBxMHUmVkbW9uZDEeMBwGA1UEChMVTWljcm9zb2Z0
 # IENvcnBvcmF0aW9uMTIwMAYDVQQDEylNaWNyb3NvZnQgUm9vdCBDZXJ0aWZpY2F0
@@ -482,41 +633,41 @@ function Invoke-PackagesPhase {
 # HVUzWLOhcGbyoYIDVjCCAj4CAQEwggEBoYHZpIHWMIHTMQswCQYDVQQGEwJVUzET
 # MBEGA1UECBMKV2FzaGluZ3RvbjEQMA4GA1UEBxMHUmVkbW9uZDEeMBwGA1UEChMV
 # TWljcm9zb2Z0IENvcnBvcmF0aW9uMS0wKwYDVQQLEyRNaWNyb3NvZnQgSXJlbGFu
-# ZCBPcGVyYXRpb25zIExpbWl0ZWQxJzAlBgNVBAsTHm5TaGllbGQgVFNTIEVTTjo1
-# NTFBLTA1RTAtRDk0NzElMCMGA1UEAxMcTWljcm9zb2Z0IFRpbWUtU3RhbXAgU2Vy
-# dmljZaIjCgEBMAcGBSsOAwIaAxUAhoV6r49M4GBd41K1RYB1Z0f4zuCggYMwgYCk
+# ZCBPcGVyYXRpb25zIExpbWl0ZWQxJzAlBgNVBAsTHm5TaGllbGQgVFNTIEVTTjoz
+# MjFBLTA1RTAtRDk0NzElMCMGA1UEAxMcTWljcm9zb2Z0IFRpbWUtU3RhbXAgU2Vy
+# dmljZaIjCgEBMAcGBSsOAwIaAxUAHhea24tUJySTx61iIZTFJ2kXoFOggYMwgYCk
 # fjB8MQswCQYDVQQGEwJVUzETMBEGA1UECBMKV2FzaGluZ3RvbjEQMA4GA1UEBxMH
 # UmVkbW9uZDEeMBwGA1UEChMVTWljcm9zb2Z0IENvcnBvcmF0aW9uMSYwJAYDVQQD
 # Ex1NaWNyb3NvZnQgVGltZS1TdGFtcCBQQ0EgMjAxMDANBgkqhkiG9w0BAQsFAAIF
-# AO5zWCowIhgPMjAyNjEwMDkxMjEwMThaGA8yMDI2MTAxMDEyMTAxOFowdDA6Bgor
-# BgEEAYRZCgQBMSwwKjAKAgUA7nNYKgIBADAHAgEAAgIGujAHAgEAAgISqzAKAgUA
-# 7nSpqgIBADA2BgorBgEEAYRZCgQCMSgwJjAMBgorBgEEAYRZCgMCoAowCAIBAAID
-# B6EgoQowCAIBAAIDAYagMA0GCSqGSIb3DQEBCwUAA4IBAQCSgPaoHYuJExOgWwbb
-# mZIxf4HfD/AtYPFTWnUpY4xjbc4ItzbhU0tfMkfu9XzvgSj6cSIRLDJ2lAh+Cqf+
-# 4tY9OuGEQGPe21g/HXju8LXCHJRd5dRlO7ZahQBsQhl21q9rZqe/fH6Gl+UiJBbP
-# B0vt98KV4nW5vHy/6dBCyiddm3gC+knxKjCUJD+uJfCoF/4OTOo6axnofQHFhAej
-# pwlSQdWJJAiWcxHeRfSaDzSKuOOU2N+xEqg2NkwbnDtNFvcYJWolI4ucHoQmbFVx
-# pQwWh9aIgX8+g7htjYLxzU3WPxuF6lHbYpVwY9eqWnus+B4cwU7IUZY4iJdRuv+l
-# Oy0IMYIEDTCCBAkCAQEwgZMwfDELMAkGA1UEBhMCVVMxEzARBgNVBAgTCldhc2hp
+# AO7COQIwIhgPMjAyNjEyMDgwODA2MjZaGA8yMDI2MTIwOTA4MDYyNlowdDA6Bgor
+# BgEEAYRZCgQBMSwwKjAKAgUA7sI5AgIBADAHAgEAAgICbzAHAgEAAgIT5DAKAgUA
+# 7sOKggIBADA2BgorBgEEAYRZCgQCMSgwJjAMBgorBgEEAYRZCgMCoAowCAIBAAID
+# B6EgoQowCAIBAAIDAYagMA0GCSqGSIb3DQEBCwUAA4IBAQBKpCEHj4faZhd44U+b
+# xea2B8HhqG6oCT1olex4gFZDr4EPxsJ/hN6nTiEtc0gi2vOxj3iKU9iYXBYl3+GA
+# v3c4Fc6q6g6W3KSNverHM0iLvBk3n2Pugmzyho6dwPvtvH1n0+mDxnabgBY9yNvp
+# InV+9BxLFr2Edbbdv5AXvL50t1p6kr03G8EeEYdsAvSdB0osJktpz9XUFy5q9zdN
+# nlFL9uc/28VX5/SoTQPrgYLJ0gWmuqqKMUAz8ZhLbHEXpfOD0EhN00nlnwn0UpQM
+# stCAR+JRaHpCPh8c5c+u1gtTHBO8D59ZeK4KSH7m1YFy0K/6bkfu8ahh3pxJPnOJ
+# j7USMYIEDTCCBAkCAQEwgZMwfDELMAkGA1UEBhMCVVMxEzARBgNVBAgTCldhc2hp
 # bmd0b24xEDAOBgNVBAcTB1JlZG1vbmQxHjAcBgNVBAoTFU1pY3Jvc29mdCBDb3Jw
 # b3JhdGlvbjEmMCQGA1UEAxMdTWljcm9zb2Z0IFRpbWUtU3RhbXAgUENBIDIwMTAC
-# EzMAAAIb0LK4Amf3cs8AAQAAAhswDQYJYIZIAWUDBAIBBQCgggFKMBoGCSqGSIb3
-# DQEJAzENBgsqhkiG9w0BCRABBDAvBgkqhkiG9w0BCQQxIgQgaJ6EKsMOe1nUM3zZ
-# OvS7CJNU34D/pWR/aZEh/feSJgkwgfoGCyqGSIb3DQEJEAIvMYHqMIHnMIHkMIG9
-# BCAwJRSVuD2jmMcQCFXdLuJAwDpUVNZ6bc6dfJU83Q2LgDCBmDCBgKR+MHwxCzAJ
+# EzMAAAIsPmW6OMVDMCwAAQAAAiwwDQYJYIZIAWUDBAIBBQCgggFKMBoGCSqGSIb3
+# DQEJAzENBgsqhkiG9w0BCRABBDAvBgkqhkiG9w0BCQQxIgQguXCQkrT4osJjX7EI
+# 2K2dRMcJXM+AX3eZEMu9uXwau/cwgfoGCyqGSIb3DQEJEAIvMYHqMIHnMIHkMIG9
+# BCD17qs1bMdkda9voe4Qotug9uW9KBAUHND8HpjvjtlhPjCBmDCBgKR+MHwxCzAJ
 # BgNVBAYTAlVTMRMwEQYDVQQIEwpXYXNoaW5ndG9uMRAwDgYDVQQHEwdSZWRtb25k
 # MR4wHAYDVQQKExVNaWNyb3NvZnQgQ29ycG9yYXRpb24xJjAkBgNVBAMTHU1pY3Jv
-# c29mdCBUaW1lLVN0YW1wIFBDQSAyMDEwAhMzAAACG9CyuAJn93LPAAEAAAIbMCIE
-# IIOqvqCchK/YcJjieAdKaTOOn9eHvEh4N29NgTWB7kr1MA0GCSqGSIb3DQEBCwUA
-# BIICAC71R+yxM6fsS8AVpWtBl4cvj45z0V4UvuBhk36FLVDX8c+s4PuJPXv58mep
-# 1uIut2W+nBV2yO2bkcNzAt0gAfqkjl7iaO3lpWJX9i786RZW3iofyu8QcvOOgdfQ
-# 59GZDAYnV44pgrRSPz9xAC39Qhp0Snp9Mmo47tneHtyoDdHNGHfisoltFTxACxTi
-# 0fRwOnCJaAQYiz0AS6ZImPO/q+rqER283mIOeVjVVZ+I8rF1A3Y7z9Q+8YmU9q2p
-# Ys4kDCswZQ1biKwPDaiG6fDdqNTg08FXu7XiNmX/oYubhsLGMFbb2m7RbAL4hqn6
-# A1eglwmjSrMatbfflf1oRrFh0fWh/FJrgxrvSoGtu3pUs2BCQNlQw5FRV+Lbk0+p
-# Cw4sH8ixKuEksHNjWVDh4YaeSH/c898/GRWMBYi8S0GXK30wv4pLBz95E7xEhdju
-# +NzCeVqt2G7PecEdWQ363BQRRkxcn46bxrlSyCNV6kyKmuCc2yC4J1pdsa1G+JQE
-# f4CVe87FIdl3WTnpA/iCkrrigBD8VaiFqQiT2ZiiFQtzMSMnKCLxvn2XXwjqaBkc
-# 5Ogq4rWr7Ew9C12/T80KJGvcyRUK+Gq2h7LtvCXKAyeH7Nvak9E4ez+TsW6UGXjM
-# s9bQL1N9ggJ8CGn0KbB9UkpUeikSluLIcSZ8+3xu14DFDtrL
+# c29mdCBUaW1lLVN0YW1wIFBDQSAyMDEwAhMzAAACLD5lujjFQzAsAAEAAAIsMCIE
+# IK4n2rqXySr9fUVaT1fEB/Mr1ZU8bMuhqbsyaZsj5pTHMA0GCSqGSIb3DQEBCwUA
+# BIICADJIVjfpM6oE0NAA1i30JI3BTAVxmTiZoXUQGCvDt95au2bb4X7YcLsLwndx
+# MTXtZtTE5ytZBpnvt7ZM2P48CvfVwCDrX9g4wi/rkJor6iyWw7Txh/F5AtJ7GGB0
+# JfdDlLw8gkLQ+PVOc6PvA8OmXEae14oF3i00cFQzb955kwj1wxKWmEy4hjewABs7
+# mAZQX/MQKsQFyluoiD4HW+OYadHqPpSXxm32VYWDb2GYs1VSBjObpDTKyKEcQt33
+# 04NGsm2Rf3DGN0cUd1eEpiD0ORBHVuRswNbTEyYFPWGsHBEukuBYRib4PTFm7h5U
+# VPFFUHkOr5ZMQaGut+3nKryIZfDSgYu2bJ3/p/BImn5MlS3t+5vNcq9LIlyuZbTb
+# tFcnb9q0pkqvO51JSImCvIwc8ysQpUl3TVa0KX+aezQeiKyLoOComq3GN4DPQJvJ
+# 8FvfiycjWsehjEBjqdKYz1RLxWJuILWEaZUaBFrXaNReMNA7dOGXOnPa2Bqxpep/
+# /50ZnTrHNI8MN20ahJVx87TUcJvGhD3yEW4MRvrIZWa7Ggb8sJq/1Qn0uBYV+mnE
+# ETolM+btwzX72PsP2gLdqTO4ZVwP19n7Dp3xfEZky2RNcautKqw6kNXLoeKocV76
+# fPlCKwAvCgMwQrgOcnDk+HqLn9jXWOeMV+dzePVQNaGA2OFk
 # SIG # End signature block
