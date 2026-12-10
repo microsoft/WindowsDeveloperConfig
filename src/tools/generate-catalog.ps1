@@ -559,6 +559,27 @@ function New-TweakRecord($t, [string] $PhaseFile, [string] $Path, [bool] $Partia
     }
 }
 
+# The tweaks and steps a phase function declares for one action. Workload Parameters bind to the function's
+# parameters as data (for example -Components); nothing runs.
+function Read-PhaseDeclarations([string] $Path, $Fn, [string] $Action, $Parameters) {
+    $scriptScope = Get-ScriptScope $Path
+    $scriptScope.Values['devconfigaction'] = $Action
+    $fnScope = New-Scope $scriptScope $Path
+    Add-Definitions $fnScope $Fn.Body.EndBlock.Statements
+    if ($Parameters) { foreach ($name in $Parameters.Keys) { $fnScope.Values[$name.ToLowerInvariant()] = $Parameters[$name] } }
+    $fnScope.Values['tweaks'] = @(); $fnScope.Values['steps'] = @()
+    $null = Invoke-ActionLogic $Fn.Body.EndBlock.Statements $fnScope @('tweaks', 'steps')
+    $declared = @{ Tweaks = @($fnScope.Values['tweaks']); Steps = @($fnScope.Values['steps']) }
+    # Every entry of a tracked list must be a record we understand; anything else would silently drop an item.
+    foreach ($t in $declared.Tweaks) {
+        if (-not (Test-RegistrySetting $t)) { $Unparsed.Add("${Path}: $Action tweak isn't a registry setting table ($(if ($t -is [Unknown]) { $t.Text } else { $t }))") }
+    }
+    foreach ($s in $declared.Steps) {
+        if ($s -isnot [System.Collections.IDictionary] -or $s['Kind'] -notin 'step', 'registry') { $Unparsed.Add("${Path}: $Action step isn't a New-DevConfigStep or New-DevConfigRegistryStep call ($(if ($s -is [Unknown]) { $s.Text } else { $s }))") }
+    }
+    return $declared
+}
+
 $allPhases = @($fullPhases) + @($phasesByAction['Uninstall'] | Where-Object { $_.File -notin $fullPhases.File })
 $allPhases += @($phasesByAction['Partial'] | Where-Object { $_.File -notin $allPhases.File })
 foreach ($phase in $allPhases) {
@@ -572,22 +593,7 @@ foreach ($phase in $allPhases) {
     foreach ($action in $actions) { $in[$action] = [bool]($phasesByAction[$action] | Where-Object { $_.File -eq $file }) }
 
     $result = @{}
-    foreach ($action in $actions) {
-        $scriptScope = Get-ScriptScope $path
-        $scriptScope.Values['devconfigaction'] = $action
-        $fnScope = New-Scope $scriptScope $path
-        Add-Definitions $fnScope $fn.Body.EndBlock.Statements
-        $fnScope.Values['tweaks'] = @(); $fnScope.Values['steps'] = @()
-        $null = Invoke-ActionLogic $fn.Body.EndBlock.Statements $fnScope @('tweaks', 'steps')
-        $result[$action] = @{ Tweaks = @($fnScope.Values['tweaks']); Steps = @($fnScope.Values['steps']) }
-        # Every entry of a tracked list must be a record we understand; anything else would silently drop an item.
-        foreach ($t in $result[$action].Tweaks) {
-            if (-not (Test-RegistrySetting $t)) { $Unparsed.Add("${path}: $action tweak isn't a registry setting table ($(if ($t -is [Unknown]) { $t.Text } else { $t }))") }
-        }
-        foreach ($s in $result[$action].Steps) {
-            if ($s -isnot [System.Collections.IDictionary] -or $s['Kind'] -notin 'step', 'registry') { $Unparsed.Add("${path}: $action step isn't a New-DevConfigStep or New-DevConfigRegistryStep call ($(if ($s -is [Unknown]) { $s.Text } else { $s }))") }
-        }
-    }
+    foreach ($action in $actions) { $result[$action] = Read-PhaseDeclarations $path $fn $action }
 
     # Phase tables: $tweaks inside the phase function (registry-*.ps1, edge.ps1).
     if ($SourcePresets) {
@@ -770,6 +776,7 @@ $aiMatrix = @($aiCatalog.CapabilityMatrix | ForEach-Object {
 
 # In the order the docs list them (workloads.md, then ai-workloads.md); folders the docs don't list go last.
 $workloadIds = @($workloadIds | Sort-Object { if ($rows.ContainsKey($_)) { $rows[$_].Order } else { 1000 } }, { $_ })
+$workloadDefinitions = @{}
 $workloads = foreach ($id in $workloadIds) {
     $enginePath = "$EngineDir/workloads/$id.ps1"
     $wrapperPath = "$WorkloadsDir/$id/setup.ps1"
@@ -786,6 +793,7 @@ $workloads = foreach ($id in $workloadIds) {
         $null = Invoke-ActionLogic $ast.EndBlock.Statements $scope @('phases')
         $defStatement = @($ast.EndBlock.Statements | Where-Object { Test-HashtableOutput $_ })[-1]
         $def = Get-Value $defStatement $scope
+        $workloadDefinitions[$id] = $def
         $record.kind = 'engine'
         $record.name = $def.Name
         $record.synopsis = (Get-Synopsis $enginePath) -replace '^[^:]+:\s*', ''
@@ -922,7 +930,92 @@ $output = [ordered]@{
     }
 }
 
+# Source mode only: what each workload phase declares when it runs with its Parameters and Steps filter, read the
+# same way as the presets above. The signed catalog keeps its v1 shape.
+$workloadSources = if ($SourcePresets) {
+    foreach ($w in $workloads) {
+        $sourceRecord = [ordered]@{ id = $w.id; phases = @(); variants = @() }
+        if ($w.kind -eq 'engine') {
+            $enginePath = "$EngineDir/workloads/$($w.id).ps1"
+            $sourceRecord.phases = @(foreach ($ph in $workloadDefinitions[$w.id].Phases) {
+                    $phaseRecord = [ordered]@{
+                        file = $ph.File; title = $ph.Title; parameters = ConvertTo-Plain $ph['Parameters']
+                        stepFilter = if ($ph.Contains('Steps')) { @($ph.Steps) } else { $null }
+                        packages = @(); tweaks = @(); steps = @()
+                    }
+                    $path = "$EngineDir/steps/$($ph.File)"
+                    if ($ph.File -eq 'packages.ps1') {
+                        $phaseRecord.packages = @(foreach ($name in $ph.Parameters.Packages) {
+                                $p = Get-CatalogPackage $name
+                                if ($p['Settings']) { $Unparsed.Add("${enginePath}: package $name ships registry Settings that workload descriptions don't cover yet") }
+                                Get-PackageRecord $p
+                            })
+                    } else {
+                        $fn = Get-Function (Get-SourceAst $path) $ph.Function
+                        if (-not $fn) { throw "$($ph.File) doesn't define $($ph.Function) ($enginePath)." }
+                        $scriptScope = Get-ScriptScope $path
+                        if ($scriptScope.Defs.Keys | Where-Object { $scriptScope.Defs[$_].Find({ param($a) $a -is [HashtableAst] }, $true) }) {
+                            $Unparsed.Add("${enginePath}: $($ph.File) applies script-level setting tables that workload descriptions don't cover yet")
+                        }
+                        $unparsedBefore = $Unparsed.Count
+                        $declared = Read-PhaseDeclarations $path $fn 'Full' $ph['Parameters']
+                        # A step description built from the parameters (Visual Studio's component list) stays unknown;
+                        # the typed effect carries the parameters instead.
+                        foreach ($s in $declared.Steps | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['Description'] -is [Unknown] }) {
+                            for ($i = $Unparsed.Count - 1; $i -ge $unparsedBefore; $i--) {
+                                if ($Unparsed[$i].StartsWith("$($s.Description.At):")) { $Unparsed.RemoveAt($i) }
+                            }
+                        }
+                        $keep = { param($name) -not $ph.Contains('Steps') -or $name -in $ph.Steps }
+                        foreach ($name in @($ph['Steps'])) {
+                            $declaredNames = @($declared.Tweaks | Where-Object { Test-RegistrySetting $_ } | ForEach-Object { $_.Name }) +
+                                @($declared.Steps | Where-Object { $_ -is [System.Collections.IDictionary] } | ForEach-Object { if ($_['Kind'] -eq 'registry') { $_.Setting.Name } else { $_.Name } })
+                            if ($name -and $name -notin $declaredNames) {
+                                $Unparsed.Add("${enginePath}: $($ph.File) has no step named $name")
+                            }
+                        }
+                        $phaseRecord.tweaks = @($declared.Tweaks | Where-Object { (Test-RegistrySetting $_) -and (& $keep $_.Name) } |
+                                ForEach-Object { New-TweakRecord $_ $ph.File $path $false $true $false 'table' })
+                        $phaseRecord.steps = @(foreach ($s in $declared.Steps) {
+                                if ($s -isnot [System.Collections.IDictionary]) { continue }
+                                if ($s['Kind'] -eq 'registry') {
+                                    if (& $keep $s.Setting.Name) { New-TweakRecord $s.Setting $ph.File $path $false $true $false 'step' }
+                                    continue
+                                }
+                                if (-not (& $keep $s.Name)) { continue }
+                                $description = if ($s.Description -is [Unknown]) { $null } else { $s.Description }
+                                [ordered]@{
+                                    id = "$([IO.Path]::GetFileNameWithoutExtension($ph.File))/$($s.Name)"; name = $s.Name; phase = $ph.File
+                                    description = $description; bestEffort = $s.BestEffort; url = Get-SourceUrl $path $s.__line $s.__endLine
+                                }
+                            })
+                        $phaseRecord.tweaks = @(@($phaseRecord.tweaks) + @($phaseRecord.steps | Where-Object { $_.Contains('keyPath') }) | Sort-Object { $_.id } -Unique)
+                        $phaseRecord.steps = @($phaseRecord.steps | Where-Object { -not $_.Contains('keyPath') })
+                    }
+                    $phaseRecord
+                })
+        }
+        $sourceRecord.variants = @(foreach ($row in $aiCatalog.CapabilityMatrix | Where-Object { $_.Workload -eq $w.id }) {
+                [ordered]@{
+                    id = $row.Id; architecture = $row.Architecture; vendor = $row.Vendor; deviceFamily = $row.DeviceFamily
+                    backend = $row.Backend; status = $row.Status; maturity = $row['Maturity']
+                    prerequisites = $row['Prerequisites']; blocker = $row['Blocker']
+                    acquisition = @(foreach ($a in @($row['Acquisition'] | Where-Object { $_ })) {
+                            if ($a -notmatch '^(winget|component):(.+)$') { throw "ai-catalog.psd1 row $($row.Id) has an unknown acquisition '$a'." }
+                            $title = if ($Matches[1] -eq 'component') {
+                                if (-not $aiCatalog.Components.Contains($Matches[2])) { throw "ai-catalog.psd1 row $($row.Id) names an unknown component $($Matches[2])." }
+                                $aiCatalog.Components[$Matches[2]].Component
+                            } elseif ($displayNames.ContainsKey($Matches[2])) { $displayNames[$Matches[2]] } else { $null }
+                            [ordered]@{ kind = $Matches[1]; id = $Matches[2]; title = $title }
+                        })
+                }
+            })
+        $sourceRecord
+    }
+}
+
 $plain = ConvertTo-Plain $output
+if ($SourcePresets) { $plain['workloadSources'] = ConvertTo-Plain @($workloadSources) }
 if ($Unparsed.Count -gt 0) {
     throw "Catalog generation failed; these can't be read as data:`n  $(($Unparsed | Select-Object -Unique) -join "`n  ")"
 }
@@ -950,7 +1043,7 @@ $ShaFile = "$OutFile.sha256"
 $jsonBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
 $shaText = "$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($jsonBytes)).ToLowerInvariant())  $(Split-Path -Leaf $OutFile)`n"
 $treeLabel = if ($SourcePresets) { 'unsigned source declarations' } else { 'signed scripts' }
-$summary = if ($SourcePresets) { "$($plain.items.Count) described items, Standard and Full (not executable)" } else {
+$summary = if ($SourcePresets) { "$($plain.items.Count) described items, Standard, Full and $($plain.workloads.Count) workloads (not executable)" } else {
     "$(@($packages).Count) packages, $($tweaks.Count) tweaks, $($steps.Count) steps, $($uninstallSteps.Count) uninstall steps, $(@($workloads).Count) workloads, $($aiMatrix.Count) AI matrix rows"
 }
 

@@ -1,11 +1,14 @@
 {
   "$comment": "Generated from unsigned src declarations. Description only, not a signed release or an execution plan.",
-  "schemaVersion": 2,
-  "capabilityVersion": 1,
+  "schemaVersion": 3,
+  "capabilityVersion": 2,
   "requiredCapabilities": [
     "registry.value/1",
     "package.winget/1",
-    "script.step/1"
+    "script.step/1",
+    "visualstudio.components/1",
+    "vscode.extensions/1",
+    "script.scenario/1"
   ],
   "source": {
     "repo": "microsoft/WindowsDeveloperConfig",
@@ -23,7 +26,9 @@
     "A few Explorer and taskbar changes appear once you sign out and back in.",
     "Item order is display order, not an execution or dependency plan.",
     "Effects are not guaranteed exhaustive; registry entries can overlap script steps.",
-    "Full to Standard is not rollback. Unknown does not mean safe, inapplicable, or unsupported."
+    "Full to Standard is not rollback. Unknown does not mean safe, inapplicable, or unsupported.",
+    "Workloads run their phases with the Full action. Items are shared by identity across presets and workloads.",
+    "An AI scenario is one script.scenario item; what it installs depends on the hardware variant. Variants come from the AI capability matrix; matrix rows for ids that are not workloads are omitted."
   ],
   "presets": [
     {
@@ -89,6 +94,11 @@
         "copilot/WinUIPlugin",
         "wsl/WslComponents",
         "wsl/WslUbuntu"
+      ],
+      "requiredCapabilities": [
+        "package.winget/1",
+        "registry.value/1",
+        "script.step/1"
       ]
     },
     {
@@ -167,6 +177,1515 @@
         "copilot/WinUIPlugin",
         "wsl/WslComponents",
         "wsl/WslUbuntu"
+      ],
+      "requiredCapabilities": [
+        "package.winget/1",
+        "registry.value/1",
+        "script.step/1"
+      ]
+    }
+  ],
+  "workloads": [
+    {
+      "id": "typescript",
+      "title": "TypeScript",
+      "description": "PowerShell 7, Node.js LTS, and the global TypeScript compiler",
+      "kind": "engine",
+      "category": "developer",
+      "order": 0,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so node, npm, and tsc are on PATH.",
+        "Compile a file with: tsc hello.ts"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "typescript",
+          "title": "TypeScript"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/NodeJS",
+        "typescript/TypeScriptCompiler"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "typescript",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/typescript/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/typescript.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "java",
+      "title": "Java",
+      "description": "PowerShell 7 and Microsoft Build of OpenJDK 25 LTS",
+      "kind": "engine",
+      "category": "developer",
+      "order": 1,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so java and javac are on PATH.",
+        "Run a source file with: java Hello.java"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/Java"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "java",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/java/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/java.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "python",
+      "title": "Python",
+      "description": "PowerShell 7, Python 3.14, and uv",
+      "kind": "engine",
+      "category": "developer",
+      "order": 2,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so python, pip, and uv are on PATH.",
+        "Create a project with: uv init"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/Python",
+        "packages/UV"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "python",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/python/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/python.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "sql",
+      "title": "SQL Developer",
+      "description": "PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects",
+      "kind": "engine",
+      "category": "developer",
+      "order": 3,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so sqlcmd is on PATH.",
+        "Connect to a local server with: sqlcmd -S localhost -E"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "vscode-extensions",
+          "title": "VS Code extensions"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/VSCode",
+        "packages/Sqlcmd",
+        "packages/SQLServerDeveloper",
+        "packages/SSMS",
+        "workloads/sql/vscode-extensions/VSCodeExtensions"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1",
+        "vscode.extensions/1"
+      ],
+      "scriptArguments": {
+        "Workload": "sql",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/sql/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/sql.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "powershell",
+      "title": "PowerShell",
+      "description": "PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings",
+      "kind": "engine",
+      "category": "developer",
+      "order": 4,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so pwsh is on PATH.",
+        "Start PowerShell with: pwsh"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "vscode-extensions",
+          "title": "VS Code extensions"
+        },
+        {
+          "groupId": "powershell-analyzer",
+          "title": "PSScriptAnalyzer settings"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/VSCode",
+        "workloads/powershell/vscode-extensions/VSCodeExtensions",
+        "powershell-analyzer/PowerShellAnalyzerSettings"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1",
+        "vscode.extensions/1"
+      ],
+      "scriptArguments": {
+        "Workload": "powershell",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/powershell/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/powershell.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "winui",
+      "title": "WinUI 3",
+      "description": "Developer Mode, PowerShell 7, .NET SDK 10, Windows App CLI, Visual Studio Community 2026 with the .NET desktop and WinUI workloads, and the WinUI dotnet new templates",
+      "kind": "engine",
+      "category": "developer",
+      "order": 5,
+      "minimumOSVersion": {
+        "alternatives": [
+          {
+            "version": "10.0.22000",
+            "conditionText": "$isClient"
+          },
+          {
+            "version": "10.0.17763",
+            "conditionText": "else"
+          }
+        ]
+      },
+      "setupNote": "Visual Studio is a multi-GB download",
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so dotnet and winapp are on PATH.",
+        "Create an app with: dotnet new winui -n MyApp, or the WinUI Blank App (Packaged) template in Visual Studio."
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "registry-system",
+          "title": "Developer Mode"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "visual-studio",
+          "title": "Visual Studio workloads"
+        },
+        {
+          "groupId": "copilot",
+          "title": "WinUI templates"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "registry-system/DeveloperMode",
+        "packages/PowerShell",
+        "packages/DotnetSdk",
+        "packages/winappCli",
+        "packages/VisualStudioCommunity",
+        "workloads/winui/visual-studio/VisualStudioWorkloads",
+        "copilot/WinUITemplates"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "registry.value/1",
+        "package.winget/1",
+        "visualstudio.components/1"
+      ],
+      "scriptArguments": {
+        "Workload": "winui",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/winui/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/winui.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "winforms",
+      "title": "WinForms",
+      "description": "Developer Mode, PowerShell 7, .NET SDK 10, and Visual Studio Community 2026 with the .NET desktop workload",
+      "kind": "engine",
+      "category": "developer",
+      "order": 6,
+      "minimumOSVersion": {
+        "alternatives": [
+          {
+            "version": "10.0.22000",
+            "conditionText": "$isClient"
+          },
+          {
+            "version": "10.0.17763",
+            "conditionText": "else"
+          }
+        ]
+      },
+      "setupNote": "Visual Studio is a multi-GB download",
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so dotnet is on PATH.",
+        "Create an app with: dotnet new winforms -n MyApp, or the Windows Forms App template in Visual Studio."
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "registry-system",
+          "title": "Developer Mode"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "visual-studio",
+          "title": "Visual Studio workloads"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "registry-system/DeveloperMode",
+        "packages/PowerShell",
+        "packages/DotnetSdk",
+        "packages/VisualStudioCommunity",
+        "workloads/winforms/visual-studio/VisualStudioWorkloads"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "registry.value/1",
+        "package.winget/1",
+        "visualstudio.components/1"
+      ],
+      "scriptArguments": {
+        "Workload": "winforms",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/winforms/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/winforms.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "winappcli",
+      "title": "WinAppCLI",
+      "description": "Developer Mode, PowerShell 7, .NET SDK 10, and the Windows App Development CLI",
+      "kind": "engine",
+      "category": "developer",
+      "order": 7,
+      "minimumOSVersion": {
+        "alternatives": [
+          {
+            "version": "10.0.17763",
+            "conditionText": ""
+          }
+        ]
+      },
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so dotnet and winapp are on PATH."
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "registry-system",
+          "title": "Developer Mode"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "registry-system/DeveloperMode",
+        "packages/PowerShell",
+        "packages/DotnetSdk",
+        "packages/winappCli"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "registry.value/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "winappcli",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/winappcli/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/winappcli.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "dotnet",
+      "title": ".NET",
+      "description": "Developer Mode, PowerShell 7, and .NET SDK 10",
+      "kind": "engine",
+      "category": "developer",
+      "order": 8,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so dotnet is on PATH.",
+        "Create an app with: dotnet new console -n MyApp, or any other dotnet new template."
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "registry-system",
+          "title": "Developer Mode"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "registry-system/DeveloperMode",
+        "packages/PowerShell",
+        "packages/DotnetSdk"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "registry.value/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "dotnet",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/dotnet/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/dotnet.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "go",
+      "title": "Go",
+      "description": "PowerShell 7 and Go",
+      "kind": "engine",
+      "category": "developer",
+      "order": 9,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so go is on PATH.",
+        "Create a module with: go mod init example.com/myapp"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/Go"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "go",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/go/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/go.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "rust",
+      "title": "Rust",
+      "description": "PowerShell 7, rustup, the stable toolchain, and Visual Studio Community 2026 with the C++ workload, MSVC build tools, and Windows 11 SDK (for the MSVC linker)",
+      "kind": "engine",
+      "category": "developer",
+      "order": 10,
+      "minimumOSVersion": null,
+      "setupNote": "Visual Studio is a multi-GB download",
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so rustc and cargo are on PATH.",
+        "Create a project with: cargo new myapp"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "visual-studio",
+          "title": "Visual Studio workloads"
+        },
+        {
+          "groupId": "rust-toolchain",
+          "title": "Rust toolchain"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/Rustup",
+        "packages/VisualStudioCommunity",
+        "workloads/rust/visual-studio/VisualStudioWorkloads",
+        "rust-toolchain/RustStableToolchain"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1",
+        "visualstudio.components/1"
+      ],
+      "scriptArguments": {
+        "Workload": "rust",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/rust/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/rust.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "php",
+      "title": "PHP",
+      "description": "PowerShell 7, the Visual C++ Redistributable, and PHP",
+      "kind": "engine",
+      "category": "developer",
+      "order": 11,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so php is on PATH.",
+        "Run a script with: php -S localhost:8000, or php yourscript.php"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/VCRedist",
+        "packages/Php"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/1"
+      ],
+      "scriptArguments": {
+        "Workload": "php",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/php/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/php.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "local-ai",
+      "title": "Local AI",
+      "description": "PyTorch for your hardware, plus Triton where it's supported",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 12,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "Local AI"
+        }
+      ],
+      "itemIds": [
+        "workloads/local-ai/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "local-ai"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/local-ai/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/local-ai/install.ps1",
+      "runtimes": [
+        {
+          "id": "ollama",
+          "title": "Local AI + Ollama",
+          "description": "Local AI + Ollama and a small test model",
+          "oneLiner": "irm https://aka.ms/devconfig/local-ai/ollama/setup.ps1 | iex",
+          "scriptArguments": {
+            "Scenario": "local-ai",
+            "AiRuntime": "Ollama"
+          }
+        },
+        {
+          "id": "llama.cpp",
+          "title": "Local AI + llama.cpp",
+          "description": "Local AI + the right llama.cpp build and a small test model",
+          "oneLiner": "irm https://aka.ms/devconfig/local-ai/llama.cpp/setup.ps1 | iex",
+          "scriptArguments": {
+            "Scenario": "local-ai",
+            "AiRuntime": "LlamaCpp"
+          }
+        },
+        {
+          "id": "foundry",
+          "title": "Local AI + Foundry Local",
+          "description": "Local AI + Foundry Local and a small test model",
+          "oneLiner": "irm https://aka.ms/devconfig/local-ai/foundry/setup.ps1 | iex",
+          "scriptArguments": {
+            "Scenario": "local-ai",
+            "AiRuntime": "Foundry"
+          }
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "pytorch",
+      "title": "PyTorch",
+      "description": "PyTorch for CPU, CUDA, ROCm, or Intel XPU in its own venv",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 13,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "PyTorch"
+        }
+      ],
+      "itemIds": [
+        "workloads/pytorch/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "pytorch"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/pytorch/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/pytorch/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "pytorch-cpu-x64",
+          "architecture": "X64",
+          "vendor": "CPU",
+          "deviceFamily": "x64 CPU",
+          "backend": "CPU",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Windows x64",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "PyTorchCpu",
+              "title": "PyTorch CPU"
+            },
+            {
+              "kind": "winget",
+              "id": "Python.Python.3.13",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "pytorch-cpu-arm64",
+          "architecture": "Arm64",
+          "vendor": "CPU",
+          "deviceFamily": "ARM64 CPU",
+          "backend": "CPU",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Windows ARM64",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "PyTorchCpu",
+              "title": "PyTorch CPU"
+            },
+            {
+              "kind": "winget",
+              "id": "Python.Python.3.13",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "pytorch-cuda-x64",
+          "architecture": "X64",
+          "vendor": "NVIDIA",
+          "deviceFamily": "CUDA-capable GPU",
+          "backend": "CUDA",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Compute capability 5.0+, driver 525+; CUDA 13-class GPUs require driver 580+",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "PyTorchCudaX64",
+              "title": "PyTorch CUDA"
+            },
+            {
+              "kind": "winget",
+              "id": "Python.Python.3.13",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "pytorch-cuda-arm64",
+          "architecture": "Arm64",
+          "vendor": "NVIDIA",
+          "deviceFamily": "RTX Spark-class CC12.x",
+          "backend": "CUDA",
+          "status": "implemented-supported",
+          "maturity": "qualified-interim-nightly",
+          "prerequisites": "CPython 3.13 and an NVIDIA RTX Spark-class GPU with compute capability 12.x; runtime compatibility is proven by tensor execution",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "NvidiaPyTorchArm64",
+              "title": "PyTorch CUDA for Windows ARM64"
+            },
+            {
+              "kind": "winget",
+              "id": "Python.Python.3.13",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "pytorch-rocm-x64",
+          "architecture": "X64",
+          "vendor": "AMD",
+          "deviceFamily": "ROCm 10 Windows gfx matrix",
+          "backend": "ROCm",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Exact supported AMD GPU/gfx target",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "PyTorchRocm",
+              "title": "PyTorch ROCm"
+            },
+            {
+              "kind": "winget",
+              "id": "Python.Python.3.13",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "pytorch-xpu-x64",
+          "architecture": "X64",
+          "vendor": "Intel",
+          "deviceFamily": "validated Intel XPU GPU families",
+          "backend": "XPU",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Supported Intel GPU and compatible driver",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "PyTorchXpu",
+              "title": "PyTorch XPU"
+            },
+            {
+              "kind": "winget",
+              "id": "Python.Python.3.13",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "pytorch-rocm-arm64-unavailable",
+          "architecture": "Arm64",
+          "vendor": "AMD",
+          "deviceFamily": "GPU",
+          "backend": "ROCm",
+          "status": "upstream-unavailable",
+          "maturity": null,
+          "prerequisites": null,
+          "blocker": "AMD does not publish the PyTorch ROCm runtime tuple for native Windows ARM64.",
+          "acquisition": []
+        },
+        {
+          "id": "pytorch-xpu-arm64-unavailable",
+          "architecture": "Arm64",
+          "vendor": "Intel",
+          "deviceFamily": "GPU",
+          "backend": "XPU",
+          "status": "upstream-unavailable",
+          "maturity": null,
+          "prerequisites": null,
+          "blocker": "PyTorch does not publish native Windows ARM64 XPU wheels.",
+          "acquisition": []
+        },
+        {
+          "id": "pytorch-qualcomm-arm64-unavailable",
+          "architecture": "Arm64",
+          "vendor": "Qualcomm",
+          "deviceFamily": "Adreno",
+          "backend": "Qualcomm accelerator",
+          "status": "upstream-unavailable",
+          "maturity": null,
+          "prerequisites": null,
+          "blocker": "PyTorch does not publish a native Windows Qualcomm/Adreno accelerator backend.",
+          "acquisition": []
+        }
+      ]
+    },
+    {
+      "id": "cuda",
+      "title": "NVIDIA CUDA",
+      "description": "CUDA Toolkit + MSVC; compiles and runs a test kernel",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 14,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "NVIDIA CUDA"
+        }
+      ],
+      "itemIds": [
+        "workloads/cuda/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "cuda"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/cuda/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/cuda/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "cuda-nvidia-x64",
+          "architecture": "X64",
+          "vendor": "NVIDIA",
+          "deviceFamily": "CUDA 13-supported CC7.5+ GPU",
+          "backend": "CUDA",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "NVIDIA driver 580+ and compute capability 7.5+ for current stable GPU readiness; toolkit-only mode is explicit",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "CudaX64",
+              "title": "NVIDIA CUDA Toolkit"
+            },
+            {
+              "kind": "winget",
+              "id": "Microsoft.VisualStudio.2022.BuildTools",
+              "title": null
+            }
+          ]
+        },
+        {
+          "id": "cuda-nvidia-arm64",
+          "architecture": "Arm64",
+          "vendor": "NVIDIA",
+          "deviceFamily": "RTX Spark-class CC12.x",
+          "backend": "CUDA",
+          "status": "implemented-supported",
+          "maturity": "qualified-interim-developer-preview",
+          "prerequisites": "Windows 11 and an NVIDIA RTX Spark-class GPU with compute capability 12.x; runtime compatibility is proven by the kernel workload",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "CudaArm64",
+              "title": "NVIDIA CUDA Toolkit"
+            },
+            {
+              "kind": "winget",
+              "id": "Microsoft.VisualStudio.2022.BuildTools",
+              "title": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rocm",
+      "title": "AMD ROCm / HIP",
+      "description": "ROCm SDK for supported AMD GPUs; compiles and runs a HIP kernel",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 15,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "AMD ROCm / HIP"
+        }
+      ],
+      "itemIds": [
+        "workloads/rocm/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "rocm"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/rocm/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/rocm/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "rocm-amd-x64",
+          "architecture": "X64",
+          "vendor": "AMD",
+          "deviceFamily": "ROCm 10 Windows gfx matrix",
+          "backend": "HIP",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "AMD GPU marketing name must map to a published gfx target",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "AmdRocm",
+              "title": "AMD ROCm Core SDK"
+            }
+          ]
+        },
+        {
+          "id": "rocm-arm64-unavailable",
+          "architecture": "Arm64",
+          "vendor": "AMD",
+          "deviceFamily": "GPU",
+          "backend": "HIP",
+          "status": "upstream-unavailable",
+          "maturity": null,
+          "prerequisites": null,
+          "blocker": "AMD does not publish the ROCm Core SDK or PyTorch ROCm runtime for native Windows ARM64.",
+          "acquisition": []
+        }
+      ]
+    },
+    {
+      "id": "intel-ai",
+      "title": "Intel AI",
+      "description": "OpenVINO, with optional oneAPI/SYCL",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 16,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "Intel AI"
+        }
+      ],
+      "itemIds": [
+        "workloads/intel-ai/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "intel-ai"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/intel-ai/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/intel-ai/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "intel-openvino-cpu-x64",
+          "architecture": "X64",
+          "vendor": "Intel/general",
+          "deviceFamily": "CPU",
+          "backend": "OpenVINO",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Windows x64 and CPython 3.13",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "IntelOpenVino",
+              "title": "Intel OpenVINO Runtime/GenAI"
+            }
+          ]
+        },
+        {
+          "id": "intel-openvino-gpu-x64",
+          "architecture": "X64",
+          "vendor": "Intel",
+          "deviceFamily": "OpenVINO-supported Intel GPU",
+          "backend": "OpenVINO",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Detected Intel display adapter and installed compatible driver",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "IntelOpenVino",
+              "title": "Intel OpenVINO Runtime/GenAI"
+            }
+          ]
+        },
+        {
+          "id": "intel-openvino-npu-x64",
+          "architecture": "X64",
+          "vendor": "Intel",
+          "deviceFamily": "Intel AI Boost/OpenVINO NPU",
+          "backend": "OpenVINO",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Detected Intel NPU and compatible installed driver",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "IntelOpenVino",
+              "title": "Intel OpenVINO Runtime/GenAI"
+            }
+          ]
+        },
+        {
+          "id": "intel-sycl-gpu-x64",
+          "architecture": "X64",
+          "vendor": "Intel",
+          "deviceFamily": "oneAPI-supported Intel GPU",
+          "backend": "SYCL",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Detected Intel GPU and compatible installed driver",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "IntelOneApi",
+              "title": "Intel oneAPI Toolkit"
+            }
+          ]
+        },
+        {
+          "id": "intel-full-gpu-x64",
+          "architecture": "X64",
+          "vendor": "Intel",
+          "deviceFamily": "OpenVINO/oneAPI-supported Intel GPU",
+          "backend": "OpenVINO+SYCL",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Detected Intel GPU and compatible installed driver",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "IntelOpenVino",
+              "title": "Intel OpenVINO Runtime/GenAI"
+            },
+            {
+              "kind": "component",
+              "id": "IntelOneApi",
+              "title": "Intel oneAPI Toolkit"
+            }
+          ]
+        },
+        {
+          "id": "intel-ai-arm64-unavailable",
+          "architecture": "Arm64",
+          "vendor": "Intel",
+          "deviceFamily": "GPU/NPU",
+          "backend": "OpenVINO/SYCL",
+          "status": "upstream-unavailable",
+          "maturity": null,
+          "prerequisites": null,
+          "blocker": "Intel OpenVINO/oneAPI Windows artifacts used by this flow are native x64; no equivalent native Windows ARM64 tuple is published.",
+          "acquisition": []
+        }
+      ]
+    },
+    {
+      "id": "llama.cpp",
+      "title": "llama.cpp",
+      "description": "The right llama.cpp build for your GPU + a small test model",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 17,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "llama.cpp"
+        }
+      ],
+      "itemIds": [
+        "workloads/llama.cpp/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "llama.cpp"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/llama.cpp/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/llama.cpp/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "llama-cpu-x64",
+          "architecture": "X64",
+          "vendor": "CPU",
+          "deviceFamily": "x64 CPU",
+          "backend": "CPU",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "Windows x64",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-cpu-arm64",
+          "architecture": "Arm64",
+          "vendor": "CPU",
+          "deviceFamily": "ARM64 CPU",
+          "backend": "CPU",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "Windows ARM64",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-cuda-x64",
+          "architecture": "X64",
+          "vendor": "NVIDIA",
+          "deviceFamily": "CUDA-capable GPU",
+          "backend": "CUDA",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "CC5.x-9.x with driver 551.61+ or CC7.5+ with driver 580+ for CUDA 13.3",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-cuda-arm64",
+          "architecture": "Arm64",
+          "vendor": "NVIDIA",
+          "deviceFamily": "RTX Spark CC12.x",
+          "backend": "CUDA",
+          "status": "implemented-supported",
+          "maturity": "rolling-developer-preview",
+          "prerequisites": "NVIDIA RTX Spark-class GPU with compute capability 12.x; runtime compatibility is proven by benchmark and inference",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-rocm-x64",
+          "architecture": "X64",
+          "vendor": "AMD",
+          "deviceFamily": "ROCm 10 Windows gfx matrix",
+          "backend": "ROCm",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "Supported AMD GPU/gfx target",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-sycl-x64",
+          "architecture": "X64",
+          "vendor": "Intel",
+          "deviceFamily": "validated Intel GPU families",
+          "backend": "SYCL",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "Supported Intel GPU and installed compatible driver",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-openvino-x64",
+          "architecture": "X64",
+          "vendor": "Intel/general",
+          "deviceFamily": "OpenVINO backend device",
+          "backend": "OpenVINO",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "Windows x64 and backend-visible device",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-vulkan-x64",
+          "architecture": "X64",
+          "vendor": "Cross-vendor",
+          "deviceFamily": "Vulkan-capable GPU",
+          "backend": "Vulkan",
+          "status": "implemented-supported",
+          "maturity": "rolling-fallback",
+          "prerequisites": "Vulkan loader and usable display adapter",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        },
+        {
+          "id": "llama-opencl-adreno-arm64",
+          "architecture": "Arm64",
+          "vendor": "Qualcomm",
+          "deviceFamily": "Adreno",
+          "backend": "OpenCL",
+          "status": "implemented-supported",
+          "maturity": "rolling",
+          "prerequisites": "Qualcomm/Adreno adapter and Windows OpenCL loader",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "LlamaCppRolling",
+              "title": "llama.cpp Windows binaries"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "title": "Ollama",
+      "description": "Ollama + a small test model",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 18,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "Ollama"
+        }
+      ],
+      "itemIds": [
+        "workloads/ollama/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "ollama"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/ollama/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/ollama/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "ollama-source-managed-x64",
+          "architecture": "X64",
+          "vendor": "Source-managed",
+          "deviceFamily": "Ollama-selected CPU/GPU",
+          "backend": "Ollama",
+          "status": "source-managed",
+          "maturity": "stable",
+          "prerequisites": "Windows x64",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "OllamaX64",
+              "title": "Ollama"
+            }
+          ]
+        },
+        {
+          "id": "ollama-source-managed-arm64",
+          "architecture": "Arm64",
+          "vendor": "Source-managed",
+          "deviceFamily": "Ollama-selected CPU/NVIDIA",
+          "backend": "Ollama",
+          "status": "implemented-supported",
+          "maturity": "stable",
+          "prerequisites": "Windows ARM64",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "winget",
+              "id": "Ollama.Ollama",
+              "title": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "foundry",
+      "title": "Foundry Local",
+      "description": "Foundry Local + a small test model",
+      "kind": "ai-scenario",
+      "category": "ai",
+      "order": 19,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [],
+      "phases": [
+        {
+          "groupId": "ai-scenarios",
+          "title": "Foundry Local"
+        }
+      ],
+      "itemIds": [
+        "workloads/foundry/scenario"
+      ],
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "scriptArguments": {
+        "Scenario": "foundry"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/foundry/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/foundry/install.ps1",
+      "runtimes": [],
+      "variants": [
+        {
+          "id": "foundry-source-managed-x64",
+          "architecture": "X64",
+          "vendor": "Source-managed",
+          "deviceFamily": "WinML provider selected by Foundry",
+          "backend": "WinML",
+          "status": "source-managed",
+          "maturity": "qualified-preview",
+          "prerequisites": "Windows 11 build 26100+",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "FoundryLocal",
+              "title": "Foundry Local"
+            }
+          ]
+        },
+        {
+          "id": "foundry-source-managed-arm64",
+          "architecture": "Arm64",
+          "vendor": "Source-managed",
+          "deviceFamily": "WinML provider selected by Foundry",
+          "backend": "WinML",
+          "status": "source-managed",
+          "maturity": "qualified-preview",
+          "prerequisites": "Windows 11 build 26100+",
+          "blocker": null,
+          "acquisition": [
+            {
+              "kind": "component",
+              "id": "FoundryLocal",
+              "title": "Foundry Local"
+            }
+          ]
+        }
       ]
     }
   ],
@@ -236,6 +1755,42 @@
       "title": "WSL + Ubuntu",
       "titleWhenStandard": null,
       "order": 10
+    },
+    {
+      "id": "typescript",
+      "title": "TypeScript",
+      "titleWhenStandard": null,
+      "order": 11
+    },
+    {
+      "id": "vscode-extensions",
+      "title": "VS Code extensions",
+      "titleWhenStandard": null,
+      "order": 12
+    },
+    {
+      "id": "powershell-analyzer",
+      "title": "PSScriptAnalyzer settings",
+      "titleWhenStandard": null,
+      "order": 13
+    },
+    {
+      "id": "visual-studio",
+      "title": "Visual Studio workloads",
+      "titleWhenStandard": null,
+      "order": 14
+    },
+    {
+      "id": "rust-toolchain",
+      "title": "Rust toolchain",
+      "titleWhenStandard": null,
+      "order": 15
+    },
+    {
+      "id": "ai-scenarios",
+      "title": "AI scenario",
+      "titleWhenStandard": null,
+      "order": 16
     }
   ],
   "items": [
@@ -2779,6 +4334,1068 @@
         "security": "not-assessed"
       },
       "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L314-L316"
+    },
+    {
+      "id": "typescript/TypeScriptCompiler",
+      "title": "Install the TypeScript compiler globally with npm.",
+      "description": "Install the TypeScript compiler globally with npm.",
+      "groupId": "typescript",
+      "order": 58,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "TypeScriptCompiler"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/typescript.ps1#L32-L34"
+    },
+    {
+      "id": "packages/Java",
+      "title": "Microsoft Build of OpenJDK 25",
+      "description": "Install or upgrade Microsoft Build of OpenJDK 25; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 59,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.OpenJDK.25",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L292-L296"
+    },
+    {
+      "id": "packages/Sqlcmd",
+      "title": "sqlcmd",
+      "description": "Install or upgrade sqlcmd; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 60,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.Sqlcmd",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L297-L301"
+    },
+    {
+      "id": "packages/SQLServerDeveloper",
+      "title": "SQL Server 2025 Developer",
+      "description": "Install or upgrade SQL Server 2025 Developer; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 61,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.SQLServer.2025.Developer",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L302-L309"
+    },
+    {
+      "id": "packages/SSMS",
+      "title": "SQL Server Management Studio 22",
+      "description": "Install or upgrade SQL Server Management Studio 22; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 62,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.SQLServerManagementStudio.22",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L310-L317"
+    },
+    {
+      "id": "workloads/sql/vscode-extensions/VSCodeExtensions",
+      "title": "Install or verify requested VS Code extensions.",
+      "description": "Install or verify requested VS Code extensions.",
+      "groupId": "vscode-extensions",
+      "order": 63,
+      "handler": "vscode.extensions/1",
+      "requiredCapabilities": [
+        "vscode.extensions/1"
+      ],
+      "effect": {
+        "kind": "vscode.extensions",
+        "step": "VSCodeExtensions",
+        "extensions": [
+          {
+            "alternatives": [
+              {
+                "id": "ms-mssql.sql-database-projects-vscode",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/vscode-extensions.ps1#L61-L63"
+    },
+    {
+      "id": "workloads/powershell/vscode-extensions/VSCodeExtensions",
+      "title": "Install or verify requested VS Code extensions.",
+      "description": "Install or verify requested VS Code extensions.",
+      "groupId": "vscode-extensions",
+      "order": 64,
+      "handler": "vscode.extensions/1",
+      "requiredCapabilities": [
+        "vscode.extensions/1"
+      ],
+      "effect": {
+        "kind": "vscode.extensions",
+        "step": "VSCodeExtensions",
+        "extensions": [
+          {
+            "alternatives": [
+              {
+                "id": "ms-vscode.powershell",
+                "conditionText": ""
+              }
+            ]
+          },
+          {
+            "alternatives": [
+              {
+                "id": "pspester.pester-test",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/vscode-extensions.ps1#L61-L63"
+    },
+    {
+      "id": "powershell-analyzer/PowerShellAnalyzerSettings",
+      "title": "Configure PSScriptAnalyzer in VS Code.",
+      "description": "Configure PSScriptAnalyzer in VS Code.",
+      "groupId": "powershell-analyzer",
+      "order": 65,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "PowerShellAnalyzerSettings"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/powershell-analyzer.ps1#L352-L354"
+    },
+    {
+      "id": "packages/VisualStudioCommunity",
+      "title": "Visual Studio Community 2026",
+      "description": "Install or upgrade Visual Studio Community 2026; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 66,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.VisualStudio.Community",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L334-L340"
+    },
+    {
+      "id": "workloads/winui/visual-studio/VisualStudioWorkloads",
+      "title": "Add Visual Studio components",
+      "description": "Add Visual Studio components: Microsoft.VisualStudio.Workload.ManagedDesktop, Microsoft.VisualStudio.Workload.Universal, Microsoft.VisualStudio.Component.WindowsAppSdkSupport.CSharp",
+      "groupId": "visual-studio",
+      "order": 67,
+      "handler": "visualstudio.components/1",
+      "requiredCapabilities": [
+        "visualstudio.components/1"
+      ],
+      "effect": {
+        "kind": "visualstudio.components",
+        "step": "VisualStudioWorkloads",
+        "components": [
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Workload.ManagedDesktop",
+                "conditionText": ""
+              }
+            ]
+          },
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Workload.Universal",
+                "conditionText": ""
+              }
+            ]
+          },
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Component.WindowsAppSdkSupport.CSharp",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L154-L157"
+    },
+    {
+      "id": "workloads/winforms/visual-studio/VisualStudioWorkloads",
+      "title": "Add Visual Studio components",
+      "description": "Add Visual Studio components: Microsoft.VisualStudio.Workload.ManagedDesktop",
+      "groupId": "visual-studio",
+      "order": 68,
+      "handler": "visualstudio.components/1",
+      "requiredCapabilities": [
+        "visualstudio.components/1"
+      ],
+      "effect": {
+        "kind": "visualstudio.components",
+        "step": "VisualStudioWorkloads",
+        "components": [
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Workload.ManagedDesktop",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L154-L157"
+    },
+    {
+      "id": "packages/Go",
+      "title": "Go",
+      "description": "Install or upgrade Go; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 69,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "GoLang.Go",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L267-L271"
+    },
+    {
+      "id": "packages/Rustup",
+      "title": "rustup",
+      "description": "Install or upgrade rustup; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 70,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Rustlang.Rustup",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L287-L291"
+    },
+    {
+      "id": "workloads/rust/visual-studio/VisualStudioWorkloads",
+      "title": "Add Visual Studio components",
+      "description": "Add Visual Studio components: Microsoft.VisualStudio.Workload.NativeDesktop, Microsoft.VisualStudio.Component.VC.Tools.x86.x64 or Microsoft.VisualStudio.Component.VC.Tools.ARM64, Microsoft.VisualStudio.Component.Windows11SDK.26100",
+      "groupId": "visual-studio",
+      "order": 71,
+      "handler": "visualstudio.components/1",
+      "requiredCapabilities": [
+        "visualstudio.components/1"
+      ],
+      "effect": {
+        "kind": "visualstudio.components",
+        "step": "VisualStudioWorkloads",
+        "components": [
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Workload.NativeDesktop",
+                "conditionText": ""
+              }
+            ]
+          },
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                "conditionText": "AMD64"
+              },
+              {
+                "id": "Microsoft.VisualStudio.Component.VC.Tools.ARM64",
+                "conditionText": "ARM64"
+              }
+            ]
+          },
+          {
+            "alternatives": [
+              {
+                "id": "Microsoft.VisualStudio.Component.Windows11SDK.26100",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L154-L157"
+    },
+    {
+      "id": "rust-toolchain/RustStableToolchain",
+      "title": "Install and default the stable Rust toolchain",
+      "description": "Install and default the stable Rust toolchain",
+      "groupId": "rust-toolchain",
+      "order": 72,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "RustStableToolchain"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/rust-toolchain.ps1#L36-L38"
+    },
+    {
+      "id": "packages/Php",
+      "title": "PHP 8.5",
+      "description": "Install or upgrade PHP 8.5; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 73,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "PHP.PHP.8.5",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L277-L281"
+    },
+    {
+      "id": "workloads/local-ai/scenario",
+      "title": "Local AI",
+      "description": "PyTorch for your hardware, plus Triton where it's supported",
+      "groupId": "ai-scenarios",
+      "order": 74,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "local-ai",
+        "entryPoint": "src/Workloads/local-ai/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/local-ai/install.ps1"
+    },
+    {
+      "id": "workloads/pytorch/scenario",
+      "title": "PyTorch",
+      "description": "PyTorch for CPU, CUDA, ROCm, or Intel XPU in its own venv",
+      "groupId": "ai-scenarios",
+      "order": 75,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "pytorch",
+        "entryPoint": "src/Workloads/pytorch/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/pytorch/install.ps1"
+    },
+    {
+      "id": "workloads/cuda/scenario",
+      "title": "NVIDIA CUDA",
+      "description": "CUDA Toolkit + MSVC; compiles and runs a test kernel",
+      "groupId": "ai-scenarios",
+      "order": 76,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "cuda",
+        "entryPoint": "src/Workloads/cuda/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/cuda/install.ps1"
+    },
+    {
+      "id": "workloads/rocm/scenario",
+      "title": "AMD ROCm / HIP",
+      "description": "ROCm SDK for supported AMD GPUs; compiles and runs a HIP kernel",
+      "groupId": "ai-scenarios",
+      "order": 77,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "rocm",
+        "entryPoint": "src/Workloads/rocm/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/rocm/install.ps1"
+    },
+    {
+      "id": "workloads/intel-ai/scenario",
+      "title": "Intel AI",
+      "description": "OpenVINO, with optional oneAPI/SYCL",
+      "groupId": "ai-scenarios",
+      "order": 78,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "intel-ai",
+        "entryPoint": "src/Workloads/intel-ai/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/intel-ai/install.ps1"
+    },
+    {
+      "id": "workloads/llama.cpp/scenario",
+      "title": "llama.cpp",
+      "description": "The right llama.cpp build for your GPU + a small test model",
+      "groupId": "ai-scenarios",
+      "order": 79,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "llama.cpp",
+        "entryPoint": "src/Workloads/llama.cpp/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/llama.cpp/install.ps1"
+    },
+    {
+      "id": "workloads/ollama/scenario",
+      "title": "Ollama",
+      "description": "Ollama + a small test model",
+      "groupId": "ai-scenarios",
+      "order": 80,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "ollama",
+        "entryPoint": "src/Workloads/ollama/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/ollama/install.ps1"
+    },
+    {
+      "id": "workloads/foundry/scenario",
+      "title": "Foundry Local",
+      "description": "Foundry Local + a small test model",
+      "groupId": "ai-scenarios",
+      "order": 81,
+      "handler": "script.scenario/1",
+      "requiredCapabilities": [
+        "script.scenario/1"
+      ],
+      "effect": {
+        "kind": "script.scenario",
+        "scenario": "foundry",
+        "entryPoint": "src/Workloads/foundry/install.ps1"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Scenario-owned checks and hardware detection; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/Workloads/foundry/install.ps1"
     }
   ]
 }

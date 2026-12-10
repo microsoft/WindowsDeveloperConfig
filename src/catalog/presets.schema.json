@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Windows Dev Config source preset descriptions",
-  "description": "Description-only v2 prototype contract. Not an execution plan or a signed-release catalog.",
+  "title": "Windows Dev Config source preset and workload descriptions",
+  "description": "Description-only v3 prototype contract. Not an execution plan or a signed-release catalog.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["$comment", "schemaVersion", "capabilityVersion", "requiredCapabilities", "source", "execution", "notes", "presets", "groups", "items"],
+  "required": ["$comment", "schemaVersion", "capabilityVersion", "requiredCapabilities", "source", "execution", "notes", "presets", "workloads", "groups", "items"],
   "properties": {
     "$comment": { "type": "string" },
-    "schemaVersion": { "const": 2 },
-    "capabilityVersion": { "const": 1 },
+    "schemaVersion": { "const": 3 },
+    "capabilityVersion": { "const": 2 },
     "requiredCapabilities": { "$ref": "#/$defs/capabilities" },
     "source": {
       "type": "object",
@@ -39,16 +39,18 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "scriptAction", "groupIds", "itemIds"],
+        "required": ["id", "title", "scriptAction", "groupIds", "itemIds", "requiredCapabilities"],
         "properties": {
           "id": { "enum": ["standard", "full"] },
           "title": { "$ref": "#/$defs/nonempty" },
           "scriptAction": { "enum": ["Partial", "Full"] },
           "groupIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/groupId" } },
-          "itemIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/itemId" } }
+          "itemIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/itemId" } },
+          "requiredCapabilities": { "$ref": "#/$defs/capabilities" }
         }
       }
     },
+    "workloads": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/workload" } },
     "groups": {
       "type": "array",
       "minItems": 1,
@@ -67,13 +69,155 @@
     "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/item" } }
   },
   "$defs": {
-    "nonempty": { "type": "string", "minLength": 1 },
+    "parameterValues": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Values passed to the step, in order. Each value lists its alternatives; conditionText is display only.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["alternatives"],
+        "properties": {
+          "alternatives": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "conditionText"],
+              "properties": {
+                "id": { "$ref": "#/$defs/nonempty" },
+                "conditionText": { "type": "string", "description": "Display only. Do not evaluate." }
+              }
+            }
+          }
+        }
+      }
+    },    "nonempty": { "type": "string", "minLength": 1 },
     "groupId": { "type": "string", "pattern": "^[a-z0-9-]+$" },
-    "itemId": { "type": "string", "pattern": "^[a-z0-9-]+/[^/\\s]+$" },
+    "itemId": {
+      "description": "Stable identity. workloads/<workload>/... items carry that workload's own parameters.",
+      "type": "string",
+      "pattern": "^([a-z0-9-]+/[^/\\s]+|workloads/[a-z0-9.-]+/([a-z0-9-]+/[^/\\s]+|scenario))$"
+    },
     "capability": {
       "description": "Versioned vocabulary, not permission to execute. Unknown names/versions require new consumer support.",
-      "enum": ["registry.value/1", "package.winget/1", "script.step/1"]
+      "enum": ["registry.value/1", "package.winget/1", "script.step/1", "visualstudio.components/1", "vscode.extensions/1", "script.scenario/1"]
     },
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "description", "kind", "category", "order", "minimumOSVersion", "setupNote", "uninstallWarning", "notes", "phases", "itemIds", "requiredCapabilities", "scriptArguments", "oneLiner", "sourceUrl", "runtimes", "variants"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9.-]+$" },
+        "title": { "$ref": "#/$defs/nonempty" },
+        "description": { "type": ["string", "null"] },
+        "kind": { "enum": ["engine", "ai-scenario"] },
+        "category": { "enum": ["developer", "ai"] },
+        "order": { "type": "integer", "minimum": 0 },
+        "minimumOSVersion": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["alternatives"],
+              "properties": {
+                "alternatives": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["version", "conditionText"],
+                    "properties": {
+                      "version": { "type": "string", "pattern": "^\\d+(\\.\\d+){1,3}$" },
+                      "conditionText": { "type": "string", "description": "Display only. Do not evaluate." }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "setupNote": { "type": ["string", "null"] },
+        "uninstallWarning": { "type": ["string", "null"] },
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "phases": {
+          "description": "Display order of the workload's phases. Titles are the workload's own.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["groupId", "title"],
+            "properties": {
+              "groupId": { "$ref": "#/$defs/groupId" },
+              "title": { "$ref": "#/$defs/nonempty" }
+            }
+          }
+        },
+        "itemIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/itemId" } },
+        "requiredCapabilities": { "$ref": "#/$defs/capabilities" },
+        "scriptArguments": { "$ref": "#/$defs/scriptArguments" },
+        "oneLiner": { "type": ["string", "null"] },
+        "sourceUrl": { "$ref": "#/$defs/sourceUrl" },
+        "runtimes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "description", "oneLiner", "scriptArguments"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9.-]+$" },
+              "title": { "$ref": "#/$defs/nonempty" },
+              "description": { "type": ["string", "null"] },
+              "oneLiner": { "type": ["string", "null"] },
+              "scriptArguments": { "$ref": "#/$defs/scriptArguments" }
+            }
+          }
+        },
+        "variants": {
+          "description": "AI capability matrix rows for this workload. Display data; hardware matching stays script-owned.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "architecture", "vendor", "deviceFamily", "backend", "status", "maturity", "prerequisites", "blocker", "acquisition"],
+            "properties": {
+              "id": { "$ref": "#/$defs/nonempty" },
+              "architecture": { "$ref": "#/$defs/nonempty" },
+              "vendor": { "type": ["string", "null"] },
+              "deviceFamily": { "type": ["string", "null"] },
+              "backend": { "type": ["string", "null"] },
+              "status": { "$ref": "#/$defs/nonempty" },
+              "maturity": { "type": ["string", "null"] },
+              "prerequisites": { "type": ["string", "null"] },
+              "blocker": { "type": ["string", "null"] },
+              "acquisition": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "id", "title"],
+                  "properties": {
+                    "kind": { "enum": ["winget", "component"] },
+                    "id": { "$ref": "#/$defs/nonempty" },
+                    "title": { "type": ["string", "null"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scriptArguments": {
+      "description": "Arguments the signed web wrapper passes to bootstrap.ps1 (without -Ref).",
+      "type": "object",
+      "additionalProperties": { "type": ["string", "boolean"] }
+    },
+    "sourceUrl": { "type": "string", "pattern": "^https://github\\.com/microsoft/WindowsDeveloperConfig/blob/\\{commit\\}/src/" },
     "capabilities": {
       "type": "array",
       "minItems": 1,
@@ -158,6 +302,36 @@
             "kind": { "const": "script.step" },
             "name": { "$ref": "#/$defs/nonempty" }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "step", "components"],
+          "properties": {
+            "kind": { "const": "visualstudio.components" },
+            "step": { "$ref": "#/$defs/nonempty" },
+            "components": { "$ref": "#/$defs/parameterValues" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "step", "extensions"],
+          "properties": {
+            "kind": { "const": "vscode.extensions" },
+            "step": { "$ref": "#/$defs/nonempty" },
+            "extensions": { "$ref": "#/$defs/parameterValues" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "scenario", "entryPoint"],
+          "properties": {
+            "kind": { "const": "script.scenario" },
+            "scenario": { "type": "string", "pattern": "^[a-z0-9.-]+$" },
+            "entryPoint": { "type": "string", "pattern": "^src/Workloads/[a-z0-9.-]+/install\\.ps1$" }
+          }
         }
       ]
     },
@@ -228,7 +402,7 @@
             "security": { "const": "not-assessed" }
           }
         },
-        "sourceUrl": { "type": "string", "pattern": "^https://github\\.com/microsoft/WindowsDeveloperConfig/blob/\\{commit\\}/src/" }
+        "sourceUrl": { "$ref": "#/$defs/sourceUrl" }
       }
     }
   }
