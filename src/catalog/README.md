@@ -1,0 +1,106 @@
+# Source preset references (prototype v2)
+
+**Yes: a prototype can bundle these reference files**, then fetch the same format
+at a pinned revision later. This is the unsigned **description** contract, not a
+new execution interface or the behavior of the currently signed payload.
+
+| File | Purpose |
+| --- | --- |
+| `presets.schema.json` | Strict JSON Schema 2020-12; `schemaVersion: 2`. |
+| `windows-dev-config.presets.json` | Generated Standard and Full descriptions from `src/`. |
+| `windows-dev-config.presets.json.sha256` | SHA-256 of exact UTF-8/no-BOM/LF catalog bytes. Integrity, not a signature. |
+
+The existing [`catalog/` v1](../../catalog/README.md) remains unchanged and describes
+the signed release tree. **Never display v2 as a preview of running v1's signed
+bootstrap**, even at the same commit: the source and signed trees can differ.
+No signatures or trust checks are removed. This change does not sign or publish
+the new registry handler. Development execution still requires the existing
+explicit unsigned-development path; consuming these JSON files requires no execution.
+
+## Shared declarations, not another inventory
+
+`src/tools/generate-catalog.ps1 -SourcePresets` reuses #206's fail-closed AST
+reader over the source workload, phase tables, package catalog, and step declarations.
+There is no hand-maintained Standard/Full item list. The existing declaration
+names supply identities and preset membership; descriptions and values come from
+the same declarations used by the phases.
+
+`Get-DevConfigRegistryOperation` in `steps/_registry.ps1` normalizes registry
+declarations into named `registry.set` / `registry.remove` effects.
+**Both `New-DevConfigRegistryStep` execution and v2 generation use it**, including
+zero values, type defaults, explicit reset targets, and removal on reset when no
+target exists. The generator only loads its own local pure helper, never an input
+tree's scripts, and rejects a different input helper revision. Other source code
+is read as data, not executed.
+
+## Consumer contract
+
+1. Choose one full Git commit SHA containing these files. Fetch all three from
+   `https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/<sha>/src/catalog/<file>`,
+   or bundle their exact bytes. Do not fetch a schema or checksum independently from `main`.
+2. Record provenance **outside** the fetched documents, for example in the prototype's
+   bundle manifest: repository, full revision, catalog/schema paths, and their SHA-256
+   hashes. A commit-containing file cannot embed its own containing commit SHA.
+3. Check the catalog checksum, validate against the pinned schema, and reject
+   unsupported `schemaVersion`, `capabilityVersion`, or required capabilities.
+   JSON Schema does not enforce cross-references: also reject duplicate IDs,
+   missing item/group references, incorrect preset/action mappings, and inconsistent
+   handlers/capabilities (`Assert-DevConfigPresetReferences` is the generator reference).
+4. Render `presets[].itemIds`, grouping by `groupId`, sorting groups/items by `order`.
+   Use `titleWhenStandard` when non-null for Standard. `scriptAction` maps Standard
+   to `Partial` and Full to `Full`; it is not permission or an argument list to execute.
+5. Substitute `{commit}` in source URLs with the recorded revision. Treat all strings
+   as untrusted display text. **Never evaluate condition strings**, including package
+   architecture alternatives or registry `oneOf[].when`.
+6. Preserve `execution.supported: false`. App-native APIs, navigation, localization,
+   runtime detection, selection, and execution remain app-owned and out of scope.
+
+The bundled consumer and a future discovery consumer can share this exact parser.
+Discovery must first resolve a full revision and still validate everything; it
+must not automatically change the machine when a catalog changes.
+
+## Meaning and limits
+
+- Stable item IDs are `<phase>/<declaration Name>`; package IDs use
+  `packages/<catalog Name>` (not a machine-specific WinGet variant).
+  Retain IDs when editing an item; changing a Name intentionally appears as
+  removal/addition in a future semantic diff. Never use array indices as identity.
+- Presets reference shared items. Their `effect` contains the declared desired
+  value/intent, not current machine state. Order is **display order**, not an
+  independently executable dependency plan. Current shared registry declarations
+  have the same target in both presets. Divergent per-preset registry tables fail
+  generation rather than silently showing Full's target for Standard; exporting
+  such overrides requires a later explicit contract.
+- Capability vocabulary version **1** has `registry.value/1`, `package.winget/1`,
+  and `script.step/1`. These are description handler IDs, not app API names.
+  Known-shaped new items/values need no app release; new capabilities need consumer
+  support. Any shape change (including added fields) needs a schema version bump.
+- Registry `type` describes the registry value type; Binary `value` is uppercase,
+  space-separated hex bytes. Detection only describes registry value equality:
+  no assertion that Windows honors it. Script-owned steps remain opaque, and a
+  package's intent does not exhaust its package-specific follow-up setup.
+- `reset.status: declared` describes only an uninstall registry target/removal.
+  It does **not** restore a previous value or promise a full reset of a feature.
+  Custom/script cleanup stays `unknown`. Registry descriptions can overlap opaque
+  steps that apply them: do not count them as independently selectable operations.
+- Dependencies and applicability remain explicitly `unknown`; per-item restart
+  is unknown, security is `not-assessed`, and non-HKLM elevation is unknown.
+  These are not assurances of safety or absence of dependencies. Standing reboot/
+  sign-out hints come from the workload; existing setup still elevates as before.
+- Full to Standard is **not rollback**. No preset PlanOnly, Exclude/Skip selection,
+  review/run/resume revision enforcement, or semantic update execution is added.
+  Those require a later planning/selection contract and signed implementation.
+
+## Regenerate and check
+
+```powershell
+pwsh -NoProfile -File .\src\tools\generate-catalog.ps1 -SourcePresets
+pwsh -NoProfile -File .\src\tools\generate-catalog.ps1 -SourcePresets -Check
+pwsh -NoProfile -File .\src\tests\catalog\unit.ps1
+```
+
+The existing catalog unit entry point also checks v2 and the registry handler.
+The registry-only checks can run on both supported shell editions:
+`powershell.exe -NoProfile -File .\src\tests\catalog\registry-operation-checks.ps1`.
+Promoting source metadata to signed-release truth requires a subsequent signing
+and release-catalog change; merely copying v2 into the prototype does not do that.

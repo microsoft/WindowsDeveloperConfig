@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Windows Dev Config source preset descriptions",
+  "description": "Description-only v2 prototype contract. Not an execution plan or a signed-release catalog.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$comment", "schemaVersion", "capabilityVersion", "requiredCapabilities", "source", "execution", "notes", "presets", "groups", "items"],
+  "properties": {
+    "$comment": { "type": "string" },
+    "schemaVersion": { "const": 2 },
+    "capabilityVersion": { "const": 1 },
+    "requiredCapabilities": { "$ref": "#/$defs/capabilities" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "tree", "root", "generator", "commitPlaceholder"],
+      "properties": {
+        "repo": { "const": "microsoft/WindowsDeveloperConfig" },
+        "tree": { "const": "unsigned-source" },
+        "root": { "const": "src/windows-dev-config" },
+        "generator": { "const": "src/tools/generate-catalog.ps1" },
+        "commitPlaceholder": { "const": "{commit}" }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported", "reason"],
+      "properties": {
+        "supported": { "const": false },
+        "reason": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "presets": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "scriptAction", "groupIds", "itemIds"],
+        "properties": {
+          "id": { "enum": ["standard", "full"] },
+          "title": { "$ref": "#/$defs/nonempty" },
+          "scriptAction": { "enum": ["Partial", "Full"] },
+          "groupIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/groupId" } },
+          "itemIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/itemId" } }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "titleWhenStandard", "order"],
+        "properties": {
+          "id": { "$ref": "#/$defs/groupId" },
+          "title": { "$ref": "#/$defs/nonempty" },
+          "titleWhenStandard": { "type": ["string", "null"] },
+          "order": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/item" } }
+  },
+  "$defs": {
+    "nonempty": { "type": "string", "minLength": 1 },
+    "groupId": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "itemId": { "type": "string", "pattern": "^[a-z0-9-]+/[^/\\s]+$" },
+    "capability": {
+      "description": "Versioned vocabulary, not permission to execute. Unknown names/versions require new consumer support.",
+      "enum": ["registry.value/1", "package.winget/1", "script.step/1"]
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/capability" }
+    },
+    "registryValue": {
+      "description": "Numbers or strings; Binary is uppercase space-separated hex bytes. Alternatives are display-only source conditions, never app expressions.",
+      "anyOf": [
+        { "type": ["number", "string", "null"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["oneOf"],
+          "properties": {
+            "oneOf": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["when", "value"],
+                "properties": {
+                  "when": { "type": "string" },
+                  "value": { "type": ["number", "string", "null"] }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "registryEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "keyPath", "valueName", "type", "value"],
+      "properties": {
+        "kind": { "enum": ["registry.set", "registry.remove"] },
+        "keyPath": { "type": "string", "pattern": "^HK(CU|LM|CR|U|CC)\\\\" },
+        "valueName": { "$ref": "#/$defs/nonempty" },
+        "type": { "enum": ["DWord", "QWord", "String", "ExpandString", "MultiString", "Binary", null] },
+        "value": { "$ref": "#/$defs/registryValue" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "registry.remove" } } },
+          "then": { "properties": { "type": { "const": null }, "value": { "const": null } } },
+          "else": { "properties": { "type": { "type": "string" } } }
+        }
+      ]
+    },
+    "effect": {
+      "oneOf": [
+        { "$ref": "#/$defs/registryEffect" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "intent", "alternatives"],
+          "properties": {
+            "kind": { "const": "package.winget" },
+            "intent": { "const": "install-or-upgrade" },
+            "alternatives": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "conditionText"],
+                "properties": {
+                  "id": { "$ref": "#/$defs/nonempty" },
+                  "conditionText": { "type": "string", "description": "Display only. Do not evaluate." }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": { "const": "script.step" },
+            "name": { "$ref": "#/$defs/nonempty" }
+          }
+        }
+      ]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "description", "groupId", "order", "handler", "requiredCapabilities", "effect", "detection", "reset", "applicability", "dependencies", "implications", "sourceUrl"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "title": { "$ref": "#/$defs/nonempty" },
+        "description": { "type": ["string", "null"] },
+        "groupId": { "$ref": "#/$defs/groupId" },
+        "order": { "type": "integer", "minimum": 0 },
+        "handler": { "$ref": "#/$defs/capability" },
+        "requiredCapabilities": { "$ref": "#/$defs/capabilities" },
+        "effect": { "$ref": "#/$defs/effect" },
+        "detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "semantics"],
+          "properties": {
+            "status": { "enum": ["described", "unknown"] },
+            "semantics": { "$ref": "#/$defs/nonempty" }
+          }
+        },
+        "reset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "effect", "note"],
+          "properties": {
+            "status": { "enum": ["declared", "unknown"] },
+            "effect": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/registryEffect" }] },
+            "note": { "$ref": "#/$defs/nonempty" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "status": { "const": "unknown" } } },
+              "then": { "properties": { "effect": { "type": "null" } } },
+              "else": { "properties": { "effect": { "$ref": "#/$defs/registryEffect" } } }
+            }
+          ]
+        },
+        "applicability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "note"],
+          "properties": {
+            "status": { "const": "unknown" },
+            "note": { "$ref": "#/$defs/nonempty" }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "itemIds"],
+          "properties": {
+            "status": { "const": "unknown" },
+            "itemIds": { "type": "array", "maxItems": 0 }
+          }
+        },
+        "implications": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["elevation", "restart", "security"],
+          "properties": {
+            "elevation": { "enum": ["required", "unknown"] },
+            "restart": { "const": "unknown" },
+            "security": { "const": "not-assessed" }
+          }
+        },
+        "sourceUrl": { "type": "string", "pattern": "^https://github\\.com/microsoft/WindowsDeveloperConfig/blob/\\{commit\\}/src/" }
+      }
+    }
+  }
+}
