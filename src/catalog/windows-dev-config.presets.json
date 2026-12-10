@@ -1,0 +1,2784 @@
+{
+  "$comment": "Generated from unsigned src declarations. Description only, not a signed release or an execution plan.",
+  "schemaVersion": 2,
+  "capabilityVersion": 1,
+  "requiredCapabilities": [
+    "registry.value/1",
+    "package.winget/1",
+    "script.step/1"
+  ],
+  "source": {
+    "repo": "microsoft/WindowsDeveloperConfig",
+    "tree": "unsigned-source",
+    "root": "src/windows-dev-config",
+    "generator": "src/tools/generate-catalog.ps1",
+    "commitPlaceholder": "{commit}"
+  },
+  "execution": {
+    "supported": false,
+    "reason": "Prototype descriptions only. No selection, planning, native apply, or resume contract is exported; signed release behavior remains in catalog/ v1."
+  },
+  "notes": [
+    "one reboot expected along the way",
+    "A few Explorer and taskbar changes appear once you sign out and back in.",
+    "Item order is display order, not an execution or dependency plan.",
+    "Effects are not guaranteed exhaustive; registry entries can overlap script steps.",
+    "Full to Standard is not rollback. Unknown does not mean safe, inapplicable, or unsupported."
+  ],
+  "presets": [
+    {
+      "id": "standard",
+      "title": "Standard",
+      "scriptAction": "Partial",
+      "groupIds": [
+        "prerequisites",
+        "packages",
+        "registry-system",
+        "registry-explorer",
+        "registry-taskbar-search",
+        "fonts",
+        "terminal",
+        "powershell-profile",
+        "copilot",
+        "wsl"
+      ],
+      "itemIds": [
+        "packages/Terminal",
+        "packages/IntelligentTerminal",
+        "packages/PowerShell",
+        "packages/Git",
+        "packages/GitHubCLI",
+        "packages/AzureCLI",
+        "packages/GitHubCopilot",
+        "packages/VSCode",
+        "packages/DotnetSdk",
+        "packages/Python",
+        "packages/VCRedist",
+        "packages/UV",
+        "packages/NodeJS",
+        "packages/nvmForNode",
+        "packages/Coreutils",
+        "packages/OhMyPosh",
+        "packages/winappCli",
+        "packages/PowerToys",
+        "registry-system/LongPaths",
+        "registry-explorer/ShowFileExtensions",
+        "registry-explorer/ShowHiddenFiles",
+        "registry-explorer/FullPathTitlebar",
+        "registry-explorer/OpenThisPC",
+        "registry-explorer/FrequentFolders",
+        "registry-explorer/FrequentFiles",
+        "registry-explorer/TipsOff",
+        "registry-explorer/DetailsContainer",
+        "registry-taskbar-search/EndTask",
+        "registry-taskbar-search/StartRecommendations",
+        "registry-taskbar-search/StartAccountNotifications",
+        "terminal/AppsTheme",
+        "terminal/SystemTheme",
+        "wsl/WslFirstRun",
+        "packages/PowerToysAOT",
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "fonts/CascadiaFonts",
+        "fonts/CascadiaDefaultFont",
+        "terminal/DarkTheme",
+        "terminal/Ps7DefaultProfile",
+        "powershell-profile/OhMyPoshProfile",
+        "copilot/GitHubCopilotProfile",
+        "copilot/WinSkillsMarketplace",
+        "copilot/WinUIPlugin",
+        "wsl/WslComponents",
+        "wsl/WslUbuntu"
+      ]
+    },
+    {
+      "id": "full",
+      "title": "Full",
+      "scriptAction": "Full",
+      "groupIds": [
+        "prerequisites",
+        "packages",
+        "registry-system",
+        "registry-explorer",
+        "registry-taskbar-search",
+        "edge",
+        "fonts",
+        "terminal",
+        "powershell-profile",
+        "copilot",
+        "wsl"
+      ],
+      "itemIds": [
+        "packages/Terminal",
+        "packages/IntelligentTerminal",
+        "packages/PowerShell",
+        "packages/Git",
+        "packages/GitHubCLI",
+        "packages/AzureCLI",
+        "packages/GitHubCopilot",
+        "packages/VSCode",
+        "packages/DotnetSdk",
+        "packages/Python",
+        "packages/VCRedist",
+        "packages/UV",
+        "packages/NodeJS",
+        "packages/nvmForNode",
+        "packages/Coreutils",
+        "packages/OhMyPosh",
+        "packages/winappCli",
+        "packages/PowerToys",
+        "registry-system/Sudo",
+        "registry-system/DeveloperMode",
+        "registry-system/LongPaths",
+        "registry-system/RemoteDesktop",
+        "registry-explorer/ShowFileExtensions",
+        "registry-explorer/ShowHiddenFiles",
+        "registry-explorer/FullPathTitlebar",
+        "registry-explorer/OpenThisPC",
+        "registry-explorer/FrequentFolders",
+        "registry-explorer/FrequentFiles",
+        "registry-explorer/RecommendedFiles",
+        "registry-explorer/TipsOff",
+        "registry-explorer/DetailsContainer",
+        "registry-taskbar-search/DoNotDisturb",
+        "registry-taskbar-search/BluetoothOff",
+        "registry-taskbar-search/EndTask",
+        "registry-taskbar-search/WebSearchOff",
+        "registry-taskbar-search/SearchHighlightOff",
+        "registry-taskbar-search/StartRecommendations",
+        "registry-taskbar-search/StartAccountNotifications",
+        "registry-taskbar-search/WidgetServiceOff",
+        "edge/EdgeNewTab",
+        "edge/EdgeOOBE",
+        "terminal/AppsTheme",
+        "terminal/SystemTheme",
+        "wsl/WslFirstRun",
+        "packages/PowerToysAOT",
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "fonts/CascadiaFonts",
+        "fonts/CascadiaDefaultFont",
+        "terminal/DarkTheme",
+        "terminal/Ps7DefaultProfile",
+        "powershell-profile/OhMyPoshProfile",
+        "copilot/GitHubCopilotProfile",
+        "copilot/WinUITemplates",
+        "copilot/WinSkillsMarketplace",
+        "copilot/WinUIPlugin",
+        "wsl/WslComponents",
+        "wsl/WslUbuntu"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "prerequisites",
+      "title": "Getting ready",
+      "titleWhenStandard": null,
+      "order": 0
+    },
+    {
+      "id": "packages",
+      "title": "Packages",
+      "titleWhenStandard": null,
+      "order": 1
+    },
+    {
+      "id": "registry-system",
+      "title": "System settings",
+      "titleWhenStandard": null,
+      "order": 2
+    },
+    {
+      "id": "registry-explorer",
+      "title": "File Explorer tweaks",
+      "titleWhenStandard": null,
+      "order": 3
+    },
+    {
+      "id": "registry-taskbar-search",
+      "title": "Taskbar, search & start tweaks",
+      "titleWhenStandard": "Taskbar & Start tweaks",
+      "order": 4
+    },
+    {
+      "id": "edge",
+      "title": "Microsoft Edge tweaks",
+      "titleWhenStandard": null,
+      "order": 5
+    },
+    {
+      "id": "fonts",
+      "title": "Fonts",
+      "titleWhenStandard": null,
+      "order": 6
+    },
+    {
+      "id": "terminal",
+      "title": "Windows Terminal",
+      "titleWhenStandard": null,
+      "order": 7
+    },
+    {
+      "id": "powershell-profile",
+      "title": "PowerShell profile",
+      "titleWhenStandard": null,
+      "order": 8
+    },
+    {
+      "id": "copilot",
+      "title": "GitHub Copilot",
+      "titleWhenStandard": null,
+      "order": 9
+    },
+    {
+      "id": "wsl",
+      "title": "WSL + Ubuntu",
+      "titleWhenStandard": null,
+      "order": 10
+    }
+  ],
+  "items": [
+    {
+      "id": "packages/Terminal",
+      "title": "Windows Terminal",
+      "description": "Install or upgrade Windows Terminal; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 0,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.WindowsTerminal",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L182-L186"
+    },
+    {
+      "id": "packages/IntelligentTerminal",
+      "title": "Intelligent Terminal",
+      "description": "Install or upgrade Intelligent Terminal; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 1,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.IntelligentTerminal",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L187-L191"
+    },
+    {
+      "id": "packages/PowerShell",
+      "title": "PowerShell 7",
+      "description": "Install or upgrade PowerShell 7; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 2,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.PowerShell",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L192-L196"
+    },
+    {
+      "id": "packages/Git",
+      "title": "Git",
+      "description": "Install or upgrade Git; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 3,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Git.Git",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L197-L202"
+    },
+    {
+      "id": "packages/GitHubCLI",
+      "title": "GitHub CLI",
+      "description": "Install or upgrade GitHub CLI; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 4,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "GitHub.cli",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L203-L207"
+    },
+    {
+      "id": "packages/AzureCLI",
+      "title": "Azure CLI",
+      "description": "Install or upgrade Azure CLI; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 5,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.AzureCLI",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L208-L212"
+    },
+    {
+      "id": "packages/GitHubCopilot",
+      "title": "GitHub Copilot CLI",
+      "description": "Install or upgrade GitHub Copilot CLI; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 6,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "GitHub.Copilot",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L213-L218"
+    },
+    {
+      "id": "packages/VSCode",
+      "title": "Visual Studio Code",
+      "description": "Install or upgrade Visual Studio Code; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 7,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.VisualStudioCode",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L219-L225"
+    },
+    {
+      "id": "packages/DotnetSdk",
+      "title": ".NET SDK 10",
+      "description": "Install or upgrade .NET SDK 10; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 8,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.DotNet.SDK.10",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L226-L231"
+    },
+    {
+      "id": "packages/Python",
+      "title": "Python install manager",
+      "description": "Install or upgrade Python install manager; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 9,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Python.PythonInstallManager",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L232-L240"
+    },
+    {
+      "id": "packages/VCRedist",
+      "title": "Visual C++ Redistributable",
+      "description": "Install or upgrade Visual C++ Redistributable; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 10,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.VCRedist.2015+.x64",
+            "conditionText": "AMD64"
+          },
+          {
+            "id": "Microsoft.VCRedist.2015+.arm64",
+            "conditionText": "ARM64"
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L241-L245"
+    },
+    {
+      "id": "packages/UV",
+      "title": "uv",
+      "description": "Install or upgrade uv; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 11,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "astral-sh.uv",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L246-L250"
+    },
+    {
+      "id": "packages/NodeJS",
+      "title": "Node.js LTS",
+      "description": "Install or upgrade Node.js LTS; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 12,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "OpenJS.NodeJS.LTS",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L251-L256"
+    },
+    {
+      "id": "packages/nvmForNode",
+      "title": "nvm for Windows",
+      "description": "Install or upgrade nvm for Windows; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 13,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "CoreyButler.NVMforWindows",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L257-L261"
+    },
+    {
+      "id": "packages/Coreutils",
+      "title": "Coreutils for Windows",
+      "description": "Install or upgrade Coreutils for Windows; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 14,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.Coreutils",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L262-L266"
+    },
+    {
+      "id": "packages/OhMyPosh",
+      "title": "Oh My Posh",
+      "description": "Install or upgrade Oh My Posh; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 15,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "JanDeDobbeleer.OhMyPosh",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L272-L276"
+    },
+    {
+      "id": "packages/winappCli",
+      "title": "Windows App CLI",
+      "description": "Install or upgrade Windows App CLI; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 16,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.WinAppCli",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L282-L286"
+    },
+    {
+      "id": "packages/PowerToys",
+      "title": "PowerToys",
+      "description": "Install or upgrade PowerToys; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 17,
+      "handler": "package.winget/1",
+      "requiredCapabilities": [
+        "package.winget/1"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.PowerToys",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L318-L332"
+    },
+    {
+      "id": "registry-system/Sudo",
+      "title": "Enable Sudo in inline mode",
+      "description": "Enable Sudo in inline mode",
+      "groupId": "registry-system",
+      "order": 18,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo",
+        "valueName": "Enabled",
+        "type": "DWord",
+        "value": 3
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.set",
+          "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo",
+          "valueName": "Enabled",
+          "type": "DWord",
+          "value": 0
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-system.ps1#L11-L18"
+    },
+    {
+      "id": "registry-system/DeveloperMode",
+      "title": "Enable Developer Mode (sideload + dev features)",
+      "description": "Enable Developer Mode (sideload + dev features)",
+      "groupId": "registry-system",
+      "order": 19,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock",
+        "valueName": "AllowDevelopmentWithoutDevLicense",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.set",
+          "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock",
+          "valueName": "AllowDevelopmentWithoutDevLicense",
+          "type": "DWord",
+          "value": 0
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-system.ps1#L19-L26"
+    },
+    {
+      "id": "registry-system/LongPaths",
+      "title": "Enable Win32 long path support",
+      "description": "Enable Win32 long path support",
+      "groupId": "registry-system",
+      "order": 20,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+        "valueName": "LongPathsEnabled",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+          "valueName": "LongPathsEnabled",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-system.ps1#L27-L33"
+    },
+    {
+      "id": "registry-system/RemoteDesktop",
+      "title": "Enable Remote Desktop (firewall rule still needs separate enable)",
+      "description": "Enable Remote Desktop (firewall rule still needs separate enable)",
+      "groupId": "registry-system",
+      "order": 21,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+        "valueName": "fDenyTSConnections",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.set",
+          "keyPath": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+          "valueName": "fDenyTSConnections",
+          "type": "DWord",
+          "value": 1
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-system.ps1#L34-L41"
+    },
+    {
+      "id": "registry-explorer/ShowFileExtensions",
+      "title": "Show file extensions in Explorer",
+      "description": "Show file extensions in Explorer",
+      "groupId": "registry-explorer",
+      "order": 22,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "valueName": "HideFileExt",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.set",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "valueName": "HideFileExt",
+          "type": "DWord",
+          "value": 1
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L86-L93"
+    },
+    {
+      "id": "registry-explorer/ShowHiddenFiles",
+      "title": "Show hidden files in Explorer",
+      "description": "Show hidden files in Explorer",
+      "groupId": "registry-explorer",
+      "order": 23,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "valueName": "Hidden",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.set",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "valueName": "Hidden",
+          "type": "DWord",
+          "value": 2
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L94-L101"
+    },
+    {
+      "id": "registry-explorer/FullPathTitlebar",
+      "title": "Show full path in Explorer titlebar",
+      "description": "Show full path in Explorer titlebar",
+      "groupId": "registry-explorer",
+      "order": 24,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState",
+        "valueName": "FullPath",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.set",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState",
+          "valueName": "FullPath",
+          "type": "DWord",
+          "value": 0
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L102-L109"
+    },
+    {
+      "id": "registry-explorer/OpenThisPC",
+      "title": "Open File Explorer to This PC",
+      "description": "Open File Explorer to This PC",
+      "groupId": "registry-explorer",
+      "order": 25,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "valueName": "LaunchTo",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "valueName": "LaunchTo",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L110-L116"
+    },
+    {
+      "id": "registry-explorer/FrequentFolders",
+      "title": "Disable frequent folders in Quick Access",
+      "description": "Disable frequent folders in Quick Access",
+      "groupId": "registry-explorer",
+      "order": 26,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "valueName": "ShowFrequent",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "valueName": "ShowFrequent",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L117-L123"
+    },
+    {
+      "id": "registry-explorer/FrequentFiles",
+      "title": "Disable frequent files in Quick Access",
+      "description": "Disable frequent files in Quick Access",
+      "groupId": "registry-explorer",
+      "order": 27,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "valueName": "ShowRecent",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "valueName": "ShowRecent",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L124-L130"
+    },
+    {
+      "id": "registry-explorer/RecommendedFiles",
+      "title": "Disable recommended/cloud files in Quick Access",
+      "description": "Disable recommended/cloud files in Quick Access",
+      "groupId": "registry-explorer",
+      "order": 28,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+        "valueName": "ShowCloudFilesInQuickAccess",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "valueName": "ShowCloudFilesInQuickAccess",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L131-L137"
+    },
+    {
+      "id": "registry-explorer/TipsOff",
+      "title": "Disable sync provider notifications (tips)",
+      "description": "Disable sync provider notifications (tips)",
+      "groupId": "registry-explorer",
+      "order": 29,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "valueName": "ShowSyncProviderNotifications",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "valueName": "ShowSyncProviderNotifications",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L138-L144"
+    },
+    {
+      "id": "registry-explorer/DetailsContainer",
+      "title": "Configure Explorer Details pane state",
+      "description": "Configure Explorer Details pane state",
+      "groupId": "registry-explorer",
+      "order": 30,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Modules\\GlobalSettings\\DetailsContainer",
+        "valueName": "DetailsContainer",
+        "type": "Binary",
+        "value": "01 00 00 00 02 00 00 00"
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Modules\\GlobalSettings\\DetailsContainer",
+          "valueName": "DetailsContainer",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L145-L152"
+    },
+    {
+      "id": "registry-taskbar-search/DoNotDisturb",
+      "title": "Enable Do Not Disturb (disable all notifications)",
+      "description": "Enable Do Not Disturb (disable all notifications)",
+      "groupId": "registry-taskbar-search",
+      "order": 31,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings",
+        "valueName": "NOC_GLOBAL_SETTING_TOASTS_ENABLED",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings",
+          "valueName": "NOC_GLOBAL_SETTING_TOASTS_ENABLED",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L13-L19"
+    },
+    {
+      "id": "registry-taskbar-search/BluetoothOff",
+      "title": "Hide Bluetooth icon in taskbar notification area",
+      "description": "Hide Bluetooth icon in taskbar notification area",
+      "groupId": "registry-taskbar-search",
+      "order": 32,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\Control Panel\\Bluetooth",
+        "valueName": "Notification Area Icon",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\Control Panel\\Bluetooth",
+          "valueName": "Notification Area Icon",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L20-L26"
+    },
+    {
+      "id": "registry-taskbar-search/EndTask",
+      "title": "Enable \"End Task\" on right-click of taskbar icons",
+      "description": "Enable \"End Task\" on right-click of taskbar icons",
+      "groupId": "registry-taskbar-search",
+      "order": 33,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings",
+        "valueName": "TaskbarEndTask",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings",
+          "valueName": "TaskbarEndTask",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L27-L33"
+    },
+    {
+      "id": "registry-taskbar-search/WebSearchOff",
+      "title": "Disable web search in Start/Search",
+      "description": "Disable web search in Start/Search",
+      "groupId": "registry-taskbar-search",
+      "order": 34,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+        "valueName": "DisableSearchBoxSuggestions",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+          "valueName": "DisableSearchBoxSuggestions",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L34-L40"
+    },
+    {
+      "id": "registry-taskbar-search/SearchHighlightOff",
+      "title": "Disable Show search highlights",
+      "description": "Disable Show search highlights",
+      "groupId": "registry-taskbar-search",
+      "order": 35,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+        "valueName": "IsDynamicSearchBoxEnabled",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+          "valueName": "IsDynamicSearchBoxEnabled",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L41-L48"
+    },
+    {
+      "id": "registry-taskbar-search/StartRecommendations",
+      "title": "Disable Start menu recommendations",
+      "description": "Disable Start menu recommendations",
+      "groupId": "registry-taskbar-search",
+      "order": 36,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "valueName": "Start_IrisRecommendations",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "valueName": "Start_IrisRecommendations",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L49-L55"
+    },
+    {
+      "id": "registry-taskbar-search/StartAccountNotifications",
+      "title": "Disable Start menu account notifications",
+      "description": "Disable Start menu account notifications",
+      "groupId": "registry-taskbar-search",
+      "order": 37,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "valueName": "Start_AccountNotifications",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "valueName": "Start_AccountNotifications",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L56-L62"
+    },
+    {
+      "id": "registry-taskbar-search/WidgetServiceOff",
+      "title": "Disable Widgets",
+      "description": "Disable Widgets",
+      "groupId": "registry-taskbar-search",
+      "order": 38,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh",
+        "valueName": "AllowNewsAndInterests",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh",
+          "valueName": "AllowNewsAndInterests",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L64-L71"
+    },
+    {
+      "id": "edge/EdgeNewTab",
+      "title": "Set Edge new tab to blank",
+      "description": "Set Edge new tab to blank",
+      "groupId": "edge",
+      "order": 39,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+        "valueName": "NewTabPageLocation",
+        "type": "String",
+        "value": "about:blank"
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "valueName": "NewTabPageLocation",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/edge.ps1#L11"
+    },
+    {
+      "id": "edge/EdgeOOBE",
+      "title": "Disable Edge first-run experience",
+      "description": "Disable Edge first-run experience",
+      "groupId": "edge",
+      "order": 40,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+        "valueName": "HideFirstRunExperience",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+          "valueName": "HideFirstRunExperience",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "required",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/edge.ps1#L12"
+    },
+    {
+      "id": "terminal/AppsTheme",
+      "title": "AppsTheme",
+      "description": null,
+      "groupId": "terminal",
+      "order": 41,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "valueName": "AppsUseLightTheme",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L11"
+    },
+    {
+      "id": "terminal/SystemTheme",
+      "title": "SystemTheme",
+      "description": null,
+      "groupId": "terminal",
+      "order": 42,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "valueName": "SystemUsesLightTheme",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L12"
+    },
+    {
+      "id": "wsl/WslFirstRun",
+      "title": "WslFirstRun",
+      "description": null,
+      "groupId": "wsl",
+      "order": 43,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss",
+        "valueName": "OOBEComplete",
+        "type": "DWord",
+        "value": 1
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L10-L15"
+    },
+    {
+      "id": "packages/PowerToysAOT",
+      "title": "Turn off PowerToys always-on-top notifications",
+      "description": "Turn off PowerToys always-on-top notifications",
+      "groupId": "packages",
+      "order": 44,
+      "handler": "registry.value/1",
+      "requiredCapabilities": [
+        "registry.value/1"
+      ],
+      "effect": {
+        "kind": "registry.set",
+        "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\Microsoft.PowerToysWin32",
+        "valueName": "Enabled",
+        "type": "DWord",
+        "value": 0
+      },
+      "detection": {
+        "status": "described",
+        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+      },
+      "reset": {
+        "status": "declared",
+        "effect": {
+          "kind": "registry.remove",
+          "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\Microsoft.PowerToysWin32",
+          "valueName": "Enabled",
+          "type": null,
+          "value": null
+        },
+        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L324-L330"
+    },
+    {
+      "id": "prerequisites/PowerShell7",
+      "title": "Install PowerShell 7",
+      "description": "Install PowerShell 7",
+      "groupId": "prerequisites",
+      "order": 45,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "PowerShell7"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/prerequisites.ps1#L32-L34"
+    },
+    {
+      "id": "prerequisites/WinGet",
+      "title": "Update WinGet to the pinned release",
+      "description": "Update WinGet to the pinned release",
+      "groupId": "prerequisites",
+      "order": 46,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "WinGet"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/prerequisites.ps1#L35-L37"
+    },
+    {
+      "id": "fonts/CascadiaFonts",
+      "title": "Install Cascadia Code Nerd Fonts",
+      "description": "Install Cascadia Code Nerd Fonts",
+      "groupId": "fonts",
+      "order": 47,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "CascadiaFonts"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/fonts.ps1#L287-L290"
+    },
+    {
+      "id": "fonts/CascadiaDefaultFont",
+      "title": "Configure Cascadia Mono NF for the next sign-in",
+      "description": "Configure Cascadia Mono NF for the next sign-in",
+      "groupId": "fonts",
+      "order": 48,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "CascadiaDefaultFont"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/fonts.ps1#L291-L294"
+    },
+    {
+      "id": "terminal/DarkTheme",
+      "title": "Force dark app/system theme",
+      "description": "Force dark app/system theme",
+      "groupId": "terminal",
+      "order": 49,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "DarkTheme"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L88-L90"
+    },
+    {
+      "id": "terminal/Ps7DefaultProfile",
+      "title": "Set PowerShell 7 as the default Windows Terminal profile",
+      "description": "Set PowerShell 7 as the default Windows Terminal profile",
+      "groupId": "terminal",
+      "order": 50,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "Ps7DefaultProfile"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L91-L93"
+    },
+    {
+      "id": "powershell-profile/OhMyPoshProfile",
+      "title": "Add Oh My Posh init to the PowerShell 7 profile",
+      "description": "Add Oh My Posh init to the PowerShell 7 profile",
+      "groupId": "powershell-profile",
+      "order": 51,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "OhMyPoshProfile"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/powershell-profile.ps1#L169-L171"
+    },
+    {
+      "id": "copilot/GitHubCopilotProfile",
+      "title": "Add a GitHub Copilot profile to Windows Terminal",
+      "description": "Add a GitHub Copilot profile to Windows Terminal",
+      "groupId": "copilot",
+      "order": 52,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "GitHubCopilotProfile"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/copilot.ps1#L213-L216"
+    },
+    {
+      "id": "copilot/WinUITemplates",
+      "title": "Install WinUI dotnet-new templates",
+      "description": "Install WinUI dotnet-new templates",
+      "groupId": "copilot",
+      "order": 53,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "WinUITemplates"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/copilot.ps1#L217-L220"
+    },
+    {
+      "id": "copilot/WinSkillsMarketplace",
+      "title": "Add win-dev-skills to the Copilot plugin marketplace",
+      "description": "Add win-dev-skills to the Copilot plugin marketplace",
+      "groupId": "copilot",
+      "order": 54,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "WinSkillsMarketplace"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/copilot.ps1#L221-L224"
+    },
+    {
+      "id": "copilot/WinUIPlugin",
+      "title": "Install the WinUI Copilot plugin from win-dev-skills",
+      "description": "Install the WinUI Copilot plugin from win-dev-skills",
+      "groupId": "copilot",
+      "order": 55,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "WinUIPlugin"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/copilot.ps1#L225-L228"
+    },
+    {
+      "id": "wsl/WslComponents",
+      "title": "Install WSL platform components",
+      "description": "Install WSL platform components",
+      "groupId": "wsl",
+      "order": 56,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "WslComponents"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L310-L313"
+    },
+    {
+      "id": "wsl/WslUbuntu",
+      "title": "Install the default Ubuntu distro",
+      "description": "Install the default Ubuntu distro",
+      "groupId": "wsl",
+      "order": 57,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "WslUbuntu"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L314-L316"
+    }
+  ]
+}

@@ -9,7 +9,7 @@
     `bootstrap.ps1 -Ref <commit>` runs. The output never names its own commit: URLs carry a {commit}
     placeholder, so the catalog committed at any SHA describes the scripts at that SHA.
 
-    NOTHING IS EXECUTED. A small interpreter walks the PowerShell AST and understands only data:
+    The AST reader never executes input phase/workload bodies. A small interpreter understands only data:
       - literals: strings, numbers, $true/$false/$null, arrays, hashtables, [byte[]] casts;
       - variables assigned from literals (resolved lazily, so unrelated assignments are never read);
       - `switch` and `if` used as values (for example a workload's MinimumOSVersion or the per-architecture
@@ -19,6 +19,10 @@
         New-DevConfigStep / New-DevConfigRegistryStep calls that build step lists (read as records, not called).
     Anything else fails generation (fail closed) instead of being guessed. Workloads/_common/ai-catalog.psd1 is a
     data file, read with Import-PowerShellDataFile.
+
+    -SourcePresets uses the same reader over src/ and projects a description-only v2 catalog.
+    That projection calls the local pure registry-operation normalizer shared with execution;
+    it never invokes registry checks, applies changes, or loads an alternate input tree's code.
 
     The result is validated against catalog/catalog.schema.json before it is written, along with a
     <catalog>.sha256 file (sha256sum format) for integrity checks. With -Check, nothing is written: the command
@@ -37,6 +41,11 @@
 .PARAMETER Check
     Regenerate in memory and fail if OutFile is missing, invalid, or out of date.
 
+.PARAMETER SourcePresets
+    Generate the v2 description-only Standard/Full reference from unsigned src declarations,
+    under src/catalog. The default v1 signed-release catalog is unchanged. Uses the local
+    pure registry-operation helper shared with execution; never executes input scripts.
+
 .EXAMPLE
     pwsh -NoProfile -File .\src\tools\generate-catalog.ps1
 
@@ -48,7 +57,8 @@ using namespace System.Management.Automation.Language
 param(
     [string] $RepoRoot = (Join-Path $PSScriptRoot '..\..'),
     [string] $OutFile,
-    [string] $SchemaPath = (Join-Path $PSScriptRoot '..\..\catalog\catalog.schema.json'),
+    [string] $SchemaPath,
+    [switch] $SourcePresets,
     [switch] $Check
 )
 
@@ -56,7 +66,12 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
-if (-not $OutFile) { $OutFile = Join-Path $RepoRoot 'catalog\windows-dev-config.catalog.json' }
+if (-not $OutFile) {
+    $OutFile = Join-Path $RepoRoot $(if ($SourcePresets) { 'src\catalog\windows-dev-config.presets.json' } else { 'catalog\windows-dev-config.catalog.json' })
+}
+if (-not $SchemaPath) {
+    $SchemaPath = Join-Path $PSScriptRoot $(if ($SourcePresets) { '..\catalog\presets.schema.json' } else { '..\..\catalog\catalog.schema.json' })
+}
 $SchemaPath = (Resolve-Path -LiteralPath $SchemaPath).Path
 
 $SchemaVersion = 1
@@ -64,6 +79,10 @@ $Repo = 'microsoft/WindowsDeveloperConfig'
 $CommitPlaceholder = '{commit}'
 $EngineDir = 'windows-dev-config'
 $WorkloadsDir = 'Workloads'
+if ($SourcePresets) {
+    $EngineDir = 'src/windows-dev-config'
+    $WorkloadsDir = 'src/Workloads'
+}
 $Generator = 'src/tools/generate-catalog.ps1'
 $Unparsed = [System.Collections.Generic.List[string]]::new()
 $MissingDisplayNames = [System.Collections.Generic.List[string]]::new()
@@ -501,7 +520,7 @@ foreach ($action in $actions) {
     $phase = $phasesByAction[$action] | Where-Object { $_.File -eq 'packages.ps1' }
     $packagesPhase[$action] = if ($phase) { @($phase.Parameters.Packages) } else { @() }
 }
-$installOrder = $packagesPhase['Full']
+$installOrder = @($packagesPhase['Full']) + @($packagesPhase['Partial'] | Where-Object { $_ -notin $packagesPhase['Full'] })
 $packages = foreach ($name in $installOrder) {
     $record = Get-PackageRecord (Get-CatalogPackage $name)
     $record['partial'] = $name -in $packagesPhase['Partial']
@@ -541,6 +560,7 @@ function New-TweakRecord($t, [string] $PhaseFile, [string] $Path, [bool] $Partia
 }
 
 $allPhases = @($fullPhases) + @($phasesByAction['Uninstall'] | Where-Object { $_.File -notin $fullPhases.File })
+$allPhases += @($phasesByAction['Partial'] | Where-Object { $_.File -notin $allPhases.File })
 foreach ($phase in $allPhases) {
     $file = $phase.File
     $path = "$EngineDir/steps/$file"
@@ -570,7 +590,19 @@ foreach ($phase in $allPhases) {
     }
 
     # Phase tables: $tweaks inside the phase function (registry-*.ps1, edge.ps1).
-    $allTweaks = @($result['Full'].Tweaks + $result['Uninstall'].Tweaks | Where-Object { Test-RegistrySetting $_ } | Sort-Object { $_.__line } -Unique)
+    if ($SourcePresets) {
+        foreach ($standardTweak in $result['Partial'].Tweaks | Where-Object { Test-RegistrySetting $_ }) {
+            $fullTweak = $result['Full'].Tweaks | Where-Object { $_.Name -eq $standardTweak.Name }
+            if ($fullTweak) {
+                $standardJson = ConvertTo-Plain $standardTweak | ConvertTo-Json -Depth 16 -Compress
+                $fullJson = ConvertTo-Plain $fullTweak | ConvertTo-Json -Depth 16 -Compress
+                if ($standardJson -cne $fullJson) {
+                    throw "Preset-specific registry targets for $file/$($standardTweak.Name) need an explicit per-preset effect contract."
+                }
+            }
+        }
+    }
+    $allTweaks = @($result['Full'].Tweaks + $result['Partial'].Tweaks + $result['Uninstall'].Tweaks | Where-Object { Test-RegistrySetting $_ } | Sort-Object { $_.__line } -Unique)
     $tableNames = @{}
     foreach ($t in $allTweaks) {
         if ($tableNames.ContainsKey($t.Name)) { continue }
@@ -894,6 +926,10 @@ $plain = ConvertTo-Plain $output
 if ($Unparsed.Count -gt 0) {
     throw "Catalog generation failed; these can't be read as data:`n  $(($Unparsed | Select-Object -Unique) -join "`n  ")"
 }
+if ($SourcePresets) {
+    . (Join-Path $PSScriptRoot 'describe-presets.ps1')
+    $plain = ConvertTo-DevConfigPresetDescription -Catalog $plain -RepoRoot $RepoRoot
+}
 $json = ($plain | ConvertTo-Json -Depth 32).Replace("`r`n", "`n") + "`n"
 
 function Assert-CatalogSchema([string] $Json, [string] $Label) {
@@ -904,6 +940,7 @@ function Assert-CatalogSchema([string] $Json, [string] $Label) {
     }
 }
 Assert-CatalogSchema $json 'The generated catalog'
+if ($SourcePresets) { Assert-DevConfigPresetReferences -Description $plain }
 
 if ($MissingDisplayNames.Count -gt 0) {
     Write-Warning "displayName is null for winget ids no docs table lists: $($MissingDisplayNames -join ', '). Add them to the 'Package | winget id' table in src/$readmePath or src/$workloadsMd; the catalog picks them up once the signed copy ships."
@@ -912,7 +949,10 @@ if ($MissingDisplayNames.Count -gt 0) {
 $ShaFile = "$OutFile.sha256"
 $jsonBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
 $shaText = "$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($jsonBytes)).ToLowerInvariant())  $(Split-Path -Leaf $OutFile)`n"
-$summary = "$(@($packages).Count) packages, $($tweaks.Count) tweaks, $($steps.Count) steps, $($uninstallSteps.Count) uninstall steps, $(@($workloads).Count) workloads, $($aiMatrix.Count) AI matrix rows"
+$treeLabel = if ($SourcePresets) { 'unsigned source declarations' } else { 'signed scripts' }
+$summary = if ($SourcePresets) { "$($plain.items.Count) described items, Standard and Full (not executable)" } else {
+    "$(@($packages).Count) packages, $($tweaks.Count) tweaks, $($steps.Count) steps, $($uninstallSteps.Count) uninstall steps, $(@($workloads).Count) workloads, $($aiMatrix.Count) AI matrix rows"
+}
 
 if ($Check) {
     if (-not (Test-Path -LiteralPath $OutFile -PathType Leaf)) { throw "$OutFile doesn't exist. Run: pwsh -NoProfile -File $Generator" }
@@ -924,11 +964,11 @@ if ($Check) {
         while ($line -lt [Math]::Min($expected.Count, $actual.Count) -and $expected[$line] -ceq $actual[$line]) { $line++ }
         $from = [Math]::Max(0, $line - 2)
         $show = { param($lines) ($lines[$from..([Math]::Min($lines.Count - 1, $line + 2))] | ForEach-Object { "    $_" }) -join "`n" }
-        throw "$OutFile is out of date with the signed scripts (first difference at line $($line + 1)). Run: pwsh -NoProfile -File $Generator`n  committed:`n$(& $show $actual)`n  generated:`n$(& $show $expected)"
+        throw "$OutFile is out of date with the $treeLabel (first difference at line $($line + 1)). Run: pwsh -NoProfile -File $Generator$(if ($SourcePresets) { ' -SourcePresets' })`n  committed:`n$(& $show $actual)`n  generated:`n$(& $show $expected)"
     }
     $committedSha = if (Test-Path -LiteralPath $ShaFile -PathType Leaf) { [IO.File]::ReadAllText($ShaFile).Replace("`r`n", "`n") }
     if ($committedSha -cne $shaText) { throw "$ShaFile is missing or doesn't match the catalog. Run: pwsh -NoProfile -File $Generator" }
-    Write-Host "CATALOG_OK: $OutFile matches the signed scripts ($summary)"
+    Write-Host "CATALOG_OK: $OutFile matches the $treeLabel ($summary)"
 } else {
     $dir = Split-Path -Parent $OutFile
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir }

@@ -89,3 +89,5 @@ try {
 }
 
 Write-Host "UNIT_OK: catalog ($script:AssertionCount assertions)"
+& (Join-Path $PSScriptRoot 'presets.ps1')
+& (Join-Path $PSScriptRoot 'registry-operation-checks.ps1')
