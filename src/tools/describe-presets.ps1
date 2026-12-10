@@ -1,4 +1,94 @@
 # Pure projection of the existing catalog reader, not a second inventory.
+$Script:DevConfigDescriptionCapabilities = [ordered]@{
+    'registry.set'             = 'registry.value/1'
+    'package.winget'           = 'package.winget/1'
+    'script.step'              = 'script.step/1'
+    'visualstudio.components'  = 'visualstudio.components/1'
+    'vscode.extensions'        = 'vscode.extensions/1'
+    'script.scenario'          = 'script.scenario/1'
+}
+# Workload phase parameters that become a typed effect on the phase's step.
+$Script:DevConfigParameterEffects = @{
+    Components = @{ Kind = 'visualstudio.components'; Field = 'components'; Title = 'Add Visual Studio components' }
+    Extensions = @{ Kind = 'vscode.extensions'; Field = 'extensions'; Title = 'Install VS Code extensions' }
+}
+
+function New-DevConfigDescribedItem {
+    param(
+        [Parameter(Mandatory)] $Record,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $GroupId,
+        $Effect,
+        [string] $Title
+    )
+    $isPackage = $Record.Contains('ids')
+    $isRegistry = $Record.Contains('keyPath')
+    if ($isRegistry) {
+        $setting = @{
+            Name = $Record.name; KeyPath = $Record.keyPath; ValueName = $Record.valueName
+            Type = $Record.type; Value = $Record.value
+        }
+        if ($Record.hasReset) { $setting.ResetValue = $Record.resetValue }
+    }
+    if (-not $Effect) {
+        $Effect = if ($isRegistry) {
+            Get-DevConfigRegistryOperation -Setting $setting
+        } elseif ($isPackage) {
+            [ordered]@{
+                kind = 'package.winget'
+                intent = 'install-or-upgrade'
+                alternatives = @($Record.ids | ForEach-Object {
+                    [ordered]@{ id = $_.id; conditionText = $_.when }
+                })
+            }
+        } else {
+            [ordered]@{ kind = 'script.step'; name = $Record.name }
+        }
+    }
+    $capability = $Script:DevConfigDescriptionCapabilities[$Effect.kind]
+    if (-not $capability) { throw "Unsupported setup effect for $Id." }
+    $reset = if ($isRegistry -and $Record.Contains('uninstall') -and $Record.uninstall -and $Record.kind -ne 'script') {
+        [ordered]@{
+            status = 'declared'
+            effect = Get-DevConfigRegistryOperation -Setting $setting -Reset
+            note = 'Uninstall target, not restoration of the previous machine state; other cleanup may also run.'
+        }
+    } else {
+        [ordered]@{
+            status = 'unknown'; effect = $null
+            note = 'No standalone reset contract. Consult the script; preset changes are not rollback.'
+        }
+    }
+    if (-not $Title) {
+        $Title = if ($isPackage) {
+            if ($Record.displayName) { $Record.displayName } else { $Record.name }
+        } elseif ($Record.description) { $Record.description } else { $Record.name }
+    }
+    [ordered]@{
+        id = $Id
+        title = $Title
+        description = if ($isPackage) { "Install or upgrade $Title; package-specific setup may also run." } else { $Record.description }
+        groupId = $GroupId
+        order = 0
+        handler = $capability
+        requiredCapabilities = @($capability)
+        effect = $Effect
+        detection = [ordered]@{
+            status = if ($isRegistry) { 'described' } else { 'unknown' }
+            semantics = if ($isRegistry) { 'Registry value equality only; does not prove effective Windows behavior or applicability.' } else { 'Script-owned check; not exported for native evaluation.' }
+        }
+        reset = $reset
+        applicability = [ordered]@{ status = 'unknown'; note = 'Runtime checks and policies remain script-owned.' }
+        dependencies = [ordered]@{ status = 'unknown'; itemIds = @() }
+        implications = [ordered]@{
+            elevation = if ($isRegistry -and $Record.keyPath -like 'HKLM\*') { 'required' } else { 'unknown' }
+            restart = 'unknown'
+            security = 'not-assessed'
+        }
+        sourceUrl = $Record.url
+    }
+}
+
 function ConvertTo-DevConfigPresetDescription {
     param(
         [Parameter(Mandatory)] $Catalog,
@@ -14,105 +104,158 @@ function ConvertTo-DevConfigPresetDescription {
     }
     . $localHelper
 
-    $groups = @(
-        for ($i = 0; $i -lt $Catalog.phases.Count; $i++) {
-            $phase = $Catalog.phases[$i]
-            [ordered]@{
-                id = [IO.Path]::GetFileNameWithoutExtension($phase.file)
-                title = $phase.title
-                titleWhenStandard = $phase.titleWhenPartial
-                order = $i
-            }
-        }
-    )
+    $groups = [System.Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt $Catalog.phases.Count; $i++) {
+        $phase = $Catalog.phases[$i]
+        $groups.Add([ordered]@{
+            id = [IO.Path]::GetFileNameWithoutExtension($phase.file)
+            title = $phase.title
+            titleWhenStandard = $phase.titleWhenPartial
+            order = $i
+        })
+    }
     $items = [System.Collections.Generic.List[object]]::new()
+    $byId = @{}
+    # One item per identity. A second declaration of the same identity must describe the same effect.
+    $addItem = {
+        param($item, [bool] $Standard, [bool] $Full)
+        $existing = $byId[$item.id]
+        if ($existing) {
+            if (($existing.effect | ConvertTo-Json -Depth 16 -Compress) -cne ($item.effect | ConvertTo-Json -Depth 16 -Compress) -or
+                $existing.groupId -ne $item.groupId) {
+                throw "$($item.id) is declared with different effects; give the variant its own identity."
+            }
+            return $existing
+        }
+        $item.order = $items.Count
+        $item.membership = [ordered]@{ standard = $Standard; full = $Full }
+        $items.Add($item); $byId[$item.id] = $item
+        return $item
+    }
+
     foreach ($record in @($Catalog.packages) + @($Catalog.tweaks) + @($Catalog.steps)) {
         if (-not $record.partial -and -not $record.full) { continue }
         $isPackage = $record.Contains('ids')
-        $isRegistry = $record.Contains('keyPath')
         $id = if ($isPackage) { "packages/$($record.name)" } else { $record.id }
         $group = if ($isPackage) { 'packages' } else { [IO.Path]::GetFileNameWithoutExtension($record.phase) }
-        $capability = if ($isRegistry) { 'registry.value/1' } elseif ($isPackage) { 'package.winget/1' } else { 'script.step/1' }
-        $effect = if ($isRegistry) {
-            $setting = @{
-                Name = $record.name; KeyPath = $record.keyPath; ValueName = $record.valueName
-                Type = $record.type; Value = $record.value
-            }
-            if ($record.hasReset) { $setting.ResetValue = $record.resetValue }
-            Get-DevConfigRegistryOperation -Setting $setting
-        } elseif ($isPackage) {
-            [ordered]@{
-                kind = 'package.winget'
-                intent = 'install-or-upgrade'
-                alternatives = @($record.ids | ForEach-Object {
-                    [ordered]@{ id = $_.id; conditionText = $_.when }
-                })
-            }
-        } else {
-            [ordered]@{ kind = 'script.step'; name = $record.name }
-        }
-        $reset = if ($isRegistry -and $record.uninstall -and $record.kind -ne 'script') {
-            [ordered]@{
-                status = 'declared'
-                effect = Get-DevConfigRegistryOperation -Setting $setting -Reset
-                note = 'Uninstall target, not restoration of the previous machine state; other cleanup may also run.'
-            }
-        } else {
-            [ordered]@{
-                status = 'unknown'; effect = $null
-                note = 'No standalone reset contract. Consult the script; preset changes are not rollback.'
-            }
-        }
-        $title = if ($isPackage) {
-            if ($record.displayName) { $record.displayName } else { $record.name }
-        } elseif ($record.description) { $record.description } else { $record.name }
-        $items.Add([ordered]@{
-            id = $id
-            title = $title
-            description = if ($isPackage) { "Install or upgrade $title; package-specific setup may also run." } else { $record.description }
-            groupId = $group
-            order = $items.Count
-            handler = $capability
-            requiredCapabilities = @($capability)
-            effect = $effect
-            detection = [ordered]@{
-                status = if ($isRegistry) { 'described' } else { 'unknown' }
-                semantics = if ($isRegistry) { 'Registry value equality only; does not prove effective Windows behavior or applicability.' } else { 'Script-owned check; not exported for native evaluation.' }
-            }
-            reset = $reset
-            applicability = [ordered]@{ status = 'unknown'; note = 'Runtime checks and policies remain script-owned.' }
-            dependencies = [ordered]@{ status = 'unknown'; itemIds = @() }
-            implications = [ordered]@{
-                elevation = if ($isRegistry -and $record.keyPath -like 'HKLM\*') { 'required' } else { 'unknown' }
-                restart = 'unknown'
-                security = 'not-assessed'
-            }
-            sourceUrl = $record.url
-            membership = [ordered]@{ standard = [bool]$record.partial; full = [bool]$record.full }
-        })
+        $null = & $addItem (New-DevConfigDescribedItem -Record $record -Id $id -GroupId $group) ([bool]$record.partial) ([bool]$record.full)
     }
-    $ids = @($items.id)
-    if (@($ids | Select-Object -Unique).Count -ne $ids.Count) { throw 'Duplicate preset item identity.' }
     foreach ($item in $items) {
         if ($item.groupId -notin $groups.id) { throw "Unknown group for $($item.id)." }
     }
     $presets = @(
         foreach ($preset in @(@{ Id = 'standard'; Title = 'Standard'; Action = 'Partial' }, @{ Id = 'full'; Title = 'Full'; Action = 'Full' })) {
+            $presetItems = @($items | Where-Object { $_.membership[$preset.Id] })
             [ordered]@{
                 id = $preset.Id
                 title = $preset.Title
                 scriptAction = $preset.Action
                 groupIds = @($Catalog.actions[$preset.Action] | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
-                itemIds = @($items | Where-Object { $_.membership[$preset.Id] } | ForEach-Object { $_.id })
+                itemIds = @($presetItems | ForEach-Object { $_.id })
+                requiredCapabilities = @($presetItems | ForEach-Object { $_.requiredCapabilities } | Select-Object -Unique)
+            }
+        }
+    )
+
+    $addGroup = {
+        param([string] $Id, [string] $Title)
+        if ($Id -notin $groups.id) { $groups.Add([ordered]@{ id = $Id; title = $Title; titleWhenStandard = $null; order = $groups.Count }) }
+    }
+    $workloads = @(
+        for ($order = 0; $order -lt $Catalog.workloads.Count; $order++) {
+            $w = $Catalog.workloads[$order]
+            $source = @($Catalog.workloadSources | Where-Object { $_.id -ceq $w.id })
+            if ($source.Count -ne 1) { throw "No declarations were read for workload $($w.id)." }
+            $source = $source[0]
+            $phases = [System.Collections.Generic.List[object]]::new()
+            $itemIds = [System.Collections.Generic.List[string]]::new()
+            $take = { param($item) if ($item.id -notin $itemIds) { $itemIds.Add($item.id) } }
+            if ($w.kind -eq 'engine') {
+                foreach ($ph in $source.phases) {
+                    $groupId = [IO.Path]::GetFileNameWithoutExtension($ph.file)
+                    & $addGroup $groupId $ph.title
+                    $phases.Add([ordered]@{ groupId = $groupId; title = $ph.title })
+                    foreach ($record in $ph.packages) {
+                        & $take (& $addItem (New-DevConfigDescribedItem -Record $record -Id "packages/$($record.name)" -GroupId 'packages') $false $false)
+                    }
+                    foreach ($record in $ph.tweaks) {
+                        & $take (& $addItem (New-DevConfigDescribedItem -Record $record -Id $record.id -GroupId $groupId) $false $false)
+                    }
+                    $parameterNames = @(if ($ph.parameters -and $ph.file -ne 'packages.ps1') { $ph.parameters.Keys })
+                    foreach ($name in $parameterNames) {
+                        if (-not $Script:DevConfigParameterEffects.ContainsKey($name)) { throw "Workload $($w.id) passes $($ph.file) a -$name parameter no effect describes." }
+                    }
+                    if ($parameterNames.Count -gt 0 -and @($ph.steps).Count -ne 1) { throw "Workload $($w.id) parameterizes $($ph.file), which declares $(@($ph.steps).Count) steps." }
+                    foreach ($record in $ph.steps) {
+                        if ($parameterNames.Count -eq 0) {
+                            & $take (& $addItem (New-DevConfigDescribedItem -Record $record -Id $record.id -GroupId $groupId) $false $false)
+                            continue
+                        }
+                        # The same step with this workload's values: a workload-scoped identity with a typed effect.
+                        $kind = $Script:DevConfigParameterEffects[$parameterNames[0]]
+                        if ($parameterNames.Count -ne 1) { throw "Workload $($w.id) passes $($ph.file) more than one described parameter." }
+                        $effect = [ordered]@{ kind = $kind.Kind; step = $record.name }
+                        $effect[$kind.Field] = @(foreach ($value in @($ph.parameters[$parameterNames[0]])) {
+                                $alternatives = if ($value -is [string]) { @([ordered]@{ id = $value; conditionText = '' }) }
+                                elseif ($value -is [System.Collections.IDictionary] -and $value.Contains('oneOf')) {
+                                    @($value.oneOf | ForEach-Object { [ordered]@{ id = $_.value; conditionText = $_.when } })
+                                } else { throw "Workload $($w.id) passes $($ph.file) a -$($parameterNames[0]) value that isn't text." }
+                                [ordered]@{ alternatives = [object[]] @($alternatives) }
+                            })
+                        $item = New-DevConfigDescribedItem -Record $record -Id "workloads/$($w.id)/$($record.id)" -GroupId $groupId -Effect $effect -Title $(if ($record.description) { $record.description } else { $kind.Title })
+                        if (-not $item.description) {
+                            $item.description = "$($kind.Title): $(($effect[$kind.Field] | ForEach-Object { ($_.alternatives | ForEach-Object { $_.id }) -join ' or ' }) -join ', ')"
+                        }
+                        & $take (& $addItem $item $false $false)
+                    }
+                }
+            } elseif ($w.kind -eq 'ai-scenario') {
+                & $addGroup 'ai-scenarios' 'AI scenario'
+                $phases.Add([ordered]@{ groupId = 'ai-scenarios'; title = $w.title })
+                $record = [ordered]@{ name = $w.id; description = $w.description; url = $w.url }
+                $effect = [ordered]@{ kind = 'script.scenario'; scenario = $w.id; entryPoint = "src/Workloads/$($w.id)/install.ps1" }
+                $item = New-DevConfigDescribedItem -Record $record -Id "workloads/$($w.id)/scenario" -GroupId 'ai-scenarios' -Effect $effect -Title $w.title
+                $item.detection.semantics = 'Scenario-owned checks and hardware detection; not exported for native evaluation.'
+                & $take (& $addItem $item $false $false)
+            } else {
+                throw "Workload $($w.id) has kind $($w.kind), which descriptions don't cover yet."
+            }
+            $rule = $w.Contains('minimumOSVersionRule') ? $w.minimumOSVersionRule : $null
+            $minimumOS = if ($null -eq $rule) { $null } elseif ($rule -is [string]) {
+                [ordered]@{ alternatives = @([ordered]@{ version = $rule; conditionText = '' }) }
+            } else {
+                [ordered]@{ alternatives = @($rule.oneOf | ForEach-Object { [ordered]@{ version = $_.value; conditionText = $_.when } }) }
+            }
+            [ordered]@{
+                id = $w.id
+                title = $w.title
+                description = $w.description
+                kind = $w.kind
+                category = $w.group
+                order = $order
+                minimumOSVersion = $minimumOS
+                setupNote = $w.Contains('setupNote') ? $w.setupNote : $null
+                uninstallWarning = $w.Contains('uninstallWarning') ? $w.uninstallWarning : $null
+                notes = @($w.Contains('notes') ? $w.notes : @())
+                phases = @($phases)
+                itemIds = @($itemIds)
+                requiredCapabilities = @($itemIds | ForEach-Object { $byId[$_].requiredCapabilities } | Select-Object -Unique)
+                scriptArguments = $w.arguments
+                oneLiner = $w.oneLiner
+                sourceUrl = $w.url
+                runtimes = @($w.Contains('runtimes') ? @($w.runtimes | ForEach-Object {
+                        [ordered]@{ id = $_.id; title = $_.title; description = $_.installs; oneLiner = $_.oneLiner; scriptArguments = $_.arguments }
+                    }) : @())
+                variants = @($source.variants)
             }
         }
     )
     foreach ($item in $items) { $item.Remove('membership') }
     [ordered]@{
         '$comment' = 'Generated from unsigned src declarations. Description only, not a signed release or an execution plan.'
-        schemaVersion = 2
-        capabilityVersion = 1
-        requiredCapabilities = @('registry.value/1', 'package.winget/1', 'script.step/1')
+        schemaVersion = 3
+        capabilityVersion = 2
+        requiredCapabilities = @($Script:DevConfigDescriptionCapabilities.Values)
         source = [ordered]@{
             repo = $Catalog.source.repo
             tree = 'unsigned-source'
@@ -127,33 +270,39 @@ function ConvertTo-DevConfigPresetDescription {
         notes = @($Catalog.devconfig.setupNote) + @($Catalog.devconfig.notes) +
             @('Item order is display order, not an execution or dependency plan.',
               'Effects are not guaranteed exhaustive; registry entries can overlap script steps.',
-              'Full to Standard is not rollback. Unknown does not mean safe, inapplicable, or unsupported.')
+              'Full to Standard is not rollback. Unknown does not mean safe, inapplicable, or unsupported.',
+              'Workloads run their phases with the Full action. Items are shared by identity across presets and workloads.',
+              'An AI scenario is one script.scenario item; what it installs depends on the hardware variant. Variants come from the AI capability matrix; matrix rows for ids that are not workloads are omitted.')
         presets = $presets
-        groups = $groups
+        workloads = $workloads
+        groups = @($groups)
         items = @($items)
     }
 }
 
 function Assert-DevConfigPresetReferences {
     param([Parameter(Mandatory)] $Description)
-    foreach ($collection in @('items', 'groups', 'presets')) {
-        $ids = @($Description[$collection].id)
+    foreach ($collection in @('items', 'groups', 'presets', 'workloads')) {
+        $ids = @($Description[$collection] | ForEach-Object { $_.id })
         if (@($ids | Select-Object -Unique).Count -ne $ids.Count) { throw "Duplicate $collection identity." }
     }
+    $itemsById = @{}
+    foreach ($item in $Description.items) { $itemsById[$item.id] = $item }
     foreach ($item in $Description.items) {
         if ($item.groupId -notin $Description.groups.id) { throw "Unknown group for $($item.id)." }
-        $expected = switch ($item.effect.kind) {
-            'registry.set' { 'registry.value/1' }
-            'package.winget' { 'package.winget/1' }
-            'script.step' { 'script.step/1' }
-            default { throw "Unsupported setup effect for $($item.id)." }
-        }
+        $expected = $Script:DevConfigDescriptionCapabilities[$item.effect.kind]
+        if (-not $expected) { throw "Unsupported setup effect for $($item.id)." }
         if ($item.handler -ne $expected -or $expected -notin $item.requiredCapabilities) {
             throw "Inconsistent handler/capability for $($item.id)."
         }
         foreach ($capability in $item.requiredCapabilities) {
             if ($capability -notin $Description.requiredCapabilities) { throw "Undeclared capability for $($item.id)." }
         }
+    }
+    $assertCapabilities = {
+        param($entry, [string] $Label)
+        $needed = @($entry.itemIds | ForEach-Object { $itemsById[$_].requiredCapabilities } | Select-Object -Unique)
+        if ((@($needed | Sort-Object) -join ',') -cne (@($entry.requiredCapabilities | Sort-Object) -join ',')) { throw "$Label requiredCapabilities don't match its items." }
     }
     foreach ($preset in $Description.presets) {
         $action = if ($preset.id -eq 'standard') { 'Partial' } else { 'Full' }
@@ -162,8 +311,23 @@ function Assert-DevConfigPresetReferences {
             if ($groupId -notin $Description.groups.id) { throw "Unknown preset group $groupId." }
         }
         foreach ($itemId in $preset.itemIds) {
-            $item = $Description.items | Where-Object { $_.id -ceq $itemId }
+            $item = $itemsById[$itemId]
             if (-not $item -or $item.groupId -notin $preset.groupIds) { throw "Invalid preset item reference $itemId." }
         }
+        & $assertCapabilities $preset "Preset $($preset.id)"
+    }
+    foreach ($workload in $Description.workloads) {
+        $groupIds = @($workload.phases | ForEach-Object { $_.groupId })
+        foreach ($groupId in $groupIds) {
+            if ($groupId -notin $Description.groups.id) { throw "Unknown group $groupId in workload $($workload.id)." }
+        }
+        if (@($workload.itemIds).Count -eq 0) { throw "Workload $($workload.id) describes no items." }
+        foreach ($itemId in $workload.itemIds) {
+            $item = $itemsById[$itemId]
+            # Packages are installed by the packages phase.
+            if (-not $item -or $item.groupId -notin $groupIds) { throw "Invalid workload item reference $itemId in $($workload.id)." }
+            if ($itemId -like 'workloads/*' -and $itemId -notlike "workloads/$($workload.id)/*") { throw "Workload $($workload.id) references another workload's item $itemId." }
+        }
+        & $assertCapabilities $workload "Workload $($workload.id)"
     }
 }

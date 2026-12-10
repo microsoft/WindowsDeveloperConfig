@@ -45,16 +45,41 @@ Assert-Equal $wsl.effect.kind 'script.step' 'arbitrary script behavior stays opa
 Assert-Equal $wsl.reset.status 'unknown' 'opaque cleanup is not fabricated as reversible'
 Assert-True (@($description.items | Where-Object { $_.dependencies.status -ne 'unknown' }).Count -eq 0) 'phase order never invents dependencies'
 Assert-True (@($description.items | Where-Object { $_.sourceUrl -notlike '*/{commit}/src/*' }).Count -eq 0) 'all source links preserve immutable revision placeholder'
+Assert-Equal ($standard.requiredCapabilities -join ',') 'package.winget/1,registry.value/1,script.step/1' 'presets list the capabilities they need'
+
+Assert-Equal $description.schemaVersion 3 'workload shape bumps the schema version'
+Assert-Equal $description.capabilityVersion 2 'new handlers bump the capability version'
+Assert-Equal @($description.workloads).Count 20 'every catalog workload is described'
+$catalog = [IO.File]::ReadAllText((Join-Path $repoRoot 'catalog\windows-dev-config.catalog.json')) | ConvertFrom-Json -AsHashtable
+Assert-Equal (@($description.workloads.id) -join ',') (@($catalog.workloads | ForEach-Object { $_.id }) -join ',') 'workload identities and order follow the catalog'
+$winui = $description.workloads | Where-Object id -eq winui
+Assert-True ('registry-system/DeveloperMode' -in $winui.itemIds) 'WinUI shares the Developer Mode item'
+Assert-True ('packages/VisualStudioCommunity' -in $winui.itemIds) 'WinUI shares its package item'
+Assert-Equal $winui.minimumOSVersion.alternatives[0].conditionText '$isClient' 'OS conditions stay display text'
+$vs = $description.items | Where-Object id -eq 'workloads/rust/visual-studio/VisualStudioWorkloads'
+Assert-Equal $vs.handler 'visualstudio.components/1' 'workload parameters get a typed effect'
+Assert-Equal @($vs.effect.components[1].alternatives).Count 2 'architecture-specific components keep both alternatives'
+Assert-Equal @($vs.effect.components[0].alternatives).Count 1 'single components keep the array shape'
+$sqlExt = $description.items | Where-Object id -eq 'workloads/sql/vscode-extensions/VSCodeExtensions'
+Assert-Equal $sqlExt.effect.extensions[0].alternatives[0].id 'ms-mssql.sql-database-projects-vscode' 'extension lists come from the workload declaration'
+$pytorch = $description.workloads | Where-Object id -eq pytorch
+Assert-Equal ($pytorch.itemIds -join ',') 'workloads/pytorch/scenario' 'AI scenarios stay one opaque item'
+Assert-Equal ($description.items | Where-Object id -eq 'workloads/pytorch/scenario').effect.entryPoint 'src/Workloads/pytorch/install.ps1' 'scenario entry point is described, not executed'
+Assert-True (@($pytorch.variants).Count -gt 0) 'scenario variants come from the AI matrix'
+Assert-Equal @(($description.workloads | Where-Object id -eq 'local-ai').runtimes).Count 3 'local-ai runtimes are described'
+Assert-True (@($description.items | Where-Object { $_.id -like 'workloads/*' -and ($_.reset.status -ne 'unknown' -or $_.implications.restart -ne 'unknown') }).Count -eq 0) 'workload-only items never invent reset or restart facts'
 
 $invalidCases = @(
-    { param($c) $c.schemaVersion = 3 }
-    { param($c) $c.capabilityVersion = 2 }
+    { param($c) $c.schemaVersion = 2 }
+    { param($c) $c.capabilityVersion = 1 }
     { param($c) $c.surprise = $true }
     { param($c) $c.source.tree = 'signed' }
     { param($c) $c.execution.supported = $true }
     { param($c) $c.items[0].effect.kind = 'unknown' }
     { param($c) $c.items[0].requiredCapabilities = @('future/1') }
     { param($c) $c.items[0].reset.effect = $c.items[18].effect }
+    { param($c) $c.workloads[0].surprise = $true }
+    { param($c) $c.workloads[0].kind = 'future' }
 )
 foreach ($change in $invalidCases) {
     $copy = Copy-Description
@@ -70,6 +95,12 @@ Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*Duplicate items i
 $copy = Copy-Description
 $copy.items[0].handler = 'registry.value/1'
 Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*Inconsistent handler/capability*' 'mismatched handlers fail closed'
+$copy = Copy-Description
+($copy.workloads | Where-Object id -eq java).itemIds += 'workloads/rust/visual-studio/VisualStudioWorkloads'
+Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*Invalid workload item reference*' 'workloads cannot reference items outside their phases'
+$copy = Copy-Description
+($copy.workloads | Where-Object id -eq java).requiredCapabilities = @('package.winget/1')
+Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*requiredCapabilities*' 'workload capabilities must match their items'
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "source-presets-unit-$PID"
 $null = New-Item -ItemType Directory -Path (Join-Path $scratch 'src') -Force
@@ -89,6 +120,13 @@ try {
     Assert-Equal $item.effect.value 123 'changed declaration changes generated desired value'
     Assert-True ($item.id -in $updated.presets[0].itemIds) 'changed declaration changes Standard identity without a hand-maintained inventory'
     Assert-True ('registry-system/LongPaths' -notin $updated.items.id) 'old identity is not retained as a second inventory'
+    $goFile = Join-Path $scratch 'src\windows-dev-config\workloads\go.ps1'
+    $goText = [IO.File]::ReadAllText($goFile)
+    [IO.File]::WriteAllText($goFile, $goText.Replace("Packages = @('PowerShell', 'Go')", "Packages = @('PowerShell', 'Go', 'Rustup')"))
+    & $generator -SourcePresets -RepoRoot $scratch -OutFile $out 3>$null 6>$null
+    $goUpdated = [IO.File]::ReadAllText($out) | ConvertFrom-Json -AsHashtable
+    Assert-True ('packages/Rustup' -in ($goUpdated.workloads | Where-Object id -eq go).itemIds) 'workload items come from the workload declaration'
+    [IO.File]::WriteAllText($goFile, $goText)
     . (Join-Path $repoRoot 'src\windows-dev-config\steps\_registry.ps1')
     . $fixture
     function New-DevConfigStep {
