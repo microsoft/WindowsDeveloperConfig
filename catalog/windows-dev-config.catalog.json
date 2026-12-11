@@ -48,6 +48,7 @@
         "type": "String",
         "default": "",
         "values": [
+          "",
           "local-ai",
           "pytorch",
           "cuda",

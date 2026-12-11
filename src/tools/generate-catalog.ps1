@@ -333,6 +333,22 @@ function Get-Value($Ast, $Scope) {
     return (New-Unknown $Ast $Scope)
 }
 
+# True if any branch of an `if` assigns a tracked list, sets a member through `(...).X =`, or returns.
+function Test-ChangesActionData([IfStatementAst] $If, [string[]] $Tracked) {
+    $bodies = @($If.Clauses | ForEach-Object { $_.Item2 }) + @($If.ElseClause | Where-Object { $_ })
+    foreach ($body in $bodies) {
+        $hit = $body.Find({
+                param($a)
+                $a -is [ReturnStatementAst] -or
+                ($a -is [AssignmentStatementAst] -and (
+                    ($a.Left -is [VariableExpressionAst] -and (Get-VarName $a.Left) -in $Tracked) -or
+                    ($a.Left -is [MemberExpressionAst] -and $a.Left.Expression -is [ParenExpressionAst])))
+            }, $true)
+        if ($hit) { return $true }
+    }
+    return $false
+}
+
 # Runs the -Action logic of a statement list for one action: assignments to the tracked list variables and
 # `if` clauses that test the action variable. Every other statement is skipped (it does work; we only read data).
 function Invoke-ActionLogic($Statements, $Scope, [string[]] $Tracked) {
@@ -356,7 +372,11 @@ function Invoke-ActionLogic($Statements, $Scope, [string[]] $Tracked) {
             $taken = $null
             foreach ($clause in $s.Clauses) {
                 $cond = Get-Value $clause.Item1 $Scope
-                if ($cond -is [Unknown]) { $taken = 'skip'; break }  # not about the action, so not ours
+                if ($cond -is [Unknown]) {
+                    # Not about the action. Safe to skip only if no branch could change the tracked lists.
+                    if (Test-ChangesActionData $s $Tracked) { Add-Unparsed $clause.Item1 $Scope "condition guards a change to $($Tracked -join '/')" }
+                    $taken = 'skip'; break
+                }
                 if (Test-Truthy $cond) { $taken = $clause.Item2; break }
             }
             if ($taken -eq 'skip') { continue }
@@ -653,7 +673,7 @@ foreach ($p in $bootstrapAst.ParamBlock.Parameters) {
     $bootstrapParameters[$p.Name.VariablePath.UserPath] = [ordered]@{
         type    = $p.StaticType.Name
         default = if ($p.DefaultValue) { [string](Get-Value $p.DefaultValue (New-Scope $null $signedBootstrap)) } else { $null }
-        values  = if ($set) { @($set.PositionalArguments | ForEach-Object { $_.Value } | Where-Object { $_ -ne '' }) } else { $null }
+        values  = if ($set) { @($set.PositionalArguments | ForEach-Object { $_.Value }) } else { $null }
         pattern = if ($pattern) { [string]$pattern.PositionalArguments[0].Value } else { $null }
     }
 }
@@ -828,6 +848,19 @@ function Assert-BootstrapArguments($Arguments, [string] $Label) {
         if ($param.values -and $value -notin $param.values) { $Unparsed.Add("${Label}: -$name '$value' isn't in bootstrap.ps1's ValidateSet") }
         if ($param.pattern -and $value -notmatch $param.pattern) { $Unparsed.Add("${Label}: -$name '$value' doesn't match bootstrap.ps1's ValidatePattern") }
     }
+    # The combinations bootstrap.ps1 rejects before it does anything, with its defaults for omitted arguments.
+    # Keep in step with the -Scenario checks near the top of bootstrap.ps1's body.
+    $get = { param($n) if ($Arguments.Contains($n)) { $Arguments[$n] } else { $bootstrapParameters[$n].default } }
+    $scenario = & $get 'Scenario'
+    $scenarioOptions = @('AiBackend', 'AiRuntime', 'RequireTriton', 'PlanOnly', 'ReportRoot') | Where-Object { $Arguments.Contains($_) }
+    $rejected = @(
+        if (-not $scenario -and $scenarioOptions) { "-$($scenarioOptions -join '/-') require -Scenario" }
+        if ($scenario -and $Arguments.Contains('Action')) { '-Action cannot be combined with -Scenario' }
+        if ($scenario -and ([string](& $get 'Workload')).ToLowerInvariant() -ne 'devconfig') { '-Workload cannot be combined with -Scenario' }
+        if ($scenario -and $scenario -ne 'local-ai' -and (& $get 'AiRuntime') -ne 'None') { '-AiRuntime requires -Scenario local-ai' }
+        if ($scenario -and $scenario -notin 'local-ai', 'pytorch' -and ((& $get 'AiBackend') -ne 'Auto' -or $Arguments['RequireTriton'])) { '-AiBackend and -RequireTriton require -Scenario local-ai or pytorch' }
+    )
+    foreach ($r in $rejected) { $Unparsed.Add("${Label}: bootstrap.ps1 rejects this combination: $r") }
 }
 foreach ($action in $actions) { Assert-BootstrapArguments $commands[$action].arguments "commands.$action" }
 foreach ($w in $workloads) {
