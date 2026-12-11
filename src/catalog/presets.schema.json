@@ -7,8 +7,8 @@
   "required": ["$comment", "schemaVersion", "capabilityVersion", "requiredCapabilities", "source", "execution", "notes", "presets", "workloads", "groups", "items"],
   "properties": {
     "$comment": { "type": "string" },
-    "schemaVersion": { "const": 3 },
-    "capabilityVersion": { "const": 2 },
+    "schemaVersion": { "const": 4 },
+    "capabilityVersion": { "const": 3 },
     "requiredCapabilities": { "$ref": "#/$defs/capabilities" },
     "source": {
       "type": "object",
@@ -102,7 +102,7 @@
     },
     "capability": {
       "description": "Versioned vocabulary, not permission to execute. Unknown names/versions require new consumer support.",
-      "enum": ["registry.value/1", "package.winget/1", "script.step/1", "visualstudio.components/1", "vscode.extensions/1", "script.scenario/1"]
+      "enum": ["registry.value/1", "package.winget/2", "script.step/1", "visualstudio.components/1", "vscode.extensions/1", "script.scenario/1"]
     },
     "workload": {
       "type": "object",
@@ -288,7 +288,8 @@
                 "required": ["id", "conditionText"],
                 "properties": {
                   "id": { "$ref": "#/$defs/nonempty" },
-                  "conditionText": { "type": "string", "description": "Display only. Do not evaluate." }
+                  "conditionText": { "type": "string", "description": "Display only. Do not evaluate." },
+                  "detect": { "$ref": "#/$defs/packageDetect" }
                 }
               }
             }
@@ -335,6 +336,27 @@
         }
       ]
     },
+    "packageDetect": {
+      "description": "Display-only hints for showing whether a package looks installed. Never executed; setup checks WinGet by id and may disagree. Absent fields are unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "not": { "required": ["arpDisplayName", "arpDisplayNamePrefix"] },
+      "properties": {
+        "arpDisplayName": { "$ref": "#/$defs/nonempty", "description": "Exact Add/Remove Programs DisplayName." },
+        "arpDisplayNamePrefix": { "$ref": "#/$defs/nonempty", "description": "Add/Remove Programs DisplayName starts with this text (ordinal, case-sensitive)." },
+        "commands": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "description": "Executable names that may resolve on PATH. Never run them.",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*\\.(exe|cmd|bat)$" }
+        },
+        "paths": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "description": "File paths rooted at one environment variable; expand, then test for existence only.",
+          "items": { "type": "string", "pattern": "^%[A-Za-z_][A-Za-z0-9_()]*%(?!.*\\\\\\.\\.?(\\\\|$))(\\\\[^\\\\/:*?\"<>|%]+)+$" }
+        }
+      }
+    },
     "item": {
       "type": "object",
       "additionalProperties": false,
@@ -353,7 +375,7 @@
           "additionalProperties": false,
           "required": ["status", "semantics"],
           "properties": {
-            "status": { "enum": ["described", "unknown"] },
+            "status": { "enum": ["described", "hints", "unknown"] },
             "semantics": { "$ref": "#/$defs/nonempty" }
           }
         },
