@@ -128,6 +128,7 @@ Workloads/
   ollama/          # architecture-specific direct acquisition + library-model inference
 windows-dev-config/    # Windows Dev Config — bootstrap.ps1 + dev-config.ps1 + steps/*.ps1 + workloads/*.ps1 + README.md
 wsl-comfort/           # Comfort Shell — setup.ps1 (one-line launcher) + install.ps1 (Windows side) + comfort-shell-bootstrap.sh (Linux side, self-contained) + content-hashes.psd1 (signed hashes) + readme.md
+catalog/               # generated presets and workloads catalog for the signed scripts + its JSON schema (see catalog/README.md)
 tests/
   _harness/          # build-run-diff harness used by CI:
                      #   run-flow.ps1   - all flows (build + run + diff stdout)
@@ -144,11 +145,13 @@ tests/
   winui/             # hello.csproj + Program.cs + expected.txt
   calm-os/           # probe.ps1 + expected.txt (manual-only flow)
   comfort-shell/     # hello.sh + expected.txt (manual-only flow) + unit.ps1 (one-line launcher and hash checks)
+  catalog/           # unit.ps1 (catalog schema, stable IDs, and fail-closed generation)
 manifest.yml         # declarative list of flows consumed by CI **and** by the extension
 future/
   cmdpal/            # PowerToys Command Palette extension (reads manifest.yml)
 .github/workflows/
   ci.yml             # discover -> per-OS matrix -> summary
+  catalog.yml        # catalog/ matches the signed scripts (every PR and push to main)
 ```
 
 ## Repo layout: signed vs source
@@ -169,6 +172,7 @@ This repo carries **two parallel copies** of every flow:
 | `src/docs/windows-dev-config.md` | Windows Dev Config internals: file layout, phases, releases, workloads. | **Yes**  | n/a      |
 | `src/docs/ai-workloads.md`    | AI workload internals: backend selection, acquisition channels, partner validation. | **Yes**  | n/a      |
 | `src/tests/`                  | Hello-world programs + expected stdout used by the CI harness.    | **Yes**  | CI only  |
+| `catalog/`                    | **Generated** catalog of the signed scripts + its schema. Regenerate with `src/tools/generate-catalog.ps1`; see [`catalog/README.md`](../../catalog/README.md). | No (generated) | n/a |
 
 **End users**: follow the [top-level README](../../README.md). Windows Dev Config's `bootstrap.ps1` verifies Microsoft signatures and installs to `%ProgramData%\CalmOS` with Administrator/SYSTEM-only write access. It requests process-scoped `RemoteSigned` without adding trusted publishers. Organization-enforced `AllSigned` may still prompt. For development, `-AllowUnsigned` uses `src/windows-dev-config/` without signature checks. Comfort Shell's `wsl-comfort/setup.ps1` runs unelevated because it only configures the signed-in user: it verifies the same Microsoft signatures, checks `comfort-shell-bootstrap.sh` against the signed `content-hashes.psd1`, and stages each run in a new folder under `%LOCALAPPDATA%\DevConfig\wsl-comfort` so `install.ps1` can resume after the WSL reboot.
 

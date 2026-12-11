@@ -63,7 +63,7 @@ Run the isolated WSL probe checks from the repository root in Windows PowerShell
 ## Publishing a release
 
 1. Complete a public-content and privacy review of source, documentation, examples, fixtures, generated reports, and release notes.
-2. Sign and publish the payload files as commit A.
+2. Sign and publish the payload files as commit A. In the same commit, regenerate the [catalog](../../catalog/README.md) (`pwsh -NoProfile -File .\src\tools\generate-catalog.ps1`); the `Catalog` check fails until it matches the new signed scripts.
 3. Set `$payloadRef` to A's full SHA in the source launchers: `setup-full.ps1`, `setup-standard.ps1`, `uninstall.ps1`, and `Workloads/winui/setup.ps1`.
 4. Sign those updated launchers and publish their signed copies as commit B. Do not edit them after signing.
 
