@@ -119,15 +119,7 @@ Just want one toolchain? Each of these is a single command.
 | Rust | `irm https://aka.ms/devconfig/rust/setup.ps1 \| iex` |
 | PHP | `irm https://aka.ms/devconfig/php/setup.ps1 \| iex` |
 
-| Workload | Run via Winget configure |
-| --- | --- |
-| TypeScript | `winget configure -f .\Workloads\typescript\configuration.winget --accept-configuration-agreements --disable-interactivity` |
-| Java | `winget configure -f .\Workloads\java\configuration.winget --accept-configuration-agreements --disable-interactivity` |
-| Python | `winget configure -f .\Workloads\python\configuration.winget --accept-configuration-agreements --disable-interactivity` |
-| SQL | `winget configure -f .\Workloads\sql\configuration.winget --accept-configuration-agreements --disable-interactivity` |
-| PowerShell | `winget configure -f .\Workloads\powershell\configuration.winget --accept-configuration-agreements --disable-interactivity` |
-
-The `winget configure` will soon move to one-line style. Currently, to run them from a clone of this repo. What each one installs: [Workloads](./src/windows-dev-config/workloads.md).
+See [Workloads](./src/windows-dev-config/workloads.md) for what each workload installs.
 
 <br/>
 
