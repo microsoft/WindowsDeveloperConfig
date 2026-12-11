@@ -65,12 +65,36 @@ function Test-DevConfigRegistryValueAbsent {
     return (Get-Item -LiteralPath $path).GetValueNames() -notcontains $ValueName
 }
 
+function Get-DevConfigRegistryOperation {
+    param(
+        [Parameter(Mandatory)] [hashtable] $Setting,
+        [switch] $Reset
+    )
+    foreach ($key in @('Name', 'KeyPath', 'ValueName')) {
+        if (-not $Setting.ContainsKey($key) -or -not $Setting[$key]) {
+            throw 'A registry declaration requires Name, KeyPath, and ValueName.'
+        }
+    }
+    $remove = $Reset -and -not $Setting.ContainsKey('ResetValue')
+    $value = $Setting['Value']
+    if ($Reset) { $value = $Setting['ResetValue'] }
+    if ($remove) { $value = $null }
+    return [ordered]@{
+        kind      = if ($remove) { 'registry.remove' } else { 'registry.set' }
+        keyPath   = $Setting.KeyPath
+        valueName = $Setting.ValueName
+        type      = if ($remove) { $null } elseif ($Setting.ContainsKey('Type')) { $Setting.Type } else { 'DWord' }
+        value     = $value
+    }
+}
+
 function New-DevConfigRegistryStep {
     param(
         [Parameter(Mandatory)] [hashtable] $Setting,
         [switch] $Reset
     )
-    if ($Reset -and -not $Setting.ContainsKey('ResetValue')) {
+    $operation = Get-DevConfigRegistryOperation -Setting $Setting -Reset:$Reset
+    if ($operation.kind -eq 'registry.remove') {
         return New-DevConfigStep -Name "$($Setting.Name)Reset" -Description "Reset $($Setting.ValueName)" -BestEffort `
             -Check {
                 param($KeyPath, $ValueName)
@@ -81,18 +105,16 @@ function New-DevConfigRegistryStep {
                 $path = Convert-DevConfigRegistryPath -KeyPath $KeyPath
                 Remove-ItemProperty -LiteralPath $path -Name $ValueName -ErrorAction Stop
             } `
-            -ArgumentList @($Setting.KeyPath, $Setting.ValueName)
+            -ArgumentList @($operation.keyPath, $operation.valueName)
     }
 
     if ($Reset) {
         $Setting = $Setting.Clone()
         $Setting.Name = "$($Setting.Name)Reset"
         $Setting.Description = "Reset $($Setting.ValueName)"
-        $Setting.Value = $Setting.ResetValue
         $Setting.BestEffort = $true
     }
 
-    $type = if ($Setting.ContainsKey('Type')) { $Setting.Type } else { 'DWord' }
     New-DevConfigStep -Name $Setting.Name -Description $Setting.Description `
         -BestEffort:([bool]$Setting['BestEffort']) `
         -Check {
@@ -103,5 +125,5 @@ function New-DevConfigRegistryStep {
             param($KeyPath, $ValueName, $Value, $Type)
             Set-DevConfigRegistryValue -KeyPath $KeyPath -ValueName $ValueName -Value $Value -Type $Type
         } `
-        -ArgumentList @($Setting.KeyPath, $Setting.ValueName, $Setting.Value, $type)
+        -ArgumentList @($operation.keyPath, $operation.valueName, $operation.value, $operation.type)
 }
