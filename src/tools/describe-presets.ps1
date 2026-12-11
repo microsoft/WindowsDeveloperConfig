@@ -334,6 +334,7 @@ function Assert-DevConfigPresetReferences {
     }
     foreach ($workload in $Description.workloads) {
         $groupIds = @($workload.phases | ForEach-Object { $_.groupId })
+        if (@($groupIds | Select-Object -Unique).Count -ne $groupIds.Count) { throw "Duplicate phase group in workload $($workload.id)." }
         foreach ($groupId in $groupIds) {
             if ($groupId -notin $Description.groups.id) { throw "Unknown group $groupId in workload $($workload.id)." }
         }

@@ -47,9 +47,15 @@ is read as data, not executed.
    JSON Schema does not enforce cross-references: also reject duplicate IDs,
    missing item/group references, incorrect preset/action mappings, and inconsistent
    handlers/capabilities (`Assert-DevConfigPresetReferences` is the generator reference).
-4. Render `presets[].itemIds` or `workloads[].itemIds`, grouping by `groupId`, sorting groups/items by `order`.
-   Use `titleWhenStandard` when non-null for Standard. `scriptAction` maps Standard
-   to `Partial` and Full to `Full`; it is not permission or an argument list to execute.
+4. Render a preset's `itemIds` grouped by `groupId`, sorting groups by `groups[].order`
+   and items by `order`. Use the group `title`, or `titleWhenStandard` when non-null
+   for Standard. `scriptAction` maps Standard to `Partial` and Full to `Full`; it is
+   not permission or an argument list to execute.
+   Render a workload by walking its own `phases[]` in array order with each phase's
+   `title`, listing the workload's `itemIds` whose `groupId` matches, sorted by item
+   `order`. Don't use global group order or titles for workloads: WinUI runs
+   Visual Studio workloads before WinUI templates (the `copilot` group), which is
+   the reverse of global group order.
 5. Substitute `{commit}` in source URLs with the recorded revision. Treat all strings
    as untrusted display text. **Never evaluate condition strings**, including package
    architecture alternatives, registry `oneOf[].when`, or workload

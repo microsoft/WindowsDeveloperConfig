@@ -56,6 +56,12 @@ $winui = $description.workloads | Where-Object id -eq winui
 Assert-True ('registry-system/DeveloperMode' -in $winui.itemIds) 'WinUI shares the Developer Mode item'
 Assert-True ('packages/VisualStudioCommunity' -in $winui.itemIds) 'WinUI shares its package item'
 Assert-Equal $winui.minimumOSVersion.alternatives[0].conditionText '$isClient' 'OS conditions stay display text'
+$winuiView = foreach ($phase in $winui.phases) { "$($phase.title): " + (@($description.items | Where-Object { $_.id -in $winui.itemIds -and $_.groupId -eq $phase.groupId } | Sort-Object order | ForEach-Object id) -join ',') }
+Assert-Equal ($winuiView[-2..-1] -join ' | ') 'Visual Studio workloads: workloads/winui/visual-studio/VisualStudioWorkloads | WinUI templates: copilot/WinUITemplates' 'workloads render in their own phase order and titles, not global group order'
+Assert-True (($description.groups | Where-Object id -eq copilot).order -lt ($description.groups | Where-Object id -eq visual-studio).order) 'global group order differs, so consumers must use workload phases'
+$copy = Copy-Description
+($copy.workloads | Where-Object id -eq winui).phases += @{ groupId = 'packages'; title = 'Again' }
+Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*Duplicate phase group*' 'a workload phase group appears once so grouping is unambiguous'
 $vs = $description.items | Where-Object id -eq 'workloads/rust/visual-studio/VisualStudioWorkloads'
 Assert-Equal $vs.handler 'visualstudio.components/1' 'workload parameters get a typed effect'
 Assert-Equal @($vs.effect.components[1].alternatives).Count 2 'architecture-specific components keep both alternatives'
