@@ -191,6 +191,8 @@ Python 3.14 itself comes from the Python install manager: setup runs `pymanager 
 
 The Visual C++ runtime is installed before uv, matching Windows' native architecture.
 
+After nvm installs, setup stores `NVM_HOME` and `NVM_SYMLINK` as plain strings. nvm's installer writes them as expandable strings, and Windows doesn't expand a variable inside PATH when that variable is itself expandable, so new terminals wouldn't find nvm through its `%NVM_HOME%` and `%NVM_SYMLINK%` PATH entries.
+
 <details>
 <summary><strong>Windows registry settings</strong></summary>
 
