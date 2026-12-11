@@ -3795,8 +3795,8 @@
     },
     {
       "id": "terminal/AppsTheme",
-      "title": "AppsTheme",
-      "description": null,
+      "title": "Use dark mode for apps",
+      "description": "Use dark mode for apps",
       "groupId": "terminal",
       "order": 41,
       "handler": "registry.value/1",
@@ -3836,8 +3836,8 @@
     },
     {
       "id": "terminal/SystemTheme",
-      "title": "SystemTheme",
-      "description": null,
+      "title": "Use dark mode for Windows",
+      "description": "Use dark mode for Windows",
       "groupId": "terminal",
       "order": 42,
       "handler": "registry.value/1",
@@ -3877,8 +3877,8 @@
     },
     {
       "id": "wsl/WslFirstRun",
-      "title": "WslFirstRun",
-      "description": null,
+      "title": "Skip the WSL first-run welcome screen",
+      "description": "Skip the WSL first-run welcome screen",
       "groupId": "wsl",
       "order": 43,
       "handler": "registry.value/1",
@@ -3914,7 +3914,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L10-L15"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L10-L16"
     },
     {
       "id": "packages/PowerToysAOT",
@@ -4417,7 +4417,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L310-L313"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L311-L314"
     },
     {
       "id": "wsl/WslUbuntu",
@@ -4455,7 +4455,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L314-L316"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L315-L317"
     },
     {
       "id": "typescript/TypeScriptCompiler",
