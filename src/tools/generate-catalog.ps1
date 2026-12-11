@@ -502,7 +502,7 @@ function Get-CatalogPackage([string] $Name) {
 function Get-PackageRecord($p) {
     $ids = Get-PackageIds $p
     $first = $ids[0].id
-    [ordered]@{
+    $record = [ordered]@{
         name                   = $p.Name
         id                     = $first
         ids                    = $ids
@@ -513,6 +513,37 @@ function Get-PackageRecord($p) {
         additionalUninstallIds = @($p['AdditionalUninstallIds'] | Where-Object { $_ })
         url                    = Get-SourceUrl $packagesPath $p.__line $p.__endLine
     }
+    # Source mode only, so the signed catalog keeps its v1 shape.
+    if ($SourcePresets) { $record['detect'] = Get-PackageDetect $p $ids }
+    $record
+}
+
+# Display-only detection hints, one per id alternative. Every source package declares Detect (@{} when none are
+# verified); an InnoUninstall DisplayName is the exact ARP name the cleanup script already matches.
+function Get-PackageDetect($p, $ids) {
+    if (-not $p.Contains('Detect')) { $Unparsed.Add("${packagesPath}: package $($p.Name) has no Detect hints (use @{} when none are verified)"); return , @() }
+    $values = if ($p.Detect -is [Alternatives]) {
+        if (($p.Detect.When -join "`n") -cne (@($ids | ForEach-Object { $_.when }) -join "`n")) {
+            $Unparsed.Add("${packagesPath}: package $($p.Name) Detect alternatives don't match its Id alternatives"); return , @()
+        }
+        $p.Detect.Values
+    } else { @(foreach ($i in $ids) { $p.Detect }) }
+    , @(foreach ($d in $values) {
+            if ($d -isnot [System.Collections.IDictionary]) { $Unparsed.Add("${packagesPath}: package $($p.Name) Detect isn't a table"); continue }
+            $unknown = @($d.Keys | Where-Object { -not $_.StartsWith('__') -and $_ -notin 'ArpDisplayName', 'ArpDisplayNamePrefix', 'Commands', 'Paths' })
+            if ($unknown) { $Unparsed.Add("${packagesPath}: package $($p.Name) Detect has unknown keys $($unknown -join ', ')") }
+            $arpName = $d['ArpDisplayName']
+            if ($p['InnoUninstall']) {
+                if ($arpName -and $arpName -cne $p.InnoUninstall.DisplayName) { $Unparsed.Add("${packagesPath}: package $($p.Name) Detect ArpDisplayName differs from InnoUninstall") }
+                $arpName = $p.InnoUninstall.DisplayName
+            }
+            $h = [ordered]@{}
+            if ($arpName) { $h.arpDisplayName = $arpName }
+            if ($d['ArpDisplayNamePrefix']) { $h.arpDisplayNamePrefix = $d.ArpDisplayNamePrefix }
+            if ($d['Commands']) { $h.commands = @($d.Commands) }
+            if ($d['Paths']) { $h.paths = @($d.Paths) }
+            if ($h.Count) { $h } else { $null }
+        })
 }
 
 $packagesPhase = @{}

@@ -169,6 +169,8 @@ function Remove-DevConfigNvm {
 # Every package any workload installs; a workload lists the names it wants, in its own install order.
 # KeepOnUninstall, AdditionalUninstallIds, UninstallOrder, and InnoUninstall shape cleanup. Settings are
 # registry values that go with the package: applied after installs and reset first during cleanup.
+# Detect lists display-only hints for apps (ArpDisplayName, ArpDisplayNamePrefix, Commands on PATH, and
+# %VAR%-rooted Paths); setup never reads them and checks WinGet by Id. @{} means no verified hints.
 function Get-DevConfigPackageCatalog {
     # PowerShell's process architecture can differ from Windows' native architecture.
     $architecture = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name 'PROCESSOR_ARCHITECTURE'
@@ -177,48 +179,62 @@ function Get-DevConfigPackageCatalog {
         'ARM64' { 'Microsoft.VCRedist.2015+.arm64' }
         default { throw "Unsupported Windows architecture: $architecture" }
     }
+    # No verified ARM64 display name yet.
+    $vcRedistDetect = switch ($architecture) {
+        'AMD64' { @{ ArpDisplayNamePrefix = 'Microsoft Visual C++ v14 Redistributable (x64)' } }
+        'ARM64' { @{} }
+        default { throw "Unsupported Windows architecture: $architecture" }
+    }
 
     @(
         @{
             Name            = 'Terminal'
             Id              = 'Microsoft.WindowsTerminal'
+            Detect          = @{ Commands = @('wt.exe') }
             KeepOnUninstall = $true
         }
         @{
             Name           = 'IntelligentTerminal'
             Id             = 'Microsoft.IntelligentTerminal'
+            Detect         = @{}
             UninstallOrder = 12
         }
         @{
             Name           = 'PowerShell'
             Id             = 'Microsoft.PowerShell'
+            Detect         = @{ ArpDisplayNamePrefix = 'PowerShell 7'; Commands = @('pwsh.exe'); Paths = @('%ProgramFiles%\PowerShell\7\pwsh.exe') }
             UninstallOrder = 16
         }
         @{
             Name           = 'Git'
             Id             = 'Git.Git'
+            Detect         = @{ Commands = @('git.exe'); Paths = @('%ProgramFiles%\Git\cmd\git.exe') }
             UninstallOrder = 6
             InnoUninstall  = @{ DisplayName = 'Git'; Publisher = 'The Git Development Community' }
         }
         @{
             Name           = 'GitHubCLI'
             Id             = 'GitHub.cli'
+            Detect         = @{ ArpDisplayName = 'GitHub CLI'; Commands = @('gh.exe'); Paths = @('%ProgramFiles%\GitHub CLI\gh.exe') }
             UninstallOrder = 7
         }
         @{
             Name           = 'AzureCLI'
             Id             = 'Microsoft.AzureCLI'
+            Detect         = @{ ArpDisplayNamePrefix = 'Microsoft Azure CLI'; Commands = @('az.cmd'); Paths = @('%ProgramFiles%\Microsoft SDKs\Azure\CLI2\wbin\az.cmd') }
             UninstallOrder = 9
         }
         @{
             Name                   = 'GitHubCopilot'
             Id                     = 'GitHub.Copilot'
+            Detect                 = @{ Commands = @('copilot.exe') }
             UninstallOrder         = 4
             AdditionalUninstallIds = @('XPDC8MMRVCF73P', 'GitHub Copilot CLI')
         }
         @{
             Name           = 'VSCode'
             Id             = 'Microsoft.VisualStudioCode'
+            Detect         = @{ Commands = @('code.cmd'); Paths = @('%ProgramFiles%\Microsoft VS Code\Code.exe', '%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe') }
             Large          = $true
             UninstallOrder = 14
             InnoUninstall  = @{ DisplayName = 'Microsoft Visual Studio Code'; Publisher = 'Microsoft Corporation' }
@@ -226,12 +242,14 @@ function Get-DevConfigPackageCatalog {
         @{
             Name           = 'DotnetSdk'
             Id             = 'Microsoft.DotNet.SDK.10'
+            Detect         = @{ ArpDisplayNamePrefix = 'Microsoft .NET SDK 10.'; Commands = @('dotnet.exe'); Paths = @('%ProgramFiles%\dotnet\dotnet.exe') }
             Large          = $true
             UninstallOrder = 11
         }
         @{
             Name                   = 'Python'
             Id                     = 'Python.PythonInstallManager'
+            Detect                 = @{ Commands = @('pymanager.exe'); Paths = @('%LOCALAPPDATA%\Microsoft\WindowsApps\pymanager.exe') }
             # Installed with pymanager after the manager itself; see Install-DevConfigPythonRuntime.
             PythonVersion          = '3.14'
             UninstallOrder         = 5
@@ -241,67 +259,80 @@ function Get-DevConfigPackageCatalog {
         @{
             Name            = 'VCRedist'
             Id              = $vcRedistId
+            Detect          = $vcRedistDetect
             KeepOnUninstall = $true
         }
         @{
             Name           = 'UV'
             Id             = 'astral-sh.uv'
+            Detect         = @{ ArpDisplayName = 'uv'; Commands = @('uv.exe') }
             UninstallOrder = 1
         }
         @{
             Name                   = 'NodeJS'
             Id                     = 'OpenJS.NodeJS.LTS'
+            Detect                 = @{ ArpDisplayNamePrefix = 'Node.js'; Commands = @('node.exe'); Paths = @('%ProgramFiles%\nodejs\node.exe') }
             UninstallOrder         = 3
             AdditionalUninstallIds = @('OpenJS.NodeJS')
         }
         @{
             Name           = 'nvmForNode'
             Id             = 'CoreyButler.NVMforWindows'
+            Detect         = @{ Commands = @('nvm.exe'); Paths = @('%LOCALAPPDATA%\nvm\nvm.exe') }
             UninstallOrder = 2
         }
         @{
             Name           = 'Coreutils'
             Id             = 'Microsoft.Coreutils'
+            Detect         = @{ ArpDisplayNamePrefix = 'Coreutils for Windows'; Paths = @('%ProgramFiles%\coreutils\coreutils.exe') }
             UninstallOrder = 10
         }
         @{
             Name           = 'Go'
             Id             = 'GoLang.Go'
+            Detect         = @{ ArpDisplayNamePrefix = 'Go Programming Language'; Commands = @('go.exe'); Paths = @('%ProgramFiles%\Go\bin\go.exe') }
             UninstallOrder = 17
         }
         @{
             Name           = 'OhMyPosh'
             Id             = 'JanDeDobbeleer.OhMyPosh'
+            Detect         = @{ Commands = @('oh-my-posh.exe') }
             UninstallOrder = 8
         }
         @{
             Name           = 'Php'
             Id             = 'PHP.PHP.8.5'
+            Detect         = @{ Commands = @('php.exe') }
             UninstallOrder = 18
         }
         @{
             Name           = 'winappCli'
             Id             = 'Microsoft.WinAppCli'
+            Detect         = @{ Commands = @('winapp.exe') }
             UninstallOrder = 15
         }
         @{
             Name           = 'Rustup'
             Id             = 'Rustlang.Rustup'
+            Detect         = @{ ArpDisplayNamePrefix = 'Rustup'; Commands = @('rustup.exe'); Paths = @('%USERPROFILE%\.cargo\bin\rustup.exe') }
             UninstallOrder = 19
         }
         @{
             Name           = 'Java'
             Id             = 'Microsoft.OpenJDK.25'
+            Detect         = @{ Commands = @('java.exe') }
             UninstallOrder = 20
         }
         @{
             Name           = 'Sqlcmd'
             Id             = 'Microsoft.Sqlcmd'
+            Detect         = @{ Commands = @('sqlcmd.exe'); Paths = @('%ProgramFiles%\SqlCmd\sqlcmd.exe') }
             UninstallOrder = 21
         }
         @{
             Name           = 'SQLServerDeveloper'
             Id             = 'Microsoft.SQLServer.2025.Developer'
+            Detect         = @{}
             Large          = $true
             # SQL Setup reports an unknown version to WinGet; don't reinstall and create another instance.
             AnyVersion     = $true
@@ -310,6 +341,7 @@ function Get-DevConfigPackageCatalog {
         @{
             Name           = 'SSMS'
             Id             = 'Microsoft.SQLServerManagementStudio.22'
+            Detect         = @{}
             Large          = $true
             # SSMS updates itself through the Visual Studio Installer, so a rerun must not start an upgrade that needs it closed.
             AnyVersion     = $true
@@ -318,6 +350,7 @@ function Get-DevConfigPackageCatalog {
         @{
             Name           = 'PowerToys'
             Id             = 'Microsoft.PowerToys'
+            Detect         = @{ ArpDisplayNamePrefix = 'PowerToys'; Paths = @('%LOCALAPPDATA%\PowerToys\PowerToys.exe', '%ProgramFiles%\PowerToys\PowerToys.exe') }
             Large          = $true
             UninstallOrder = 13
             Settings       = @(
@@ -334,6 +367,7 @@ function Get-DevConfigPackageCatalog {
         @{
             Name       = 'VisualStudioCommunity'
             Id         = 'Microsoft.VisualStudio.Community'
+            Detect     = @{ ArpDisplayNamePrefix = 'Visual Studio Community' }
             Large      = $true
             # Visual Studio updates itself, so a rerun must not start a multi-GB upgrade that needs it closed.
             AnyVersion = $true

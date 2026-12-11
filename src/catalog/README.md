@@ -6,7 +6,7 @@ new execution interface or the behavior of the currently signed payload.
 
 | File | Purpose |
 | --- | --- |
-| `presets.schema.json` | Strict JSON Schema 2020-12; `schemaVersion: 3`, `capabilityVersion: 2`. |
+| `presets.schema.json` | Strict JSON Schema 2020-12; `schemaVersion: 4`, `capabilityVersion: 3`. |
 | `windows-dev-config.presets.json` | Generated Standard, Full and all 20 workload descriptions from `src/`. |
 | `windows-dev-config.presets.json.sha256` | SHA-256 of exact UTF-8/no-BOM/LF catalog bytes. Integrity, not a signature. |
 
@@ -99,7 +99,7 @@ same AST reader. They share the preset items they reuse (for example
   have the same target in both presets. Divergent per-preset registry tables fail
   generation rather than silently showing Full's target for Standard; exporting
   such overrides requires a later explicit contract.
-- Capability vocabulary version **2** has `registry.value/1`, `package.winget/1`,
+- Capability vocabulary version **3** has `registry.value/1`, `package.winget/2`,
   `script.step/1`, `visualstudio.components/1`, `vscode.extensions/1` and
   `script.scenario/1`. These are description handler IDs, not app API names.
   Known-shaped new items/values need no app release; new capabilities need consumer
@@ -108,6 +108,14 @@ same AST reader. They share the preset items they reuse (for example
   space-separated hex bytes. Detection only describes registry value equality:
   no assertion that Windows honors it. Script-owned steps remain opaque, and a
   package's intent does not exhaust its package-specific follow-up setup.
+- `package.winget/2` adds optional `effect.alternatives[].detect` hints from each
+  package's `Detect` declaration in `steps/packages.ps1` (`@{}` = none verified):
+  `arpDisplayName` (exact, e.g. from `InnoUninstall`) or `arpDisplayNamePrefix`,
+  `commands` (bare `.exe`/`.cmd`/`.bat` names on PATH) and `paths` (rooted at one
+  `%VAR%`, no `..`). They are display hints only, never executed; setup itself
+  checks WinGet by package id and can disagree. `detection.status` is `hints`
+  when any alternative has them, otherwise `unknown`. Contains/localized matches
+  are not expressible and stay undeclared.
 - `reset.status: declared` describes only an uninstall registry target/removal.
   It does **not** restore a previous value or promise a full reset of a feature.
   Custom/script cleanup stays `unknown`. Registry descriptions can overlap opaque

@@ -1,10 +1,10 @@
 {
   "$comment": "Generated from unsigned src declarations. Description only, not a signed release or an execution plan.",
-  "schemaVersion": 3,
-  "capabilityVersion": 2,
+  "schemaVersion": 4,
+  "capabilityVersion": 3,
   "requiredCapabilities": [
     "registry.value/1",
-    "package.winget/1",
+    "package.winget/2",
     "script.step/1",
     "visualstudio.components/1",
     "vscode.extensions/1",
@@ -96,7 +96,7 @@
         "wsl/WslUbuntu"
       ],
       "requiredCapabilities": [
-        "package.winget/1",
+        "package.winget/2",
         "registry.value/1",
         "script.step/1"
       ]
@@ -179,7 +179,7 @@
         "wsl/WslUbuntu"
       ],
       "requiredCapabilities": [
-        "package.winget/1",
+        "package.winget/2",
         "registry.value/1",
         "script.step/1"
       ]
@@ -222,7 +222,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "typescript",
@@ -264,7 +264,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "java",
@@ -307,7 +307,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "python",
@@ -358,7 +358,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1",
+        "package.winget/2",
         "vscode.extensions/1"
       ],
       "scriptArguments": {
@@ -412,7 +412,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1",
+        "package.winget/2",
         "vscode.extensions/1"
       ],
       "scriptArguments": {
@@ -485,7 +485,7 @@
       "requiredCapabilities": [
         "script.step/1",
         "registry.value/1",
-        "package.winget/1",
+        "package.winget/2",
         "visualstudio.components/1"
       ],
       "scriptArguments": {
@@ -552,7 +552,7 @@
       "requiredCapabilities": [
         "script.step/1",
         "registry.value/1",
-        "package.winget/1",
+        "package.winget/2",
         "visualstudio.components/1"
       ],
       "scriptArguments": {
@@ -609,7 +609,7 @@
       "requiredCapabilities": [
         "script.step/1",
         "registry.value/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "winappcli",
@@ -658,7 +658,7 @@
       "requiredCapabilities": [
         "script.step/1",
         "registry.value/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "dotnet",
@@ -701,7 +701,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "go",
@@ -755,7 +755,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1",
+        "package.winget/2",
         "visualstudio.components/1"
       ],
       "scriptArguments": {
@@ -800,7 +800,7 @@
       ],
       "requiredCapabilities": [
         "script.step/1",
-        "package.winget/1"
+        "package.winget/2"
       ],
       "scriptArguments": {
         "Workload": "php",
@@ -1800,9 +1800,9 @@
       "description": "Install or upgrade Windows Terminal; package-specific setup may also run.",
       "groupId": "packages",
       "order": 0,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -1810,13 +1810,18 @@
         "alternatives": [
           {
             "id": "Microsoft.WindowsTerminal",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "wt.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -1836,7 +1841,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L182-L186"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L190-L195"
     },
     {
       "id": "packages/IntelligentTerminal",
@@ -1844,9 +1849,9 @@
       "description": "Install or upgrade Intelligent Terminal; package-specific setup may also run.",
       "groupId": "packages",
       "order": 1,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -1860,7 +1865,7 @@
       },
       "detection": {
         "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
       },
       "reset": {
         "status": "unknown",
@@ -1880,7 +1885,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L187-L191"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L196-L201"
     },
     {
       "id": "packages/PowerShell",
@@ -1888,9 +1893,9 @@
       "description": "Install or upgrade PowerShell 7; package-specific setup may also run.",
       "groupId": "packages",
       "order": 2,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -1898,13 +1903,22 @@
         "alternatives": [
           {
             "id": "Microsoft.PowerShell",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "PowerShell 7",
+              "commands": [
+                "pwsh.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\PowerShell\\7\\pwsh.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -1924,7 +1938,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L192-L196"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L202-L207"
     },
     {
       "id": "packages/Git",
@@ -1932,9 +1946,9 @@
       "description": "Install or upgrade Git; package-specific setup may also run.",
       "groupId": "packages",
       "order": 3,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -1942,13 +1956,22 @@
         "alternatives": [
           {
             "id": "Git.Git",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayName": "Git",
+              "commands": [
+                "git.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\Git\\cmd\\git.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -1968,7 +1991,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L197-L202"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L208-L214"
     },
     {
       "id": "packages/GitHubCLI",
@@ -1976,9 +1999,9 @@
       "description": "Install or upgrade GitHub CLI; package-specific setup may also run.",
       "groupId": "packages",
       "order": 4,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -1986,13 +2009,22 @@
         "alternatives": [
           {
             "id": "GitHub.cli",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayName": "GitHub CLI",
+              "commands": [
+                "gh.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\GitHub CLI\\gh.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2012,7 +2044,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L203-L207"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L215-L220"
     },
     {
       "id": "packages/AzureCLI",
@@ -2020,9 +2052,9 @@
       "description": "Install or upgrade Azure CLI; package-specific setup may also run.",
       "groupId": "packages",
       "order": 5,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2030,13 +2062,22 @@
         "alternatives": [
           {
             "id": "Microsoft.AzureCLI",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Microsoft Azure CLI",
+              "commands": [
+                "az.cmd"
+              ],
+              "paths": [
+                "%ProgramFiles%\\Microsoft SDKs\\Azure\\CLI2\\wbin\\az.cmd"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2056,7 +2097,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L208-L212"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L221-L226"
     },
     {
       "id": "packages/GitHubCopilot",
@@ -2064,9 +2105,9 @@
       "description": "Install or upgrade GitHub Copilot CLI; package-specific setup may also run.",
       "groupId": "packages",
       "order": 6,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2074,13 +2115,18 @@
         "alternatives": [
           {
             "id": "GitHub.Copilot",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "copilot.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2100,7 +2146,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L213-L218"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L227-L233"
     },
     {
       "id": "packages/VSCode",
@@ -2108,9 +2154,9 @@
       "description": "Install or upgrade Visual Studio Code; package-specific setup may also run.",
       "groupId": "packages",
       "order": 7,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2118,13 +2164,23 @@
         "alternatives": [
           {
             "id": "Microsoft.VisualStudioCode",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayName": "Microsoft Visual Studio Code",
+              "commands": [
+                "code.cmd"
+              ],
+              "paths": [
+                "%ProgramFiles%\\Microsoft VS Code\\Code.exe",
+                "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2144,7 +2200,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L219-L225"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L234-L241"
     },
     {
       "id": "packages/DotnetSdk",
@@ -2152,9 +2208,9 @@
       "description": "Install or upgrade .NET SDK 10; package-specific setup may also run.",
       "groupId": "packages",
       "order": 8,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2162,13 +2218,22 @@
         "alternatives": [
           {
             "id": "Microsoft.DotNet.SDK.10",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Microsoft .NET SDK 10.",
+              "commands": [
+                "dotnet.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\dotnet\\dotnet.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2188,7 +2253,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L226-L231"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L242-L248"
     },
     {
       "id": "packages/Python",
@@ -2196,9 +2261,9 @@
       "description": "Install or upgrade Python install manager; package-specific setup may also run.",
       "groupId": "packages",
       "order": 9,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2206,13 +2271,21 @@
         "alternatives": [
           {
             "id": "Python.PythonInstallManager",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "pymanager.exe"
+              ],
+              "paths": [
+                "%LOCALAPPDATA%\\Microsoft\\WindowsApps\\pymanager.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2232,7 +2305,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L232-L240"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L249-L258"
     },
     {
       "id": "packages/VCRedist",
@@ -2240,9 +2313,9 @@
       "description": "Install or upgrade Visual C++ Redistributable; package-specific setup may also run.",
       "groupId": "packages",
       "order": 10,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2250,7 +2323,10 @@
         "alternatives": [
           {
             "id": "Microsoft.VCRedist.2015+.x64",
-            "conditionText": "AMD64"
+            "conditionText": "AMD64",
+            "detect": {
+              "arpDisplayNamePrefix": "Microsoft Visual C++ v14 Redistributable (x64)"
+            }
           },
           {
             "id": "Microsoft.VCRedist.2015+.arm64",
@@ -2259,8 +2335,8 @@
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2280,7 +2356,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L241-L245"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L259-L264"
     },
     {
       "id": "packages/UV",
@@ -2288,9 +2364,9 @@
       "description": "Install or upgrade uv; package-specific setup may also run.",
       "groupId": "packages",
       "order": 11,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2298,13 +2374,19 @@
         "alternatives": [
           {
             "id": "astral-sh.uv",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayName": "uv",
+              "commands": [
+                "uv.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2324,7 +2406,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L246-L250"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L265-L270"
     },
     {
       "id": "packages/NodeJS",
@@ -2332,9 +2414,9 @@
       "description": "Install or upgrade Node.js LTS; package-specific setup may also run.",
       "groupId": "packages",
       "order": 12,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2342,13 +2424,22 @@
         "alternatives": [
           {
             "id": "OpenJS.NodeJS.LTS",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Node.js",
+              "commands": [
+                "node.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\nodejs\\node.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2368,7 +2459,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L251-L256"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L271-L277"
     },
     {
       "id": "packages/nvmForNode",
@@ -2376,9 +2467,9 @@
       "description": "Install or upgrade nvm for Windows; package-specific setup may also run.",
       "groupId": "packages",
       "order": 13,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2386,13 +2477,21 @@
         "alternatives": [
           {
             "id": "CoreyButler.NVMforWindows",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "nvm.exe"
+              ],
+              "paths": [
+                "%LOCALAPPDATA%\\nvm\\nvm.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2412,7 +2511,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L257-L261"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L278-L283"
     },
     {
       "id": "packages/Coreutils",
@@ -2420,9 +2519,9 @@
       "description": "Install or upgrade Coreutils for Windows; package-specific setup may also run.",
       "groupId": "packages",
       "order": 14,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2430,13 +2529,19 @@
         "alternatives": [
           {
             "id": "Microsoft.Coreutils",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Coreutils for Windows",
+              "paths": [
+                "%ProgramFiles%\\coreutils\\coreutils.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2456,7 +2561,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L262-L266"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L284-L289"
     },
     {
       "id": "packages/OhMyPosh",
@@ -2464,9 +2569,9 @@
       "description": "Install or upgrade Oh My Posh; package-specific setup may also run.",
       "groupId": "packages",
       "order": 15,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2474,13 +2579,18 @@
         "alternatives": [
           {
             "id": "JanDeDobbeleer.OhMyPosh",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "oh-my-posh.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2500,7 +2610,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L272-L276"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L296-L301"
     },
     {
       "id": "packages/winappCli",
@@ -2508,9 +2618,9 @@
       "description": "Install or upgrade Windows App CLI; package-specific setup may also run.",
       "groupId": "packages",
       "order": 16,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2518,13 +2628,18 @@
         "alternatives": [
           {
             "id": "Microsoft.WinAppCli",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "winapp.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2544,7 +2659,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L282-L286"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L308-L313"
     },
     {
       "id": "packages/PowerToys",
@@ -2552,9 +2667,9 @@
       "description": "Install or upgrade PowerToys; package-specific setup may also run.",
       "groupId": "packages",
       "order": 17,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -2562,13 +2677,20 @@
         "alternatives": [
           {
             "id": "Microsoft.PowerToys",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "PowerToys",
+              "paths": [
+                "%LOCALAPPDATA%\\PowerToys\\PowerToys.exe",
+                "%ProgramFiles%\\PowerToys\\PowerToys.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -2588,7 +2710,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L318-L332"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L350-L365"
     },
     {
       "id": "registry-system/Sudo",
@@ -3839,7 +3961,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L324-L330"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L357-L363"
     },
     {
       "id": "prerequisites/PowerShell7",
@@ -4379,9 +4501,9 @@
       "description": "Install or upgrade Microsoft Build of OpenJDK 25; package-specific setup may also run.",
       "groupId": "packages",
       "order": 59,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4389,13 +4511,18 @@
         "alternatives": [
           {
             "id": "Microsoft.OpenJDK.25",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "java.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -4415,7 +4542,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L292-L296"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L320-L325"
     },
     {
       "id": "packages/Sqlcmd",
@@ -4423,9 +4550,9 @@
       "description": "Install or upgrade sqlcmd; package-specific setup may also run.",
       "groupId": "packages",
       "order": 60,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4433,13 +4560,21 @@
         "alternatives": [
           {
             "id": "Microsoft.Sqlcmd",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "sqlcmd.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\SqlCmd\\sqlcmd.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -4459,7 +4594,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L297-L301"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L326-L331"
     },
     {
       "id": "packages/SQLServerDeveloper",
@@ -4467,9 +4602,9 @@
       "description": "Install or upgrade SQL Server 2025 Developer; package-specific setup may also run.",
       "groupId": "packages",
       "order": 61,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4483,7 +4618,7 @@
       },
       "detection": {
         "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
       },
       "reset": {
         "status": "unknown",
@@ -4503,7 +4638,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L302-L309"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L332-L340"
     },
     {
       "id": "packages/SSMS",
@@ -4511,9 +4646,9 @@
       "description": "Install or upgrade SQL Server Management Studio 22; package-specific setup may also run.",
       "groupId": "packages",
       "order": 62,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4527,7 +4662,7 @@
       },
       "detection": {
         "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
       },
       "reset": {
         "status": "unknown",
@@ -4547,7 +4682,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L310-L317"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L341-L349"
     },
     {
       "id": "workloads/sql/vscode-extensions/VSCodeExtensions",
@@ -4697,9 +4832,9 @@
       "description": "Install or upgrade Visual Studio Community 2026; package-specific setup may also run.",
       "groupId": "packages",
       "order": 66,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4707,13 +4842,16 @@
         "alternatives": [
           {
             "id": "Microsoft.VisualStudio.Community",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Visual Studio Community"
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -4733,7 +4871,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L334-L340"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L367-L374"
     },
     {
       "id": "workloads/winui/visual-studio/VisualStudioWorkloads",
@@ -4853,9 +4991,9 @@
       "description": "Install or upgrade Go; package-specific setup may also run.",
       "groupId": "packages",
       "order": 69,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4863,13 +5001,22 @@
         "alternatives": [
           {
             "id": "GoLang.Go",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Go Programming Language",
+              "commands": [
+                "go.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\Go\\bin\\go.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -4889,7 +5036,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L267-L271"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L290-L295"
     },
     {
       "id": "packages/Rustup",
@@ -4897,9 +5044,9 @@
       "description": "Install or upgrade rustup; package-specific setup may also run.",
       "groupId": "packages",
       "order": 70,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -4907,13 +5054,22 @@
         "alternatives": [
           {
             "id": "Rustlang.Rustup",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "arpDisplayNamePrefix": "Rustup",
+              "commands": [
+                "rustup.exe"
+              ],
+              "paths": [
+                "%USERPROFILE%\\.cargo\\bin\\rustup.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -4933,7 +5089,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L287-L291"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L314-L319"
     },
     {
       "id": "workloads/rust/visual-studio/VisualStudioWorkloads",
@@ -5047,9 +5203,9 @@
       "description": "Install or upgrade PHP 8.5; package-specific setup may also run.",
       "groupId": "packages",
       "order": 73,
-      "handler": "package.winget/1",
+      "handler": "package.winget/2",
       "requiredCapabilities": [
-        "package.winget/1"
+        "package.winget/2"
       ],
       "effect": {
         "kind": "package.winget",
@@ -5057,13 +5213,18 @@
         "alternatives": [
           {
             "id": "PHP.PHP.8.5",
-            "conditionText": ""
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "php.exe"
+              ]
+            }
           }
         ]
       },
       "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
       },
       "reset": {
         "status": "unknown",
@@ -5083,7 +5244,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L277-L281"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L302-L307"
     },
     {
       "id": "workloads/local-ai/scenario",

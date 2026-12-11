@@ -1,12 +1,15 @@
 # Pure projection of the existing catalog reader, not a second inventory.
 $Script:DevConfigDescriptionCapabilities = [ordered]@{
     'registry.set'             = 'registry.value/1'
-    'package.winget'           = 'package.winget/1'
+    'package.winget'           = 'package.winget/2'
     'script.step'              = 'script.step/1'
     'visualstudio.components'  = 'visualstudio.components/1'
     'vscode.extensions'        = 'vscode.extensions/1'
     'script.scenario'          = 'script.scenario/1'
 }
+# Detection hints are data, never commands: a bare executable name, or a path rooted at one %VAR%.
+$Script:DevConfigDetectCommandPattern = '^[A-Za-z0-9][A-Za-z0-9._+-]*\.(exe|cmd|bat)$'
+$Script:DevConfigDetectPathPattern = '^%[A-Za-z_][A-Za-z0-9_()]*%(?!.*\\\.\.?(\\|$))(\\[^\\/:*?"<>|%]+)+$'
 # Workload phase parameters that become a typed effect on the phase's step.
 $Script:DevConfigParameterEffects = @{
     Components = @{ Kind = 'visualstudio.components'; Field = 'components'; Title = 'Add Visual Studio components' }
@@ -37,8 +40,10 @@ function New-DevConfigDescribedItem {
             [ordered]@{
                 kind = 'package.winget'
                 intent = 'install-or-upgrade'
-                alternatives = @($Record.ids | ForEach-Object {
-                    [ordered]@{ id = $_.id; conditionText = $_.when }
+                alternatives = @(for ($i = 0; $i -lt @($Record.ids).Count; $i++) {
+                    $alternative = [ordered]@{ id = $Record.ids[$i].id; conditionText = $Record.ids[$i].when }
+                    if ($Record.detect -and $Record.detect[$i]) { $alternative.detect = $Record.detect[$i] }
+                    $alternative
                 })
             }
         } else {
@@ -73,9 +78,14 @@ function New-DevConfigDescribedItem {
         handler = $capability
         requiredCapabilities = @($capability)
         effect = $Effect
-        detection = [ordered]@{
-            status = if ($isRegistry) { 'described' } else { 'unknown' }
-            semantics = if ($isRegistry) { 'Registry value equality only; does not prove effective Windows behavior or applicability.' } else { 'Script-owned check; not exported for native evaluation.' }
+        detection = if ($isRegistry) {
+            [ordered]@{ status = 'described'; semantics = 'Registry value equality only; does not prove effective Windows behavior or applicability.' }
+        } elseif ($Effect.kind -eq 'package.winget' -and @($Effect.alternatives | Where-Object { $_.Contains('detect') }).Count) {
+            [ordered]@{ status = 'hints'; semantics = 'Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet.' }
+        } elseif ($Effect.kind -eq 'package.winget') {
+            [ordered]@{ status = 'unknown'; semantics = 'Setup checks WinGet by package id; no verified display hints are declared.' }
+        } else {
+            [ordered]@{ status = 'unknown'; semantics = 'Script-owned check; not exported for native evaluation.' }
         }
         reset = $reset
         applicability = [ordered]@{ status = 'unknown'; note = 'Runtime checks and policies remain script-owned.' }
@@ -253,8 +263,8 @@ function ConvertTo-DevConfigPresetDescription {
     foreach ($item in $items) { $item.Remove('membership') }
     [ordered]@{
         '$comment' = 'Generated from unsigned src declarations. Description only, not a signed release or an execution plan.'
-        schemaVersion = 3
-        capabilityVersion = 2
+        schemaVersion = 4
+        capabilityVersion = 3
         requiredCapabilities = @($Script:DevConfigDescriptionCapabilities.Values)
         source = [ordered]@{
             repo = $Catalog.source.repo
@@ -295,7 +305,13 @@ function Assert-DevConfigPresetReferences {
         if ($item.handler -ne $expected -or $expected -notin $item.requiredCapabilities) {
             throw "Inconsistent handler/capability for $($item.id)."
         }
-        foreach ($capability in $item.requiredCapabilities) {
+        foreach ($alternative in @($item.effect.Contains('alternatives') ? $item.effect.alternatives : @())) {
+            if (-not $alternative.Contains('detect')) { continue }
+            $hint = $alternative.detect
+            if ($hint.Contains('arpDisplayName') -and $hint.Contains('arpDisplayNamePrefix')) { throw "Conflicting ARP hints for $($item.id)." }
+            foreach ($command in @($hint['commands'])) { if ($command -and $command -notmatch $Script:DevConfigDetectCommandPattern) { throw "Invalid command hint '$command' for $($item.id)." } }
+            foreach ($path in @($hint['paths'])) { if ($path -and $path -notmatch $Script:DevConfigDetectPathPattern) { throw "Invalid path hint '$path' for $($item.id)." } }
+        }        foreach ($capability in $item.requiredCapabilities) {
             if ($capability -notin $Description.requiredCapabilities) { throw "Undeclared capability for $($item.id)." }
         }
     }

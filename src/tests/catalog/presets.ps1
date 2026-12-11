@@ -45,10 +45,10 @@ Assert-Equal $wsl.effect.kind 'script.step' 'arbitrary script behavior stays opa
 Assert-Equal $wsl.reset.status 'unknown' 'opaque cleanup is not fabricated as reversible'
 Assert-True (@($description.items | Where-Object { $_.dependencies.status -ne 'unknown' }).Count -eq 0) 'phase order never invents dependencies'
 Assert-True (@($description.items | Where-Object { $_.sourceUrl -notlike '*/{commit}/src/*' }).Count -eq 0) 'all source links preserve immutable revision placeholder'
-Assert-Equal ($standard.requiredCapabilities -join ',') 'package.winget/1,registry.value/1,script.step/1' 'presets list the capabilities they need'
+Assert-Equal ($standard.requiredCapabilities -join ',') 'package.winget/2,registry.value/1,script.step/1' 'presets list the capabilities they need'
 
-Assert-Equal $description.schemaVersion 3 'workload shape bumps the schema version'
-Assert-Equal $description.capabilityVersion 2 'new handlers bump the capability version'
+Assert-Equal $description.schemaVersion 4 'package detect hints bump the schema version'
+Assert-Equal $description.capabilityVersion 3 'package.winget/2 bumps the capability version'
 Assert-Equal @($description.workloads).Count 20 'every catalog workload is described'
 $catalog = [IO.File]::ReadAllText((Join-Path $repoRoot 'catalog\windows-dev-config.catalog.json')) | ConvertFrom-Json -AsHashtable
 Assert-Equal (@($description.workloads.id) -join ',') (@($catalog.workloads | ForEach-Object { $_.id }) -join ',') 'workload identities and order follow the catalog'
@@ -69,9 +69,31 @@ Assert-True (@($pytorch.variants).Count -gt 0) 'scenario variants come from the 
 Assert-Equal @(($description.workloads | Where-Object id -eq 'local-ai').runtimes).Count 3 'local-ai runtimes are described'
 Assert-True (@($description.items | Where-Object { $_.id -like 'workloads/*' -and ($_.reset.status -ne 'unknown' -or $_.implications.restart -ne 'unknown') }).Count -eq 0) 'workload-only items never invent reset or restart facts'
 
+$packageItems = @($description.items | Where-Object { $_.effect.kind -eq 'package.winget' })
+Assert-Equal $packageItems.Count 26 'every preset and workload package is described'
+Assert-Equal (@($packageItems | Where-Object { $_.detection.status -eq 'unknown' } | ForEach-Object id) -join ',') 'packages/IntelligentTerminal,packages/SQLServerDeveloper,packages/SSMS' 'packages without verified hints stay unknown'
+Assert-True (@($packageItems | Where-Object { $_.detection.status -notin 'hints', 'unknown' }).Count -eq 0) 'package detection is hints or unknown, never authoritative'
+$git = $description.items | Where-Object id -eq 'packages/Git'
+Assert-Equal $git.effect.alternatives[0].detect.arpDisplayName 'Git' 'exact ARP name comes from the InnoUninstall declaration cleanup uses'
+Assert-Equal ($description.items | Where-Object id -eq 'packages/Python').effect.alternatives[0].detect.paths[0] '%LOCALAPPDATA%\Microsoft\WindowsApps\pymanager.exe' 'Python hints follow the pymanager path setup uses'
+$vcRedist = ($description.items | Where-Object id -eq 'packages/VCRedist').effect.alternatives
+Assert-Equal $vcRedist[0].detect.arpDisplayNamePrefix 'Microsoft Visual C++ v14 Redistributable (x64)' 'architecture-specific hints stay with their package id'
+Assert-True (-not $vcRedist[1].Contains('detect')) 'unverified ARM64 hints are omitted, not guessed'
+function Get-GitDetect($c) { ($c.items | Where-Object id -eq 'packages/Git').effect.alternatives[0].detect }
+$copy = Copy-Description
+(Get-GitDetect $copy).commands = @('..\git.exe')
+Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*Invalid command hint*' 'command hints must be bare executable names'
+$copy = Copy-Description
+(Get-GitDetect $copy).paths = @('%ProgramFiles%\..\x.exe')
+Assert-ThrowsLike { Assert-DevConfigPresetReferences $copy } '*Invalid path hint*' 'path hints cannot traverse out of their root'
 $invalidCases = @(
-    { param($c) $c.schemaVersion = 2 }
-    { param($c) $c.capabilityVersion = 1 }
+    { param($c) $c.schemaVersion = 3 }
+    { param($c) $c.capabilityVersion = 2 }
+    { param($c) (Get-GitDetect $c).commands = @('cmd /c calc') }
+    { param($c) (Get-GitDetect $c).paths = @('C:\Program Files\Git\cmd\git.exe') }
+    { param($c) (Get-GitDetect $c).paths = @('%ProgramFiles%\..\Windows\notepad.exe') }
+    { param($c) (Get-GitDetect $c).arpDisplayNamePrefix = 'Git' }
+    { param($c) (Get-GitDetect $c).registry = 'HKLM\Software\Git' }
     { param($c) $c.surprise = $true }
     { param($c) $c.source.tree = 'signed' }
     { param($c) $c.execution.supported = $true }
@@ -127,6 +149,15 @@ try {
     $goUpdated = [IO.File]::ReadAllText($out) | ConvertFrom-Json -AsHashtable
     Assert-True ('packages/Rustup' -in ($goUpdated.workloads | Where-Object id -eq go).itemIds) 'workload items come from the workload declaration'
     [IO.File]::WriteAllText($goFile, $goText)
+    $packagesFile = Join-Path $scratch 'src\windows-dev-config\steps\packages.ps1'
+    $packagesText = [IO.File]::ReadAllText($packagesFile)
+    $noDetect = [regex]::Replace($packagesText, "\r?\n\s+Detect\s+= @\{ Commands = @\('php\.exe'\) \}", '')
+    Assert-True ($noDetect -ne $packagesText) 'fixture removes a package Detect declaration'
+    [IO.File]::WriteAllText($packagesFile, $noDetect)
+    Assert-ThrowsLike { & $generator -SourcePresets -RepoRoot $scratch -OutFile $out 3>$null 6>$null } '*Php has no Detect hints*' 'every package must declare its hints or @{}'
+    [IO.File]::WriteAllText($packagesFile, $packagesText.Replace("@{ Commands = @('php.exe') }", "@{ Commands = @('php.exe'); Registry = 'HKLM\Software\PHP' }"))
+    Assert-ThrowsLike { & $generator -SourcePresets -RepoRoot $scratch -OutFile $out 3>$null 6>$null } '*Php Detect has unknown keys Registry*' 'unknown hint kinds fail closed'
+    [IO.File]::WriteAllText($packagesFile, $packagesText)
     . (Join-Path $repoRoot 'src\windows-dev-config\steps\_registry.ps1')
     . $fixture
     function New-DevConfigStep {
