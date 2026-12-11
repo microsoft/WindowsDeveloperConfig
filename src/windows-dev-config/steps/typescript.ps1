@@ -29,7 +29,7 @@ function Invoke-TypeScriptPhase {
     Show-DevConfigPhaseHeader
 
     $steps = @(
-        New-DevConfigStep -Name 'TypeScriptCompiler' -Description 'Install the TypeScript compiler globally with npm.' `
+        New-DevConfigStep -Name 'TypeScriptCompiler' -Description 'Install the TypeScript compiler globally with npm.' -PackageIds 'OpenJS.NodeJS.LTS' `
             -Check { Test-DevConfigTypeScriptCompiler } `
             -Apply { Set-DevConfigTypeScriptCompiler }
     )
