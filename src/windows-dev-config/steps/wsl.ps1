@@ -12,6 +12,7 @@ $Script:DevConfigWslFirstRunSetting = @{
     KeyPath   = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss'
     ValueName = 'OOBEComplete'
     Value     = 1
+    Description = 'Skip the WSL first-run welcome screen'
 }
 
 # This CBS key signals component servicing pending restart; app installer restart flags are ignored.

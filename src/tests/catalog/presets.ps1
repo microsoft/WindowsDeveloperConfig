@@ -69,6 +69,7 @@ Assert-True (@($pytorch.variants).Count -gt 0) 'scenario variants come from the 
 Assert-Equal @(($description.workloads | Where-Object id -eq 'local-ai').runtimes).Count 3 'local-ai runtimes are described'
 Assert-True (@($description.items | Where-Object { $_.id -like 'workloads/*' -and ($_.reset.status -ne 'unknown' -or $_.implications.restart -ne 'unknown') }).Count -eq 0) 'workload-only items never invent reset or restart facts'
 
+Assert-True (@($description.items | Where-Object { $_.effect.kind -ne 'package.winget' -and (-not $_.description -or $_.title -eq ($_.id -split '/')[-1]) }).Count -eq 0) 'every non-package item has a declared user-facing title, not its identifier'
 $packageItems = @($description.items | Where-Object { $_.effect.kind -eq 'package.winget' })
 Assert-Equal $packageItems.Count 26 'every preset and workload package is described'
 Assert-Equal (@($packageItems | Where-Object { $_.detection.status -eq 'unknown' } | ForEach-Object id) -join ',') 'packages/IntelligentTerminal,packages/SQLServerDeveloper,packages/SSMS' 'packages without verified hints stay unknown'
