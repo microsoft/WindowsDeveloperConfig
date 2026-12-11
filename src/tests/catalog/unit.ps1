@@ -44,6 +44,8 @@ try {
     $vcRedist = $catalog.packages | Where-Object { $_.name -eq 'VCRedist' }
     Assert-Equal @($vcRedist.ids).Count 2 'VCRedist lists its per-architecture ids'
     Assert-Equal $catalog.bootstrap.parameters.Workload.pattern '^[a-z0-9]+(-[a-z0-9]+)*$' 'Workload carries its ValidatePattern'
+    $scenarioParam = $catalog.bootstrap.parameters.Scenario
+    Assert-True ($scenarioParam.values -ccontains $scenarioParam.default) 'Scenario default ("" = no scenario) is one of its values'
     Assert-True ($catalog.bootstrap.url.Contains('/{commit}/')) 'bootstrap url uses the commit placeholder'
 
     # An unsupported or invalid catalog fails closed.
@@ -70,6 +72,8 @@ try {
         @{ File = 'windows-dev-config\steps\registry-system.ps1'; From = '(?m)^(\s+Value\s+=\s+)1\s*$'; To = '${1}(Get-Random)'; Name = 'a computed registry value' }
         @{ File = 'Workloads\go\setup.ps1'; From = '-Workload go '; To = '-Workload Go_Lang '; Name = 'a workload id the bootstrap rejects' }
         @{ File = 'Workloads\go\setup.ps1'; From = '-Action Full'; To = '-Action Full -Bogus 1'; Name = 'an argument the bootstrap lacks' }
+        @{ File = 'Workloads\cuda\setup.ps1'; From = '-Scenario cuda'; To = '-Scenario cuda -Action Full'; Name = 'an argument combination the bootstrap rejects' }
+        @{ File = 'windows-dev-config\workloads\devconfig.ps1'; From = '(?m)^\$phases = @\('; To = "if (Get-Random) { `$`$phases = @() }`r`n`$`$phases = @("; Name = 'an unresolved condition that changes the phases' }
     )
     foreach ($case in $cases) {
         $path = Join-Path $tree $case.File
