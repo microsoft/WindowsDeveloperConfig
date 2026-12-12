@@ -6,6 +6,7 @@ Set-StrictMode -Version Latest
 $sourceRoot = Join-Path $PSScriptRoot '..\..\windows-dev-config'
 . (Join-Path $sourceRoot 'steps\_environment.ps1')
 . (Join-Path $sourceRoot 'steps\_winget.ps1')
+. (Join-Path $sourceRoot 'steps\_elevation.ps1')
 
 $script:passed = 0
 $script:failed = 0
@@ -55,6 +56,18 @@ try {
     Assert-Check ($resets.Count -eq 2) 'Reset-DevConfigModulePath and the command runspace both reset the module path'
     $engine = [IO.File]::ReadAllText((Join-Path $sourceRoot 'dev-config.ps1'))
     Assert-Check ($engine -match 'Reset-DevConfigModulePath\s+Invoke-DevConfigWorkloadPhase') 'Every phase starts with the module path reset'
+    # The limited task's script runs on its own: every helper it calls must be inside it.
+    $taskOutput = [IO.Path]::GetTempFileName()
+    try {
+        $script = Get-DevConfigUnelevatedScript -FilePath (Join-Path ([Environment]::GetFolderPath('System')) 'cmd.exe') -Arguments @('/c', 'echo unelevated-ok') -OutputPath $taskOutput -TimeoutSeconds 60
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+        & (Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -EncodedCommand $encoded | Out-Null
+        $taskExit = $LASTEXITCODE
+        $taskText = [IO.File]::ReadAllText($taskOutput)
+        Assert-Check ($taskExit -eq 0 -and $taskText -match 'unelevated-ok') "The unelevated task script runs by itself (exit $taskExit): $($taskText.Trim())"
+    } finally {
+        Remove-Item -LiteralPath $taskOutput -Force -ErrorAction SilentlyContinue
+    }
     $winget = [IO.File]::ReadAllText((Join-Path $sourceRoot 'steps\_winget.ps1'))
     Assert-Check ($winget -notmatch 'Import-Module\s+-Name\s+Microsoft\.WinGet\.Client') 'The WinGet module is never imported by name'
     Assert-Check ($winget -notmatch 'Get-Module\s+-ListAvailable\s+-Name\s+Microsoft\.WinGet\.Client') 'Whether the module is installed is decided from admin-owned folders only'
