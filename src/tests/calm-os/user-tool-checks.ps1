@@ -250,6 +250,7 @@ try {
         # Fixture AppData roots, so the real uv folders of whoever runs the tests are never touched.
         $savedLocal = $env:LOCALAPPDATA
         $savedRoaming = $env:APPDATA
+        $lockedFile = $locked = $stuck = $stuckDir = $null
         $env:LOCALAPPDATA = Join-Path $work 'local'
         $env:APPDATA = Join-Path $work 'roaming'
         try {
@@ -270,7 +271,7 @@ try {
             $denyFolder = [Security.AccessControl.FileSystemAccessRule]::new($me, 'DeleteSubdirectoriesAndFiles', 'Deny')
             $acl = Get-Acl -LiteralPath $lockedFile; $acl.AddAccessRule($denyFile); Set-Acl -LiteralPath $lockedFile -AclObject $acl
             $acl = Get-Acl -LiteralPath $locked; $acl.AddAccessRule($denyFolder); Set-Acl -LiteralPath $locked -AclObject $acl
-            $userPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$locked;$userBin;$($userBin.Replace('\', '/'))"
+            $userPath = "`"$work\Quoted Folder`";$work\No\Such\Folder;relative\bin;\\uv-fixture-server\share;$locked;$userBin;$($userBin.Replace('\', '/'))"
             $shell = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
             $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath
             $script:calls = @()
@@ -291,22 +292,35 @@ try {
             Invoke-DevConfigUserUvFile -Remove | Out-Null
             Assert (-not (Test-Path -LiteralPath $expected[1]) -and -not (Test-Path -LiteralPath $expected[2]) -and -not (Test-Path -LiteralPath $expected[3])) 'Remove must delete uv.exe, uvx.exe and the AppData folder.'
             Assert ([IO.File]::Exists($lockedFile)) 'A copy the user may not delete must be left for the administrator sweep.'
+
+            # In uv's own AppData folder, a file that can't be deleted is a failure, and the rest is still removed.
+            $stuckDir = Join-Path $env:LOCALAPPDATA 'uv\python'
+            New-Item -ItemType Directory -Path $stuckDir -Force | Out-Null
+            $stuck = Join-Path $stuckDir 'a.exe'
+            [IO.File]::WriteAllText($stuck, '')
+            [IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'uv\b.txt'), '')
+            $acl = Get-Acl -LiteralPath $stuck; $acl.AddAccessRule($denyFile); Set-Acl -LiteralPath $stuck -AclObject $acl
+            $acl = Get-Acl -LiteralPath $stuckDir; $acl.AddAccessRule($denyFolder); Set-Acl -LiteralPath $stuckDir -AclObject $acl
+            $message = ''
+            try { Invoke-DevConfigUserUvFile -Remove | Out-Null } catch { $message = $_.Exception.Message }
+            Assert ($message -like "*$(Join-Path $env:LOCALAPPDATA 'uv')*denied*") "A stuck AppData file must be reported: $message"
+            Assert (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'uv\b.txt'))) 'The rest of the AppData folder must still be removed.'
             Assert ([IO.File]::Exists((Join-Path $userBin 'uv.cmd'))) 'Only the uv programs and folders may be deleted.'
 
             # Every part of Remove-DevConfigUv runs, and every failure is reported together.
             $script:machineLookups = 0
             function Get-DevConfigUvMachinePath { $script:machineLookups++ }
-            function Test-DevConfigUserTool { param($Name) $false }
+            function Test-DevConfigUserTool { param($Name) throw 'uv lookup failed' }
             function Invoke-DevConfigPackageCleanup { param($Ids) throw 'package uninstall failed' }
             function Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) [pscustomobject]@{ ExitCode = 1; Output = 'The per-user task got administrator rights' } }
             $message = ''
             try { Remove-DevConfigUv -Id 'astral-sh.uv' } catch { $message = $_.Exception.Message }
-            Assert ($message -like '*package uninstall failed*' -and $message -like '*administrator rights*') "Both failures must be reported: $message"
+            Assert ($message -like '*uv lookup failed*' -and $message -like '*package uninstall failed*' -and $message -like '*administrator rights*') "Every failure must be reported: $message"
             Assert ($script:machineLookups -eq 1) 'The administrator sweep must still run, through the stub.'
         } finally {
             $env:LOCALAPPDATA = $savedLocal
             $env:APPDATA = $savedRoaming
-            foreach ($item in @($lockedFile, $locked)) {
+            foreach ($item in @($lockedFile, $locked, $stuck, $stuckDir)) {
                 if ($item -and (Test-Path -LiteralPath $item)) {
                     $acl = Get-Acl -LiteralPath $item
                     foreach ($rule in @($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' })) { [void]$acl.RemoveAccessRule($rule) }

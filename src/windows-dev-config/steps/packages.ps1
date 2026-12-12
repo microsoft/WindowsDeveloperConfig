@@ -46,22 +46,27 @@ function Get-DevConfigUserUvScript {
 `$failures = @()
 if ($removeLiteral) {
     foreach (`$path in `$found) {
+        if ([IO.Directory]::Exists(`$path)) {
+            # uv's own AppData folders: the user owns them, so every failure counts, and the rest is still removed.
+            `$errors = `$null
+            Remove-Item -LiteralPath `$path -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable errors
+            foreach (`$e in @(`$errors)) { `$failures += "`${path}: `$(`$e.Exception.Message)" }
+            continue
+        }
         try {
-            if ([IO.Directory]::Exists(`$path)) {
-                Remove-Item -LiteralPath `$path -Recurse -Force
-            } else {
-                # [IO.File] reports access denied the same way in Windows PowerShell 5.1 and PowerShell 7.
-                if ([IO.File]::GetAttributes(`$path) -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes(`$path, [IO.FileAttributes]::Normal) }
-                [IO.File]::Delete(`$path)
-            }
+            # [IO.File] reports access denied the same way in Windows PowerShell 5.1 and PowerShell 7.
+            if ([IO.File]::GetAttributes(`$path) -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes(`$path, [IO.FileAttributes]::Normal) }
+            [IO.File]::Delete(`$path)
         } catch [UnauthorizedAccessException] {
+            # A PATH copy the user may not delete is in an admin-only folder, which the administrator session handles.
         } catch {
-            if (`$_.Exception.HResult -ne -2147024891) { `$failures += "`${path}: `$(`$_.Exception.Message)" }
+            `$failures += "`${path}: `$(`$_.Exception.Message)"
         }
     }
 }
-[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@(`$found) -join "``n")))
-if (`$failures.Count -gt 0) { [Console]::Error.WriteLine((`$failures -join ' ')); exit 2 }
+# Failures go to standard output: Windows PowerShell can wrap its error stream as CLIXML.
+if (`$failures.Count -gt 0) { Write-Output (`$failures -join ' '); exit 2 }
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@(`$found) -join "`n")))
 exit 0
 "@
 }
@@ -91,11 +96,15 @@ function Remove-DevConfigUv {
     param(
         [Parameter(Mandatory)] [string] $Id
     )
-    if (Test-DevConfigUserTool -Name 'uv') {
-        Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') -Unelevated | Out-Null
-    }
     # Every part runs even if another fails, and every failure is reported together.
     $failures = @()
+    try {
+        if (Test-DevConfigUserTool -Name 'uv') {
+            Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') -Unelevated | Out-Null
+        }
+    } catch {
+        $failures += $_.Exception.Message
+    }
     try { Invoke-DevConfigPackageCleanup -Ids @($Id) } catch { $failures += $_.Exception.Message }
     try { Invoke-DevConfigUserUvFile -Remove | Out-Null } catch { $failures += $_.Exception.Message }
     try {
