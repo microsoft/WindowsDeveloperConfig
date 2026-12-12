@@ -15,9 +15,9 @@ function Get-DevConfigUvMachinePath {
     }
 }
 
-# uv's programs in the user's PATH and machine PATH folders, listed and optionally deleted with the user's own rights:
-# the administrator session never opens a folder the user names there. Paths come back as UTF-8 Base64 so no
-# character is lost to the console code page.
+# Lists, and with -Remove deletes, uv.exe, uvx.exe and uvw.exe in the user's and machine PATH folders plus uv's
+# AppData folders. It runs with the user's own rights, so the administrator session never opens a folder the user can
+# change. Files the user may not delete are in admin-only folders, which the administrator session handles.
 function Get-DevConfigUserUvScript {
     param(
         [switch] $Remove,
@@ -28,7 +28,6 @@ function Get-DevConfigUserUvScript {
     $pathSource = if ($PSBoundParameters.ContainsKey('UserPath')) {
         "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($UserPath) + "'"
     } else {
-        # Machine folders the user can write are left off the elevated PATH, so the user's walk covers them too.
         "[Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')"
     }
     return @"
@@ -41,13 +40,28 @@ function Get-DevConfigUserUvScript {
         if ([IO.File]::Exists(`$path)) { `$path }
     }
 }) | Select-Object -Unique
+`$found = @(`$found) + @(foreach (`$root in `$env:LOCALAPPDATA, `$env:APPDATA) {
+    if (`$root) { `$path = [IO.Path]::Combine(`$root, 'uv'); if ([IO.Directory]::Exists(`$path)) { `$path } }
+})
+`$failures = @()
 if ($removeLiteral) {
     foreach (`$path in `$found) {
-        # Files in admin-only folders are the administrator session's to remove (Get-DevConfigUvMachinePath).
-        try { Remove-Item -LiteralPath `$path -Force } catch [UnauthorizedAccessException] { } catch [IO.IOException] { if (`$_.Exception.HResult -ne -2147024891) { throw } }
+        try {
+            if ([IO.Directory]::Exists(`$path)) {
+                Remove-Item -LiteralPath `$path -Recurse -Force
+            } else {
+                # [IO.File] reports access denied the same way in Windows PowerShell 5.1 and PowerShell 7.
+                if ([IO.File]::GetAttributes(`$path) -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes(`$path, [IO.FileAttributes]::Normal) }
+                [IO.File]::Delete(`$path)
+            }
+        } catch [UnauthorizedAccessException] {
+        } catch {
+            if (`$_.Exception.HResult -ne -2147024891) { `$failures += "`${path}: `$(`$_.Exception.Message)" }
+        }
     }
 }
 [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@(`$found) -join "``n")))
+if (`$failures.Count -gt 0) { [Console]::Error.WriteLine((`$failures -join ' ')); exit 2 }
 exit 0
 "@
 }
@@ -60,10 +74,10 @@ function Invoke-DevConfigUserUvFile {
     $shell = [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     $result = Invoke-DevConfigUserTool -Name $shell -Arguments @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -TimeoutSeconds 300
-    $last = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.Trim() }) | Select-Object -Last 1
     if ($result.ExitCode -ne 0) {
-        throw "Could not check uv in the user's PATH ($($result.ExitCode)): $(([string]$result.Output).Trim())"
+        throw "uv cleanup in the user's folders failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
     }
+    $last = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.Trim() }) | Select-Object -Last 1
     $text = if ($last) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($last.Trim())) } else { '' }
     return @($text -split "`n" | Where-Object { $_ })
 }
@@ -71,12 +85,6 @@ function Invoke-DevConfigUserUvFile {
 function Get-DevConfigUvCleanupPath {
     Get-DevConfigUvMachinePath
     Invoke-DevConfigUserUvFile
-    foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
-        $path = Join-Path $root 'uv'
-        if (Test-Path -LiteralPath $path) {
-            $path
-        }
-    }
 }
 
 function Remove-DevConfigUv {
@@ -86,30 +94,19 @@ function Remove-DevConfigUv {
     if (Test-DevConfigUserTool -Name 'uv') {
         Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') -Unelevated | Out-Null
     }
+    # Every part runs even if another fails, and every failure is reported together.
+    $failures = @()
+    try { Invoke-DevConfigPackageCleanup -Ids @($Id) } catch { $failures += $_.Exception.Message }
+    try { Invoke-DevConfigUserUvFile -Remove | Out-Null } catch { $failures += $_.Exception.Message }
     try {
-        Invoke-DevConfigPackageCleanup -Ids @($Id)
-    } finally {
-        # Each sweep runs even if the other fails, and every failure is reported.
-        $failures = @()
-        try {
-            Invoke-DevConfigUserUvFile -Remove | Out-Null
-        } catch {
-            $failures += $_.Exception.Message
+        foreach ($path in @(Get-DevConfigUvMachinePath | Select-Object -Unique)) {
+            try { Remove-Item -LiteralPath $path -Force } catch { $failures += $_.Exception.Message }
         }
-        $elevated = @(Get-DevConfigUvMachinePath) + @(foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
-            $path = Join-Path $root 'uv'
-            if (Test-Path -LiteralPath $path) { $path }
-        })
-        foreach ($path in @($elevated | Select-Object -Unique)) {
-            try {
-                Remove-Item -LiteralPath $path -Recurse -Force
-            } catch {
-                $failures += $_.Exception.Message
-            }
-        }
-        if ($failures.Count -gt 0) {
-            throw "uv cleanup left files behind: $($failures -join ' ')"
-        }
+    } catch {
+        $failures += $_.Exception.Message
+    }
+    if ($failures.Count -gt 0) {
+        throw ($failures -join ' ')
     }
 }
 # The Python install manager's execution alias exists before a refreshed PATH reaches this session.

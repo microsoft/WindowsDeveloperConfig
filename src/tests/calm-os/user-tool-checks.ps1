@@ -245,53 +245,75 @@ try {
         Assert ($problems.Count -eq 0) "Per-user tools run elevated:`n$($problems -join "`n")"
     }
 
-    Check 'uv in the user PATH is listed and removed by the user-side script, not the administrator session' {
+    Check 'uv in user folders is listed and removed by the user-side script, not the administrator session' {
         . (Join-Path $stepsDir 'packages.ps1')
-        # Characters outside the console code page must survive the round trip.
-        $userBin = Join-Path $work ('uvbin-' + [char]0xFC + [char]0x20AC)
-        New-Item -ItemType Directory -Path $userBin -Force | Out-Null
-        foreach ($name in 'uv.exe', 'uvx.exe', 'uv.cmd') { [IO.File]::WriteAllText((Join-Path $userBin $name), '') }
-        # A read-only copy must still be removed, as Remove-Item -Force did before.
-        [IO.File]::SetAttributes((Join-Path $userBin 'uvx.exe'), [IO.FileAttributes]::ReadOnly)
-        $userPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$userBin;$($userBin.Replace('\', '/'))"
-        $shell = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
-        $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath
-        $script:calls = @()
-        function script:Invoke-DevConfigUserTool {
-            param($Name, $Arguments, $TimeoutSeconds)
-            $script:calls += $Name
-            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script:userScript))
-            $output = & $Name -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | Out-String
-            [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
-        }
-        $listed = @(Invoke-DevConfigUserUvFile)
-        Assert ($script:calls[0] -eq $shell) "The lookup must run System32 PowerShell as the user: $($script:calls[0])"
-        $expected = @((Join-Path $userBin 'uv.exe'), (Join-Path $userBin 'uvx.exe'))
-        Assert (($listed -join ';') -eq ($expected -join ';')) "Expected uv.exe and uvx.exe once each, names intact: $($listed -join ';')"
-        Assert ([IO.File]::Exists($expected[0])) 'Listing must not delete.'
-
-        $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath -Remove
-        Invoke-DevConfigUserUvFile -Remove | Out-Null
-        Assert (-not [IO.File]::Exists($expected[0]) -and -not [IO.File]::Exists($expected[1])) 'Remove must delete uv.exe and uvx.exe.'
-        Assert ([IO.File]::Exists((Join-Path $userBin 'uv.cmd'))) 'Only the three uv programs may be deleted.'
-
-        function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) [pscustomobject]@{ ExitCode = 1; Output = 'The per-user task got administrator rights' } }
-        $threw = $false
-        try { Invoke-DevConfigUserUvFile | Out-Null } catch { $threw = $true }
-        Assert $threw 'A failed user-side run must not count as nothing to clean.'
-
-        # A failed user sweep must not stop the administrator sweep.
-        $appData = Join-Path $work 'appdata'
-        New-Item -ItemType Directory -Path (Join-Path $appData 'uv') -Force | Out-Null
+        # Fixture AppData roots, so the real uv folders of whoever runs the tests are never touched.
         $savedLocal = $env:LOCALAPPDATA
-        $env:LOCALAPPDATA = $appData
-        function script:Test-DevConfigUserTool { param($Name) $false }
-        function script:Invoke-DevConfigPackageCleanup { param($Ids) }
-        function script:Get-DevConfigUvMachinePath { }
-        $message = ''
-        try { Remove-DevConfigUv -Id 'astral-sh.uv' } catch { $message = $_.Exception.Message } finally { $env:LOCALAPPDATA = $savedLocal }
-        Assert ($message -like '*administrator rights*') "The user sweep failure must be reported: $message"
-        Assert (-not (Test-Path -LiteralPath (Join-Path $appData 'uv'))) 'The AppData folder must still be removed.'
+        $savedRoaming = $env:APPDATA
+        $env:LOCALAPPDATA = Join-Path $work 'local'
+        $env:APPDATA = Join-Path $work 'roaming'
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $env:LOCALAPPDATA 'uv'), $env:APPDATA -Force | Out-Null
+            # Characters outside the console code page must survive the round trip.
+            $userBin = Join-Path $work ('uvbin-' + [char]0xFC + [char]0x20AC)
+            New-Item -ItemType Directory -Path $userBin -Force | Out-Null
+            foreach ($name in 'uv.exe', 'uvx.exe', 'uv.cmd') { [IO.File]::WriteAllText((Join-Path $userBin $name), '') }
+            # A read-only copy must still be removed, as Remove-Item -Force did before.
+            [IO.File]::SetAttributes((Join-Path $userBin 'uvx.exe'), [IO.FileAttributes]::ReadOnly)
+            # A copy the user may not delete (as in an admin-only folder) is skipped, and the sweep goes on.
+            $locked = Join-Path $work 'uvlocked'
+            New-Item -ItemType Directory -Path $locked -Force | Out-Null
+            $lockedFile = Join-Path $locked 'uvw.exe'
+            [IO.File]::WriteAllText($lockedFile, '')
+            $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            $denyFile = [Security.AccessControl.FileSystemAccessRule]::new($me, 'Delete, WriteAttributes', 'Deny')
+            $denyFolder = [Security.AccessControl.FileSystemAccessRule]::new($me, 'DeleteSubdirectoriesAndFiles', 'Deny')
+            $acl = Get-Acl -LiteralPath $lockedFile; $acl.AddAccessRule($denyFile); Set-Acl -LiteralPath $lockedFile -AclObject $acl
+            $acl = Get-Acl -LiteralPath $locked; $acl.AddAccessRule($denyFolder); Set-Acl -LiteralPath $locked -AclObject $acl
+            $userPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$locked;$userBin;$($userBin.Replace('\', '/'))"
+            $shell = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
+            $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath
+            $script:calls = @()
+            function Invoke-DevConfigUserTool {
+                param($Name, $Arguments, $TimeoutSeconds)
+                $script:calls += $Name
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script:userScript))
+                $output = & $Name -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | Out-String
+                [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+            }
+            $expected = @($lockedFile, (Join-Path $userBin 'uv.exe'), (Join-Path $userBin 'uvx.exe'), (Join-Path $env:LOCALAPPDATA 'uv'))
+            $listed = @(Invoke-DevConfigUserUvFile)
+            Assert ($script:calls[0] -eq $shell) "The lookup must run System32 PowerShell as the user: $($script:calls[0])"
+            Assert (($listed -join ';') -eq ($expected -join ';')) "Expected each uv program and the AppData folder once, names intact: $($listed -join ';')"
+            Assert ([IO.File]::Exists($expected[1])) 'Listing must not delete.'
+
+            $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath -Remove
+            Invoke-DevConfigUserUvFile -Remove | Out-Null
+            Assert (-not (Test-Path -LiteralPath $expected[1]) -and -not (Test-Path -LiteralPath $expected[2]) -and -not (Test-Path -LiteralPath $expected[3])) 'Remove must delete uv.exe, uvx.exe and the AppData folder.'
+            Assert ([IO.File]::Exists($lockedFile)) 'A copy the user may not delete must be left for the administrator sweep.'
+            Assert ([IO.File]::Exists((Join-Path $userBin 'uv.cmd'))) 'Only the uv programs and folders may be deleted.'
+
+            # Every part of Remove-DevConfigUv runs, and every failure is reported together.
+            $script:machineLookups = 0
+            function Get-DevConfigUvMachinePath { $script:machineLookups++ }
+            function Test-DevConfigUserTool { param($Name) $false }
+            function Invoke-DevConfigPackageCleanup { param($Ids) throw 'package uninstall failed' }
+            function Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) [pscustomobject]@{ ExitCode = 1; Output = 'The per-user task got administrator rights' } }
+            $message = ''
+            try { Remove-DevConfigUv -Id 'astral-sh.uv' } catch { $message = $_.Exception.Message }
+            Assert ($message -like '*package uninstall failed*' -and $message -like '*administrator rights*') "Both failures must be reported: $message"
+            Assert ($script:machineLookups -eq 1) 'The administrator sweep must still run, through the stub.'
+        } finally {
+            $env:LOCALAPPDATA = $savedLocal
+            $env:APPDATA = $savedRoaming
+            foreach ($item in @($lockedFile, $locked)) {
+                if ($item -and (Test-Path -LiteralPath $item)) {
+                    $acl = Get-Acl -LiteralPath $item
+                    foreach ($rule in @($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' })) { [void]$acl.RemoveAccessRule($rule) }
+                    Set-Acl -LiteralPath $item -AclObject $acl
+                }
+            }
+        }
     }
     Check 'dev-config.ps1 trims PATH right after elevating, before PowerShell 7 or any phase runs' {
         $tokens = $null
