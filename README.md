@@ -107,7 +107,7 @@ Full details: [`wsl-comfort/readme.md`](./wsl-comfort/readme.md).
 
 ## 🧪 Workloads
 
-Just want one toolchain? Each of these is a single command.
+Just want one toolchain? Each of these is a single command. Windows app workloads come first, followed by the other toolchains alphabetically.
 
 | Workload | Run via IRM Powershell call |
 | --- | --- |
@@ -116,8 +116,13 @@ Just want one toolchain? Each of these is a single command.
 | WinAppCLI | `irm https://aka.ms/devconfig/winappcli/setup.ps1 \| iex` |
 | .NET | `irm https://aka.ms/devconfig/dotnet/setup.ps1 \| iex` |
 | Go | `irm https://aka.ms/devconfig/go/setup.ps1 \| iex` |
-| Rust | `irm https://aka.ms/devconfig/rust/setup.ps1 \| iex` |
+| Java | `irm https://aka.ms/devconfig/java/setup.ps1 \| iex` |
 | PHP | `irm https://aka.ms/devconfig/php/setup.ps1 \| iex` |
+| PowerShell | `irm https://aka.ms/devconfig/powershell/setup.ps1 \| iex` |
+| Python | `irm https://aka.ms/devconfig/python/setup.ps1 \| iex` |
+| Rust | `irm https://aka.ms/devconfig/rust/setup.ps1 \| iex` |
+| SQL Developer | `irm https://aka.ms/devconfig/sql/setup.ps1 \| iex` |
+| TypeScript | `irm https://aka.ms/devconfig/typescript/setup.ps1 \| iex` |
 
 See [Workloads](./src/windows-dev-config/workloads.md) for what each workload installs.
 
