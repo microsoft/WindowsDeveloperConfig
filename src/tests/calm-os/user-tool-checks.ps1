@@ -245,22 +245,34 @@ try {
         Assert ($problems.Count -eq 0) "Per-user tools run elevated:`n$($problems -join "`n")"
     }
 
-    Check 'uv cleanup still finds uv in the user PATH after it leaves the elevated PATH' {
+    Check 'uv cleanup finds uv as the user and returns only local paths with no links' {
         . (Join-Path $stepsDir 'packages.ps1')
         $userBin = Join-Path $work 'uvbin'
-        New-Item -ItemType Directory -Path $userBin -Force | Out-Null
+        $target = Join-Path $work 'uvtarget'
+        $link = Join-Path $work 'uvlink'
+        New-Item -ItemType Directory -Path $userBin, $target -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $userBin 'uv.exe'), '')
-        # Quoted, missing-drive and relative entries must be skipped, not stop the search.
-        $script:uvUserPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$userBin;$($userBin.Replace('\', '/'))"
-        function script:Get-DevConfigPathValue { param($Scope) $script:uvUserPath }
-        $env:Path = $system32
-        $found = @(Get-DevConfigUvCleanupPath)
-        $env:Path = $originalPath
-        Assert ($found -contains (Join-Path $userBin 'uv.exe')) "uv.exe in a user PATH folder was missed: $($found -join ', ')"
-        Assert (@($found | Where-Object { $_ -eq (Join-Path $userBin 'uv.exe') }).Count -eq 1) 'The same uv.exe must be listed once.'
-        Assert (@($found | Where-Object { $_ -like '\\*' }).Count -eq 0) 'Network paths must not be searched.'
-    }
+        [IO.File]::WriteAllText((Join-Path $target 'uvx.exe'), '')
+        New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+        $script:lookups = @()
+        function script:Invoke-DevConfigUserTool {
+            param($Name, $Arguments, $TimeoutSeconds)
+            $script:lookups += $Arguments[0]
+            switch ($Arguments[0]) {
+                'uv' { [pscustomobject]@{ ExitCode = 0; Output = "$userBin\uv.exe`r`n\\uv-fixture-server\share\uv.exe`r`n$userBin\uv.exe`r`n$userBin\missing\uv.exe`r`n" } }
+                'uvx' { [pscustomobject]@{ ExitCode = 0; Output = "$link\uvx.exe`r`n" } }
+                default { [pscustomobject]@{ ExitCode = 1; Output = 'INFO: Could not find files for the given pattern(s).' } }
+            }
+        }
+        $found = @(Get-DevConfigUvCleanupPath | Where-Object { $_ -like '*.exe' })
+        Assert (($script:lookups -join ',') -eq 'uv,uvx,uvw') "Each name must be looked up as the user: $($script:lookups -join ',')"
+        Assert (($found -join ';') -eq (Join-Path $userBin 'uv.exe')) "Expected only the local uv.exe, once: $($found -join ';')"
 
+        function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) [pscustomobject]@{ ExitCode = 2; Output = 'lookup failed' } }
+        $threw = $false
+        try { Get-DevConfigUvCleanupPath | Out-Null } catch { $threw = $true }
+        Assert $threw 'A lookup that fails must not count as nothing to clean.'
+    }
     Check 'dev-config.ps1 trims PATH right after elevating, before PowerShell 7 or any phase runs' {
         $tokens = $null
         $errors = $null

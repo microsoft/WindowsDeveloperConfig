@@ -251,19 +251,18 @@ function Test-DevConfigRunsForSignedInUser {
 }
 
 # A domain Administrator signing in to a member machine also ends in -500 but gets admin approval; only the machine's
-# own built-in Administrator (the domain one on a domain controller) can skip it. If Windows can't say, any -500
-# account counts as built-in, as before.
+# own built-in Administrator, found by its full SID, can skip it. If Windows can't say, the account keeps the
+# protected path: at worst its per-user tools are refused, never run as administrator.
 function Test-DevConfigIsLocalBuiltInAdministrator {
     param(
         [Parameter(Mandatory)] [Security.Principal.WindowsIdentity] $Identity
     )
     if ($Identity.User.Value -notmatch '-500$') { return $false }
     try {
-        if ((Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).DomainRole -ge 4) { return $true }
         $local = @(Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE 'S-1-5-21-%-500'" -ErrorAction Stop)
         return @($local | Where-Object { $_.SID -eq $Identity.User.Value }).Count -gt 0
     } catch {
-        return $true
+        return $false
     }
 }
 

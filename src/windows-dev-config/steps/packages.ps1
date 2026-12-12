@@ -6,23 +6,39 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Whether a path is on a local fixed drive with no link anywhere along it, so the administrator session can touch it
+# without being redirected to another folder or to a network server.
+function Test-DevConfigLocalPath {
+    param(
+        [Parameter(Mandatory)] [string] $Path
+    )
+    try {
+        if ($Path -notmatch '^[A-Za-z]:\\') { return $false }
+        if ([IO.DriveInfo]::new($Path.Substring(0, 1)).DriveType -ne [IO.DriveType]::Fixed) { return $false }
+        for ($item = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($Path)); $null -ne $item; $item = $item.Parent) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 function Get-DevConfigUvCleanupPath {
-    # The elevated PATH leaves out the user's folders, so they are searched here too.
-    # Only full local paths: quoted, relative and unavailable entries are skipped one by one, and network paths too,
-    # so the administrator session never signs in to a server named in the user's PATH.
-    $folders = @(@(Get-DevConfigPathValue -Scope User) + @($env:Path) | ForEach-Object { ([string]$_) -split ';' } |
-        ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')) } |
-        Where-Object { $_ -match '^[A-Za-z]:[\\/]' })
+    # The user's own PATH, searched as the user: the elevated PATH leaves out the user's folders, and an administrator
+    # session must not open folders or servers the user names there.
+    $where = Get-DevConfigSystemToolPath -Name 'where.exe'
     $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($name in @('uv.exe', 'uvx.exe', 'uvw.exe')) {
-        foreach ($folder in $folders) {
-            try {
-                $path = [IO.Path]::GetFullPath([IO.Path]::Combine($folder, $name))
-                if ([IO.File]::Exists($path) -and $found.Add($path)) {
-                    $path
-                }
-            } catch {
-                Write-Verbose "Skipped PATH entry $folder`: $($_.Exception.Message)"
+    foreach ($name in @('uv', 'uvx', 'uvw')) {
+        $result = Invoke-DevConfigUserTool -Name $where -Arguments @($name) -TimeoutSeconds 120
+        if ($result.ExitCode -eq 1) { continue }
+        if ($result.ExitCode -ne 0) {
+            throw "Could not look up $name for the signed-in user ($($result.ExitCode)): $(([string]$result.Output).Trim())"
+        }
+        foreach ($line in ([string]$result.Output -split '\r?\n')) {
+            $path = $line.Trim()
+            if ($path -and (Test-DevConfigLocalPath -Path $path) -and [IO.File]::Exists($path) -and $found.Add($path)) {
+                $path
             }
         }
     }
