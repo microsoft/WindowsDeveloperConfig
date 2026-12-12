@@ -147,7 +147,7 @@ $contractIds = @(
     'copilot/GitHubCopilotProfile', 'copilot/WinUITemplates', 'copilot/WinSkillsMarketplace', 'copilot/WinUIPlugin'
     'copilot/CopilotFragmentCleanup', 'copilot/WinUIPluginCleanup', 'copilot/WinSkillsMarketplaceCleanup', 'copilot/WinUITemplatesCleanup'
     'wsl/WslComponents', 'wsl/WslUbuntu', 'wsl/WslFirstRun', 'wsl/WslCleanup'
-    'packages/PowerToysAOT', 'packages/PythonRuntime'
+    'packages/PowerToysAOT', 'packages/PythonRuntime', 'packages/NvmPathVariables'
     'Microsoft.WindowsTerminal', 'Microsoft.IntelligentTerminal', 'Microsoft.PowerShell', 'Git.Git', 'GitHub.cli'
     'Microsoft.AzureCLI', 'GitHub.Copilot', 'Microsoft.VisualStudioCode', 'Microsoft.DotNet.SDK.10', 'Python.PythonInstallManager'
     'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.arm64', 'astral-sh.uv', 'OpenJS.NodeJS.LTS'
