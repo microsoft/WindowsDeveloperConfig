@@ -544,6 +544,10 @@ function Get-DevConfigRelaunchArguments {
     $arguments = @('-NoProfile')
     if (-not $AllowUnsigned) {
         $arguments += '-ExecutionPolicy', 'RemoteSigned'
+    } elseif ($ApplyTerminalFont) {
+        # The font update runs from RunOnce at the next sign-in, where no process policy is inherited; under the
+        # default Restricted policy powershell.exe wouldn't run the unsigned script at all.
+        $arguments += '-ExecutionPolicy', 'Bypass'
     }
     $arguments += '-File', "`"$ScriptPath`""
     if ($ApplyTerminalFont) {
