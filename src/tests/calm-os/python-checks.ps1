@@ -41,13 +41,14 @@ function Invoke-DevConfigPackageCleanup {
     $script:calls.Add("cleanup $($Ids -join ',')")
 }
 function Invoke-DevConfigCleanupCommand {
-    param($FilePath, $Arguments, $SuccessCodes)
-    $script:calls.Add("$FilePath $($Arguments -join ' ')")
+    param($FilePath, $Arguments, $SuccessCodes, [switch] $Unelevated)
+    $script:calls.Add("$FilePath $($Arguments -join ' ')$(if ($Unelevated) { ' (as user)' })")
     if ($FilePath -eq 'winget.exe' -and $script:restoreWorks) { $script:pyManager = 'C:\Fixture\pymanager.exe' }
 }
-function Invoke-DevConfigNativeCommand {
-    param($FilePath, $Arguments, $TimeoutSeconds)
-    $script:calls.Add("$FilePath $($Arguments -join ' ')")
+# pymanager is per-user, so it runs as the user rather than elevated.
+function Invoke-DevConfigUserTool {
+    param($Name, $Arguments, $TimeoutSeconds)
+    $script:calls.Add("$Name $($Arguments -join ' ')")
     $json = if ($Arguments -contains '--online') { $script:online } else { $script:installed }
     # pymanager can print notices around its JSON output.
     [pscustomobject]@{ ExitCode = 0; Output = "Welcome to the Python install manager.`r`n$json`r`n" }
@@ -92,7 +93,7 @@ Check 'Install or update the runtime, then add its commands to PATH' {
 Check 'Purge managed runtimes before uninstalling the manager' {
     $script:calls.Clear()
     Remove-DevConfigPython -ManagerId 'Python.PythonInstallManager' -Ids @('Python.PythonInstallManager', 'Python.Python.3.14')
-    Assert (($script:calls -join '|') -eq 'C:\Fixture\pymanager.exe uninstall --purge --yes|cleanup Python.PythonInstallManager,Python.Python.3.14') "Unexpected cleanup: $($script:calls -join '|')"
+    Assert (($script:calls -join '|') -eq 'C:\Fixture\pymanager.exe uninstall --purge --yes (as user)|cleanup Python.PythonInstallManager,Python.Python.3.14') "Unexpected cleanup: $($script:calls -join '|')"
     $script:calls.Clear()
     $script:pyManager = $null
     Remove-DevConfigPython -ManagerId 'Python.PythonInstallManager' -Ids @('Python.PythonInstallManager')
@@ -107,7 +108,7 @@ Check 'Restore a manager removed on its own so leftover runtimes can be purged' 
     Remove-DevConfigPython -ManagerId 'Python.PythonInstallManager' -Ids @('Python.PythonInstallManager')
     Assert ($script:calls.Count -eq 3) "Unexpected cleanup: $($script:calls -join '|')"
     Assert ($script:calls[0] -like 'winget.exe install --id Python.PythonInstallManager --exact --source winget *--disable-interactivity') "Unexpected restore: $($script:calls[0])"
-    Assert ($script:calls[1] -eq 'C:\Fixture\pymanager.exe uninstall --purge --yes') "Unexpected purge: $($script:calls[1])"
+    Assert ($script:calls[1] -eq 'C:\Fixture\pymanager.exe uninstall --purge --yes (as user)') "Unexpected purge: $($script:calls[1])"
     Assert ($script:calls[2] -eq 'cleanup Python.PythonInstallManager') "Unexpected package cleanup: $($script:calls[2])"
     $script:leftover = $false
 }

@@ -24,9 +24,8 @@ function Remove-DevConfigUv {
     param(
         [Parameter(Mandatory)] [string] $Id
     )
-    $uv = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue
-    if ($uv) {
-        Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') | Out-Null
+    if (Test-DevConfigUserTool -Name 'uv') {
+        Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') -Unelevated | Out-Null
     }
     try {
         Invoke-DevConfigPackageCleanup -Ids @($Id)
@@ -57,7 +56,7 @@ function Get-DevConfigPyManagerList {
         [Parameter(Mandatory)] [string] $PyManager,
         [Parameter(Mandatory)] [string[]] $Arguments
     )
-    $result = Invoke-DevConfigNativeCommand -FilePath $PyManager -Arguments (@('list', '--format=json') + $Arguments) -TimeoutSeconds 300
+    $result = Invoke-DevConfigUserTool -Name $PyManager -Arguments (@('list', '--format=json') + $Arguments) -TimeoutSeconds 300
     $json = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.StartsWith('{"versions"') }) | Select-Object -Last 1
     if ($result.ExitCode -ne 0 -or -not $json) {
         throw "pymanager list $($Arguments -join ' ') failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
@@ -95,7 +94,7 @@ function Install-DevConfigPythonRuntime {
         throw 'The pymanager command is missing because the Python install manager did not install. Re-run setup to retry.'
     }
     # --update installs the release when it is missing and replaces an older patch release.
-    $result = Invoke-DevConfigNativeCommand -FilePath $pymanager -Arguments @('install', '--update', '--yes', $Version) -TimeoutSeconds 1800
+    $result = Invoke-DevConfigUserTool -Name $pymanager -Arguments @('install', '--update', '--yes', $Version) -TimeoutSeconds 1800
     if ($result.ExitCode -ne 0) {
         throw "pymanager install $Version failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
     }
@@ -142,7 +141,7 @@ function Remove-DevConfigPython {
         }
     }
     if ($pymanager) {
-        Invoke-DevConfigCleanupCommand -FilePath $pymanager -Arguments @('uninstall', '--purge', '--yes') | Out-Null
+        Invoke-DevConfigCleanupCommand -FilePath $pymanager -Arguments @('uninstall', '--purge', '--yes') -Unelevated | Out-Null
     }
     Invoke-DevConfigPackageCleanup -Ids $Ids
 }

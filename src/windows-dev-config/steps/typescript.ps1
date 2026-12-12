@@ -7,13 +7,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Test-DevConfigTypeScriptCompiler {
-    return $null -ne (Get-Command tsc -ErrorAction SilentlyContinue)
+    return Test-DevConfigUserTool -Name 'tsc'
 }
 
 function Set-DevConfigTypeScriptCompiler {
-    Update-DevConfigSessionPath
-    $npm = Get-Command npm -ErrorAction Stop | Select-Object -First 1
-    $result = Invoke-DevConfigNativeCommand -FilePath $npm.Source `
+    $result = Invoke-DevConfigUserTool -Name 'npm' `
         -Arguments @('install', '--global', '--no-fund', '--no-audit', 'typescript') `
         -TimeoutSeconds 1800
     if ($result.ExitCode -ne 0) {

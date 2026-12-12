@@ -87,18 +87,18 @@ function Install-DevConfigWinUITemplates {
 }
 
 function Test-DevConfigWinSkillsMarketplaceAdded {
-    if (-not (Get-Command 'copilot' -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'copilot')) {
         return $false
     }
-    $r = Invoke-DevConfigNativeCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'list')
+    $r = Invoke-DevConfigUserTool -Name 'copilot' -Arguments @('plugin', 'marketplace', 'list')
     return $r.ExitCode -eq 0 -and $r.Output -match [regex]::Escape($Script:DevConfigWinSkillsMarketplace)
 }
 
 function Add-DevConfigWinSkillsMarketplace {
-    if (-not (Get-Command 'copilot' -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'copilot')) {
         throw 'The copilot command is not on PATH yet, so its marketplace cannot be configured. Re-run once GitHub Copilot CLI is in place.'
     }
-    $r = Invoke-DevConfigNativeCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'add', "microsoft/$Script:DevConfigWinSkillsMarketplace")
+    $r = Invoke-DevConfigUserTool -Name 'copilot' -Arguments @('plugin', 'marketplace', 'add', "microsoft/$Script:DevConfigWinSkillsMarketplace")
     if ($r.ExitCode -ne 0) {
         Write-Host $r.Output
         throw "copilot plugin marketplace add failed with exit code $($r.ExitCode)"
@@ -106,18 +106,18 @@ function Add-DevConfigWinSkillsMarketplace {
 }
 
 function Test-DevConfigWinUIPluginInstalled {
-    if (-not (Get-Command 'copilot' -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'copilot')) {
         return $false
     }
-    $r = Invoke-DevConfigNativeCommand -FilePath 'copilot' -Arguments @('plugin', 'list')
+    $r = Invoke-DevConfigUserTool -Name 'copilot' -Arguments @('plugin', 'list')
     return $r.ExitCode -eq 0 -and $r.Output -match '(?i)winui'
 }
 
 function Install-DevConfigWinUIPlugin {
-    if (-not (Get-Command 'copilot' -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'copilot')) {
         throw 'The copilot command is not on PATH yet, so the WinUI plugin cannot be installed. Re-run once GitHub Copilot CLI is in place.'
     }
-    $r = Invoke-DevConfigNativeCommand -FilePath 'copilot' -Arguments @('plugin', 'install', $Script:DevConfigWinUIPlugin)
+    $r = Invoke-DevConfigUserTool -Name 'copilot' -Arguments @('plugin', 'install', $Script:DevConfigWinUIPlugin)
     if ($r.ExitCode -ne 0) {
         Write-Host $r.Output
         throw "copilot plugin install winui failed with exit code $($r.ExitCode)"
@@ -125,11 +125,11 @@ function Install-DevConfigWinUIPlugin {
 }
 
 function Get-DevConfigInstalledWinUIPlugin {
-    if (-not (Get-Command copilot -CommandType Application -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'copilot')) {
         return
     }
 
-    $result = Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'list', '--json')
+    $result = Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'list', '--json') -Unelevated
     # Assignment avoids nesting the JSON array in Windows PowerShell 5.1.
     $plugins = $result.Output | ConvertFrom-Json
     foreach ($plugin in $plugins) {
@@ -159,10 +159,10 @@ function Test-DevConfigWinUITemplatePackageInstalled {
 }
 
 function Test-DevConfigWinSkillsMarketplaceRegistered {
-    if (-not (Get-Command copilot -CommandType Application -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'copilot')) {
         return $false
     }
-    $result = Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'list', '--json')
+    $result = Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'list', '--json') -Unelevated
     $marketplaces = $result.Output | ConvertFrom-Json
     return @($marketplaces | Where-Object { $_.name -eq $Script:DevConfigWinSkillsMarketplace }).Count -gt 0
 }
@@ -190,13 +190,13 @@ function Invoke-CopilotPhase {
                 -Check { @(Get-DevConfigInstalledWinUIPlugin).Count -eq 0 } `
                 -Apply {
                     foreach ($plugin in @(Get-DevConfigInstalledWinUIPlugin)) {
-                        Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'uninstall', $plugin) | Out-Null
+                        Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'uninstall', $plugin) -Unelevated | Out-Null
                     }
                 }
             New-DevConfigStep -Name 'WinSkillsMarketplaceCleanup' -Description 'Remove the win-dev-skills Copilot marketplace' -BestEffort -PackageIds 'GitHub.Copilot' `
                 -Check { -not (Test-DevConfigWinSkillsMarketplaceRegistered) } `
                 -Apply {
-                    Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'remove', $Script:DevConfigWinSkillsMarketplace) | Out-Null
+                    Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'remove', $Script:DevConfigWinSkillsMarketplace) -Unelevated | Out-Null
                 }
             New-DevConfigStep -Name 'WinUITemplatesCleanup' -Description 'Uninstall the WinUI dotnet-new template package' -BestEffort `
                 -Check { -not (Test-DevConfigWinUITemplatePackageInstalled) } `

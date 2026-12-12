@@ -157,6 +157,63 @@ function Get-DevConfigProgramFilesRoots {
     }
     return $roots.ToArray()
 }
+# Admin-owned copies of tools elevated setup needs, found without PATH, which can hold folders the user can write.
+# WinGet comes from the App Installer package under Program Files\WindowsApps. $null when missing.
+function Get-DevConfigSystemToolPath {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('winget.exe', 'where.exe')] [string] $Name
+    )
+    if ($Name -ne 'winget.exe') {
+        $path = [IO.Path]::Combine([Environment]::GetFolderPath('System'), $Name)
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+        return $null
+    }
+    $roots = @(Get-DevConfigProgramFilesRoots)
+    if (Get-Command 'Get-AppxPackage' -ErrorAction SilentlyContinue) {
+        foreach ($package in @(Get-AppxPackage -Name Microsoft.DesktopAppInstaller -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Version } -Descending)) {
+            if (-not $package.InstallLocation) { continue }
+            $candidate = [IO.Path]::GetFullPath((Join-Path $package.InstallLocation 'winget.exe'))
+            foreach ($root in $roots) {
+                if ($candidate.StartsWith("$root\WindowsApps\Microsoft.DesktopAppInstaller_", [StringComparison]::OrdinalIgnoreCase) -and
+                    (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                    return $candidate
+                }
+            }
+        }
+    }
+    return $null
+}
+
+# Per-user tools (copilot, rustup, npm, VS Code, pymanager, uv) live in folders the user can write, so elevated
+# setup runs them as the signed-in user without administrator rights, the way the user would run them. SYSTEM has
+# no signed-in user to hand them to, and its own PATH holds no user folders, so it runs them itself.
+function Invoke-DevConfigUserTool {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [string[]] $Arguments = @(),
+        [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
+    )
+    if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) {
+        return Invoke-DevConfigNativeCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
+    }
+    return Invoke-DevConfigUnelevatedCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
+}
+
+# Whether the user's own PATH finds a tool, checked as the user rather than through the elevated PATH.
+function Test-DevConfigUserTool {
+    param(
+        [Parameter(Mandatory)] [string] $Name
+    )
+    $where = Get-DevConfigSystemToolPath -Name 'where.exe'
+    try {
+        return (Invoke-DevConfigUserTool -Name $where -Arguments @('/q', $Name) -TimeoutSeconds 120).ExitCode -eq 0
+    } catch {
+        Write-Verbose "Could not look up $Name for the user: $($_.Exception.Message)"
+        return $false
+    }
+}
+
 function Get-DevConfigShellExe {
     $pwsh = Get-DevConfigPwshExe
     if ($pwsh) { $pwsh } else { [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe') }

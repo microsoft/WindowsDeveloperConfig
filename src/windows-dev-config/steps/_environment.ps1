@@ -6,11 +6,20 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# dev-config.ps1 sets $Script:DevConfigMachinePathOnly. Elevated, it then searches only the machine PATH, because
+# the user PATH holds folders the user can write and anything found there would run as administrator. WinGet comes
+# first from the App Installer package; per-user tools run as the user instead (Invoke-DevConfigUserTool).
 function Update-DevConfigSessionPath {
     $machinePath = [System.Environment]::GetEnvironmentVariable('Path', 'Machine')
     $userPath    = [System.Environment]::GetEnvironmentVariable('Path', 'User')
+    $wingetDir   = $null
+    if ((Test-Path Variable:Script:DevConfigMachinePathOnly) -and $Script:DevConfigMachinePathOnly -and (Test-DevConfigIsAdmin)) {
+        $userPath = $null
+        $winget = Get-DevConfigSystemToolPath -Name 'winget.exe'
+        if ($winget) { $wingetDir = [IO.Path]::GetDirectoryName($winget) }
+    }
     # A missing per-user PATH is normal, so empty values are filtered before joining.
-    $env:Path    = (@($machinePath, $userPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ';'
+    $env:Path    = (@($wingetDir, $machinePath, $userPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ';'
 }
 
 # Reads the raw user PATH so %VAR% entries and the value kind survive a rewrite.
@@ -173,10 +182,11 @@ function Invoke-DevConfigCleanupCommand {
         [switch] $Unelevated,
         [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
     )
-    $command = Get-Command $FilePath -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    # As the user, the name resolves through the user's own PATH, not the elevated one.
     $result = if ($Unelevated) {
-        Invoke-DevConfigUnelevatedCommand -FilePath $command.Source -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
+        Invoke-DevConfigUnelevatedCommand -FilePath $FilePath -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
     } else {
+        $command = Get-Command $FilePath -CommandType Application -ErrorAction Stop | Select-Object -First 1
         Invoke-DevConfigNativeCommand -FilePath $command.Source -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
     }
     if ($null -eq $result.ExitCode -or $result.ExitCode -notin $SuccessCodes) {
