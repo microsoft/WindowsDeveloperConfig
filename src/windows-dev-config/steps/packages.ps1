@@ -8,15 +8,17 @@ Set-StrictMode -Version Latest
 
 function Get-DevConfigUvCleanupPath {
     # The elevated PATH leaves out the user's folders, so they are searched here too.
-    # Quoted, relative and unavailable entries are skipped one by one, as a PATH search would.
+    # Only full local paths: quoted, relative and unavailable entries are skipped one by one, and network paths too,
+    # so the administrator session never signs in to a server named in the user's PATH.
     $folders = @(@(Get-DevConfigPathValue -Scope User) + @($env:Path) | ForEach-Object { ([string]$_) -split ';' } |
         ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')) } |
-        Where-Object { $_ -match '^(?:[A-Za-z]:[\\/]|\\\\)' } | Select-Object -Unique)
+        Where-Object { $_ -match '^[A-Za-z]:[\\/]' })
+    $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($name in @('uv.exe', 'uvx.exe', 'uvw.exe')) {
         foreach ($folder in $folders) {
             try {
-                $path = [IO.Path]::Combine($folder, $name)
-                if ([IO.File]::Exists($path)) {
+                $path = [IO.Path]::GetFullPath([IO.Path]::Combine($folder, $name))
+                if ([IO.File]::Exists($path) -and $found.Add($path)) {
                     $path
                 }
             } catch {

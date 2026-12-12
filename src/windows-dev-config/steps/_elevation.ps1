@@ -250,18 +250,25 @@ function Test-DevConfigRunsForSignedInUser {
     return $Script:DevConfigRunsForSignedInUser
 }
 
-# The domain Administrator also ends in -500 but gets admin approval; only the local account can skip it.
+# A domain Administrator signing in to a member machine also ends in -500 but gets admin approval; only the machine's
+# own built-in Administrator (the domain one on a domain controller) can skip it. If Windows can't say, any -500
+# account counts as built-in, as before.
 function Test-DevConfigIsLocalBuiltInAdministrator {
     param(
         [Parameter(Mandatory)] [Security.Principal.WindowsIdentity] $Identity
     )
     if ($Identity.User.Value -notmatch '-500$') { return $false }
     try {
+        if ((Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).DomainRole -ge 4) { return $true }
         $local = @(Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE 'S-1-5-21-%-500'" -ErrorAction Stop)
         return @($local | Where-Object { $_.SID -eq $Identity.User.Value }).Count -gt 0
     } catch {
-        return $false
+        return $true
     }
+}
+
+function Get-DevConfigSessionId {
+    return [Diagnostics.Process]::GetCurrentProcess().SessionId
 }
 
 function Get-DevConfigRunsForSignedInUser {
@@ -273,7 +280,9 @@ function Get-DevConfigRunsForSignedInUser {
     $filterBuiltIn = if ($policy) { $policy.GetValue('FilterAdministratorToken', 0) } else { 0 }
     if ($enableLua -eq 0) { return $false }
     if ($filterBuiltIn -ne 1 -and (Test-DevConfigIsLocalBuiltInAdministrator -Identity $identity)) { return $false }
-    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $session = Get-DevConfigSessionId
+    # Session 0 has no desktop, and other accounts' services and remote sessions run processes there.
+    if ($session -eq 0) { return $true }
     # If any desktop owner can't be read, the run counts as the signed-in user's, the safer answer: the user can
     # deny queries on their own explorer.exe, but can't start one as another account.
     try {
@@ -300,7 +309,7 @@ function Invoke-DevConfigUserTool {
         [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
     )
     if ((Test-DevConfigIsAdmin) -and (Test-DevConfigRunsForSignedInUser)) {
-        if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
+        if ((Get-DevConfigSessionId) -eq 0) {
             throw "$Name runs as the signed-in user, and this session has no desktop to run it in. Run setup from a desktop sign-in."
         }
         return Invoke-DevConfigUnelevatedCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds

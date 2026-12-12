@@ -12,7 +12,7 @@ function Import-DevConfigSteps {
     . (Join-Path $stepsDir '_environment.ps1')
        foreach ($name in 'Test-DevConfigAdminOnlyDirectory', 'Test-DevConfigRunsForSignedInUser', 'Invoke-DevConfigUserTool',
         'Test-DevConfigUserTool', 'Get-DevConfigSystemToolPath', 'Get-DevConfigUnelevatedScript', 'Update-DevConfigSessionPath',
-        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Get-DevConfigRunsForSignedInUser', 'Test-DevConfigIsLocalBuiltInAdministrator', 'Invoke-DevConfigNativeCommand',
+        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Get-DevConfigRunsForSignedInUser', 'Test-DevConfigIsLocalBuiltInAdministrator', 'Get-DevConfigSessionId', 'Invoke-DevConfigNativeCommand',
         'Reset-DevConfigModulePath', 'Get-DevConfigProgramFilesRoots', 'Test-DevConfigIsAdmin', 'Get-DevConfigPathValue') {
         Set-Item -Path "Function:\script:$name" -Value (Get-Item "Function:\$name").ScriptBlock
     }
@@ -134,9 +134,17 @@ try {
         function script:Invoke-DevConfigUnelevatedCommand { param($FilePath, $Arguments, $TimeoutSeconds) $script:runs += "user:$FilePath"; [pscustomobject]@{ ExitCode = 0; Output = '' } }
         function script:Invoke-DevConfigNativeCommand { param($FilePath, $Arguments, $TimeoutSeconds) $script:runs += "here:$FilePath"; [pscustomobject]@{ ExitCode = 0; Output = '' } }
         function script:Test-DevConfigRunsForSignedInUser { $true }
+        function script:Get-DevConfigSessionId { 1 }
         Invoke-DevConfigUserTool -Name 'copilot' | Out-Null
         Invoke-DevConfigCleanupCommand -FilePath 'no-such-tool-on-the-elevated-path' -Unelevated | Out-Null
         Assert ($script:runs -join '|') -eq 'user:copilot|user:no-such-tool-on-the-elevated-path' "Unexpected runs: $($script:runs -join '|')"
+
+        # No desktop (SSH, WinRM): fail rather than run the user's tool as administrator.
+        function script:Get-DevConfigSessionId { 0 }
+        $threw = $false
+        try { Invoke-DevConfigUserTool -Name 'copilot' | Out-Null } catch { $threw = $_.Exception.Message -like '*no desktop*' }
+        Assert $threw 'A session without a desktop must refuse per-user tools.'
+        Assert ($script:runs.Count -eq 2) 'Nothing may run in a session without a desktop.'
 
         # Another account: the tool resolves here, to an .exe or .cmd and never to a .ps1 shim.
         $shims = Join-Path $work 'shims'
@@ -243,12 +251,14 @@ try {
         New-Item -ItemType Directory -Path $userBin -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $userBin 'uv.exe'), '')
         # Quoted, missing-drive and relative entries must be skipped, not stop the search.
-        $script:uvUserPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;$userBin"
+        $script:uvUserPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$userBin;$($userBin.Replace('\', '/'))"
         function script:Get-DevConfigPathValue { param($Scope) $script:uvUserPath }
         $env:Path = $system32
         $found = @(Get-DevConfigUvCleanupPath)
         $env:Path = $originalPath
         Assert ($found -contains (Join-Path $userBin 'uv.exe')) "uv.exe in a user PATH folder was missed: $($found -join ', ')"
+        Assert (@($found | Where-Object { $_ -eq (Join-Path $userBin 'uv.exe') }).Count -eq 1) 'The same uv.exe must be listed once.'
+        Assert (@($found | Where-Object { $_ -like '\\*' }).Count -eq 0) 'Network paths must not be searched.'
     }
 
     Check 'dev-config.ps1 trims PATH right after elevating, before PowerShell 7 or any phase runs' {
