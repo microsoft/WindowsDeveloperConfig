@@ -590,7 +590,7 @@ function Test-RegistrySetting($v) { $v -is [System.Collections.IDictionary] -and
 
 function New-TweakRecord($t, [string] $PhaseFile, [string] $Path, [bool] $Partial, [bool] $Full, [bool] $Uninstall, [string] $Kind) {
     $phaseName = [IO.Path]::GetFileNameWithoutExtension($PhaseFile)
-    [ordered]@{
+    $record = [ordered]@{
         id          = "$phaseName/$($t.Name)"
         name        = $t.Name
         phase       = $PhaseFile
@@ -608,6 +608,11 @@ function New-TweakRecord($t, [string] $PhaseFile, [string] $Path, [bool] $Partia
         uninstall   = $Uninstall
         url         = Get-SourceUrl $Path $t.__line $t.__endLine
     }
+    if ($t.Contains('Policy')) {
+        if ($t.Policy -ne 'Machine') { throw "$($t.Name) has Policy '$($t.Policy)'; only 'Machine' is supported." }
+        $record.policy = 'machine'
+    }
+    $record
 }
 
 # The tweaks and steps a phase function declares for one action. Workload Parameters bind to the function's

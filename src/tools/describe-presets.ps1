@@ -26,6 +26,7 @@ function New-DevConfigDescribedItem {
     )
     $isPackage = $Record.Contains('ids')
     $isRegistry = $Record.Contains('keyPath')
+    $isPolicy = $isRegistry -and $Record.Contains('policy') -and $Record.policy -eq 'machine'
     if ($isRegistry) {
         $setting = @{
             Name = $Record.name; KeyPath = $Record.keyPath; ValueName = $Record.valueName
@@ -56,7 +57,9 @@ function New-DevConfigDescribedItem {
         [ordered]@{
             status = 'declared'
             effect = Get-DevConfigRegistryOperation -Setting $setting -Reset
-            note = 'Uninstall target, not restoration of the previous machine state; other cleanup may also run.'
+            note = if ($isPolicy) {
+                'Uninstall removes the value from the machine''s local Group Policy (Not Configured) as well as the registry; removing only the registry value is undone at the next Group Policy refresh. Not restoration of the previous machine state.'
+            } else { 'Uninstall target, not restoration of the previous machine state; other cleanup may also run.' }
         }
     } else {
         [ordered]@{
@@ -78,7 +81,9 @@ function New-DevConfigDescribedItem {
         handler = $capability
         requiredCapabilities = @($capability)
         effect = $Effect
-        detection = if ($isRegistry) {
+        detection = if ($isPolicy) {
+            [ordered]@{ status = 'described'; semantics = 'Setup checks the registry value and the matching entry in the machine''s local Group Policy (Registry.pol); the registry value alone can read as set while the policy is not. Does not prove effective Windows behavior or applicability.' }
+        } elseif ($isRegistry) {
             [ordered]@{ status = 'described'; semantics = 'Registry value equality only; does not prove effective Windows behavior or applicability.' }
         } elseif ($Effect.kind -eq 'package.winget' -and @($Effect.alternatives | Where-Object { $_.Contains('detect') }).Count) {
             [ordered]@{ status = 'hints'; semantics = 'Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet.' }
