@@ -6,42 +6,65 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# Whether a path is on a local fixed drive with no link anywhere along it, so the administrator session can touch it
-# without being redirected to another folder or to a network server.
-function Test-DevConfigLocalPath {
-    param(
-        [Parameter(Mandatory)] [string] $Path
-    )
-    try {
-        if ($Path -notmatch '^[A-Za-z]:\\') { return $false }
-        if ([IO.DriveInfo]::new($Path.Substring(0, 1)).DriveType -ne [IO.DriveType]::Fixed) { return $false }
-        for ($item = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($Path)); $null -ne $item; $item = $item.Parent) {
-            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
-        }
-        return $true
-    } catch {
-        return $false
+# uv's programs in the machine PATH, which the elevated session keeps to folders only administrators can change.
+function Get-DevConfigUvMachinePath {
+    foreach ($name in @('uv', 'uvx', 'uvw')) {
+        Get-Command $name -CommandType Application -All -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -eq '.exe' -and (Test-Path -LiteralPath $_.Source) } |
+            Select-Object -ExpandProperty Source
     }
 }
 
-function Get-DevConfigUvCleanupPath {
-    # The user's own PATH, searched as the user: the elevated PATH leaves out the user's folders, and an administrator
-    # session must not open folders or servers the user names there.
-    $where = Get-DevConfigSystemToolPath -Name 'where.exe'
-    $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($name in @('uv', 'uvx', 'uvw')) {
-        $result = Invoke-DevConfigUserTool -Name $where -Arguments @($name) -TimeoutSeconds 120
-        if ($result.ExitCode -eq 1) { continue }
-        if ($result.ExitCode -ne 0) {
-            throw "Could not look up $name for the signed-in user ($($result.ExitCode)): $(([string]$result.Output).Trim())"
-        }
-        foreach ($line in ([string]$result.Output -split '\r?\n')) {
-            $path = $line.Trim()
-            if ($path -and (Test-DevConfigLocalPath -Path $path) -and [IO.File]::Exists($path) -and $found.Add($path)) {
-                $path
-            }
-        }
+# uv's programs in the user's own PATH folders, listed and optionally deleted by the user with the user's own rights:
+# the administrator session never opens a folder the user names there. Paths come back as UTF-8 Base64 so no
+# character is lost to the console code page.
+function Get-DevConfigUserUvScript {
+    param(
+        [switch] $Remove,
+        # Tests pass a PATH value; setup always reads the user's own.
+        [string] $UserPath
+    )
+    $removeLiteral = if ($Remove) { '$true' } else { '$false' }
+    $pathSource = if ($PSBoundParameters.ContainsKey('UserPath')) {
+        "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($UserPath) + "'"
+    } else {
+        "[Environment]::GetEnvironmentVariable('Path', 'User')"
     }
+    return @"
+`$ErrorActionPreference = 'Stop'
+`$found = @(foreach (`$entry in ([string]$pathSource) -split ';') {
+    `$folder = [Environment]::ExpandEnvironmentVariables(`$entry.Trim().Trim('"'))
+    if (`$folder -notmatch '^[A-Za-z]:[\\/]') { continue }
+    foreach (`$name in 'uv.exe', 'uvx.exe', 'uvw.exe') {
+        try { `$path = [IO.Path]::GetFullPath([IO.Path]::Combine(`$folder, `$name)) } catch { continue }
+        if ([IO.File]::Exists(`$path)) { `$path }
+    }
+}) | Select-Object -Unique
+if ($removeLiteral) { foreach (`$path in `$found) { [IO.File]::Delete(`$path) } }
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@(`$found) -join "``n")))
+exit 0
+"@
+}
+
+function Invoke-DevConfigUserUvFile {
+    param(
+        [switch] $Remove
+    )
+    $script = Get-DevConfigUserUvScript -Remove:$Remove
+    $shell = [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    $result = Invoke-DevConfigUserTool -Name $shell -Arguments @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -TimeoutSeconds 300
+    $last = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.Trim() }) | Select-Object -Last 1
+    if ($result.ExitCode -ne 0) {
+        throw "Could not check uv in the user's PATH ($($result.ExitCode)): $(([string]$result.Output).Trim())"
+    }
+    $text = if ($last) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($last.Trim())) } else { '' }
+    return @($text -split "`n" | Where-Object { $_ })
+}
+
+function Get-DevConfigUvCleanupPath {
+    Get-DevConfigUvMachinePath
+    Invoke-DevConfigUserUvFile
     foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
         $path = Join-Path $root 'uv'
         if (Test-Path -LiteralPath $path) {
@@ -60,12 +83,16 @@ function Remove-DevConfigUv {
     try {
         Invoke-DevConfigPackageCleanup -Ids @($Id)
     } finally {
-        foreach ($path in @(Get-DevConfigUvCleanupPath | Select-Object -Unique)) {
+        Invoke-DevConfigUserUvFile -Remove | Out-Null
+        $elevated = @(Get-DevConfigUvMachinePath) + @(foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
+            $path = Join-Path $root 'uv'
+            if (Test-Path -LiteralPath $path) { $path }
+        })
+        foreach ($path in @($elevated | Select-Object -Unique)) {
             Remove-Item -LiteralPath $path -Recurse -Force
         }
     }
 }
-
 # The Python install manager's execution alias exists before a refreshed PATH reaches this session.
 function Get-DevConfigPyManagerPath {
     $path = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pymanager.exe'

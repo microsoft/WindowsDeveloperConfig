@@ -245,33 +245,38 @@ try {
         Assert ($problems.Count -eq 0) "Per-user tools run elevated:`n$($problems -join "`n")"
     }
 
-    Check 'uv cleanup finds uv as the user and returns only local paths with no links' {
+    Check 'uv in the user PATH is listed and removed by the user-side script, not the administrator session' {
         . (Join-Path $stepsDir 'packages.ps1')
-        $userBin = Join-Path $work 'uvbin'
-        $target = Join-Path $work 'uvtarget'
-        $link = Join-Path $work 'uvlink'
-        New-Item -ItemType Directory -Path $userBin, $target -Force | Out-Null
-        [IO.File]::WriteAllText((Join-Path $userBin 'uv.exe'), '')
-        [IO.File]::WriteAllText((Join-Path $target 'uvx.exe'), '')
-        New-Item -ItemType Junction -Path $link -Target $target | Out-Null
-        $script:lookups = @()
+        # Characters outside the console code page must survive the round trip.
+        $userBin = Join-Path $work ('uvbin-' + [char]0xFC + [char]0x20AC)
+        New-Item -ItemType Directory -Path $userBin -Force | Out-Null
+        foreach ($name in 'uv.exe', 'uvx.exe', 'uv.cmd') { [IO.File]::WriteAllText((Join-Path $userBin $name), '') }
+        $userPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$userBin;$($userBin.Replace('\', '/'))"
+        $shell = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
+        $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath
+        $script:calls = @()
         function script:Invoke-DevConfigUserTool {
             param($Name, $Arguments, $TimeoutSeconds)
-            $script:lookups += $Arguments[0]
-            switch ($Arguments[0]) {
-                'uv' { [pscustomobject]@{ ExitCode = 0; Output = "$userBin\uv.exe`r`n\\uv-fixture-server\share\uv.exe`r`n$userBin\uv.exe`r`n$userBin\missing\uv.exe`r`n" } }
-                'uvx' { [pscustomobject]@{ ExitCode = 0; Output = "$link\uvx.exe`r`n" } }
-                default { [pscustomobject]@{ ExitCode = 1; Output = 'INFO: Could not find files for the given pattern(s).' } }
-            }
+            $script:calls += $Name
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script:userScript))
+            $output = & $Name -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | Out-String
+            [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
         }
-        $found = @(Get-DevConfigUvCleanupPath | Where-Object { $_ -like '*.exe' })
-        Assert (($script:lookups -join ',') -eq 'uv,uvx,uvw') "Each name must be looked up as the user: $($script:lookups -join ',')"
-        Assert (($found -join ';') -eq (Join-Path $userBin 'uv.exe')) "Expected only the local uv.exe, once: $($found -join ';')"
+        $listed = @(Invoke-DevConfigUserUvFile)
+        Assert ($script:calls[0] -eq $shell) "The lookup must run System32 PowerShell as the user: $($script:calls[0])"
+        $expected = @((Join-Path $userBin 'uv.exe'), (Join-Path $userBin 'uvx.exe'))
+        Assert (($listed -join ';') -eq ($expected -join ';')) "Expected uv.exe and uvx.exe once each, names intact: $($listed -join ';')"
+        Assert ([IO.File]::Exists($expected[0])) 'Listing must not delete.'
 
-        function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) [pscustomobject]@{ ExitCode = 2; Output = 'lookup failed' } }
+        $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath -Remove
+        Invoke-DevConfigUserUvFile -Remove | Out-Null
+        Assert (-not [IO.File]::Exists($expected[0]) -and -not [IO.File]::Exists($expected[1])) 'Remove must delete uv.exe and uvx.exe.'
+        Assert ([IO.File]::Exists((Join-Path $userBin 'uv.cmd'))) 'Only the three uv programs may be deleted.'
+
+        function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) [pscustomobject]@{ ExitCode = 1; Output = 'The per-user task got administrator rights' } }
         $threw = $false
-        try { Get-DevConfigUvCleanupPath | Out-Null } catch { $threw = $true }
-        Assert $threw 'A lookup that fails must not count as nothing to clean.'
+        try { Invoke-DevConfigUserUvFile | Out-Null } catch { $threw = $true }
+        Assert $threw 'A failed user-side run must not count as nothing to clean.'
     }
     Check 'dev-config.ps1 trims PATH right after elevating, before PowerShell 7 or any phase runs' {
         $tokens = $null
