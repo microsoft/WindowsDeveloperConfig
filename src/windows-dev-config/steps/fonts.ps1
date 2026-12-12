@@ -160,6 +160,17 @@ function Install-DevConfigCascadiaFonts {
     Write-Host "`nDone."
 }
 
+# The RunOnce command that applies the font at the next sign-in, as this version of setup registers it.
+function Get-DevConfigTerminalFontCommand {
+    param(
+        [string] $ScriptPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dev-config.ps1')
+    )
+    $ScriptPath = (Get-Item -LiteralPath $ScriptPath -ErrorAction Stop).FullName
+    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -ApplyTerminalFont -AllowUnsigned:$Script:DevConfigAllowUnsigned
+    return "`"$shell`" $($arguments -join ' ')"
+}
+
 function Test-DevConfigCascadiaDefaultFont {
     $path = Get-DevConfigTerminalSettingsTarget
     if (-not $path) {
@@ -174,8 +185,11 @@ function Test-DevConfigCascadiaDefaultFont {
         return $true
     }
     $pending = Get-DevConfigPendingTerminalFont
+    # A schedule left by another version of setup (one whose command can't run) is replaced, not kept.
+    $expected = try { Get-DevConfigTerminalFontCommand } catch { $null }
     return [bool]($pending -and $pending.Path -eq $path -and
         $pending.FontFace -eq $Script:CascadiaDefaultFontFace -and $pending.PreviousFace -eq $face -and
+        $expected -and $pending.Command -eq $expected -and
         $pending.Command -eq (Get-DevConfigTerminalFontRunOnceCommand))
 }
 
@@ -205,10 +219,7 @@ function Set-DevConfigCascadiaDefaultFont {
         return
     }
 
-    $ScriptPath = (Get-Item -LiteralPath $ScriptPath -ErrorAction Stop).FullName
-    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -ApplyTerminalFont -AllowUnsigned:$Script:DevConfigAllowUnsigned
-    $command = "`"$shell`" $($arguments -join ' ')"
+    $command = Get-DevConfigTerminalFontCommand -ScriptPath $ScriptPath
     if ($command.Length -gt 260) {
         throw 'The setup path is too long for the next-sign-in font update. Use a shorter install directory.'
     }
