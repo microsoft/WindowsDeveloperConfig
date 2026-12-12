@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Script:DevConfigDefinitionsSha256 = '9adf98279e7685673fcc66dc2731259ee036d84488e9f737c6088ae3c03dd6aa'
+$Script:DevConfigDefinitionsSha256 = '38df4607ab5258b2ee0dbeb1ba80a6caed76e7d9b0e67001cf15fe4496ab6a35'
 $Script:DevConfigDefinitionsMajor = 1
 $Script:DevConfigDefinitionsPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'definitions.json'
 $Script:DevConfigDefinitions = $null
@@ -141,6 +141,7 @@ function ConvertTo-DevConfigRegistrySetting {
     $setting = @{ Name = $Item['name']; KeyPath = $registry['keyPath']; ValueName = $registry['valueName']; Type = $type }
     if ($Item.Contains('description')) { $setting.Description = $Item['description'] }
     if ($Item.Contains('bestEffort') -and $Item['bestEffort']) { $setting.BestEffort = $true }
+    if ($registry.Contains('policy') -and $registry['policy'] -eq 'machine') { $setting.Policy = 'Machine' }
     foreach ($key in 'value', 'resetValue') {
         if (-not $registry.Contains($key)) { continue }
         $value = $registry[$key]
