@@ -51,7 +51,8 @@ Assert-Equal $description.schemaVersion 4 'package detect hints bump the schema 
 Assert-Equal $description.capabilityVersion 3 'package.winget/2 bumps the capability version'
 Assert-Equal @($description.workloads).Count 20 'every catalog workload is described'
 $catalog = [IO.File]::ReadAllText((Join-Path $repoRoot 'catalog\windows-dev-config.catalog.json')) | ConvertFrom-Json -AsHashtable
-Assert-Equal (@($description.workloads.id) -join ',') (@($catalog.workloads | ForEach-Object { $_.id }) -join ',') 'workload identities and order follow the catalog'
+# Order follows the source docs, which can move ahead of the signed catalog until the next release.
+Assert-Equal ((@($description.workloads.id) | Sort-Object) -join ',') ((@($catalog.workloads | ForEach-Object { $_.id }) | Sort-Object) -join ',') 'workload identities follow the catalog'
 $winui = $description.workloads | Where-Object id -eq winui
 Assert-True ('registry-system/DeveloperMode' -in $winui.itemIds) 'WinUI shares the Developer Mode item'
 Assert-True ('packages/VisualStudioCommunity' -in $winui.itemIds) 'WinUI shares its package item'
