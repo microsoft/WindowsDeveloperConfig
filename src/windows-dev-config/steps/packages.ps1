@@ -8,14 +8,19 @@ Set-StrictMode -Version Latest
 
 function Get-DevConfigUvCleanupPath {
     # The elevated PATH leaves out the user's folders, so they are searched here too.
+    # Quoted, relative and unavailable entries are skipped one by one, as a PATH search would.
     $folders = @(@(Get-DevConfigPathValue -Scope User) + @($env:Path) | ForEach-Object { ([string]$_) -split ';' } |
-        ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim()) } |
-        Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | Select-Object -Unique)
+        ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')) } |
+        Where-Object { $_ -match '^(?:[A-Za-z]:\\|\\\\)' } | Select-Object -Unique)
     foreach ($name in @('uv.exe', 'uvx.exe', 'uvw.exe')) {
         foreach ($folder in $folders) {
-            $path = Join-Path $folder $name
-            if (Test-Path -LiteralPath $path -PathType Leaf) {
-                $path
+            try {
+                $path = [IO.Path]::Combine($folder, $name)
+                if ([IO.File]::Exists($path)) {
+                    $path
+                }
+            } catch {
+                Write-Verbose "Skipped PATH entry $folder`: $($_.Exception.Message)"
             }
         }
     }

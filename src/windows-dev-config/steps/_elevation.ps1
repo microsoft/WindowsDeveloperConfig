@@ -67,6 +67,11 @@ function Get-DevConfigUnelevatedScript {
 function Reset-DevConfigModulePath { $resetHelper }
 function Invoke-DevConfigNativeCommand { $nativeHelper }
 try {
+    # Task Scheduler ignores the limited run level in some setups; never run the user's tools as administrator.
+    `$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (`$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'The per-user task got administrator rights, so it did not run the tool.'
+    }
     # An .exe or .cmd, never a .ps1 shim the task's execution policy may block.
     `$command = Get-Command -Name '$fileLiteral' -CommandType Application -ErrorAction Stop | Select-Object -First 1
     `$result = Invoke-DevConfigNativeCommand -FilePath `$command.Source -Arguments @($($argumentLiterals -join ', ')) -TimeoutSeconds $TimeoutSeconds
@@ -196,25 +201,33 @@ function Test-DevConfigAdminOnlyDirectory {
     )
     $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
     try {
-        $full = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Path)).TrimEnd('\')
-        if ($full -notmatch '^[A-Za-z]:') { return $false }
+        $expanded = [Environment]::ExpandEnvironmentVariables($Path.Trim())
+        # Only full local paths; "C:" alone means the current folder on that drive.
+        if ($expanded -notmatch '^[A-Za-z]:\\') { return $false }
+        $full = [IO.Path]::GetFullPath($expanded)
         $writeRights = 0x2 -bor 0x4 -bor 0x10 -bor 0x100 -bor 0x40000000
         $replaceRights = 0x10000 -bor 0x40 -bor 0x40000 -bor 0x80000 -bor 0x10000000
         $directory = [IO.DirectoryInfo]::new($full)
         $isTarget = $true
         while ($null -ne $directory) {
             if (-not $directory.Exists) { return $false }
-            if ($isTarget -and ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+            if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
             $acl = if ($PSVersionTable.PSEdition -eq 'Core') {
                 [IO.FileSystemAclExtensions]::GetAccessControl($directory)
             } else {
                 $directory.GetAccessControl()
             }
             if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted) { return $false }
+            # A missing DACL lets everyone in.
+            $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
+            if ($null -eq $descriptor.DiscretionaryAcl) { return $false }
             $unsafe = if ($isTarget) { $writeRights -bor $replaceRights } else { $replaceRights }
             foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
                 if ($rule.AccessControlType -ne 'Allow' -or $rule.IdentityReference.Value -in $trusted) { continue }
-                if ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+                # An inherit-only rule on the folder itself still applies to the programs in it; above it, it doesn't.
+                # CREATOR OWNER (S-1-3-0) resolves to whoever creates the file, here an administrator.
+                if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and
+                    (-not $isTarget -or $rule.IdentityReference.Value -eq 'S-1-3-0')) { continue }
                 if ([int]$rule.FileSystemRights -band $unsafe) { return $false }
             }
             $directory = $directory.Parent
@@ -226,29 +239,40 @@ function Test-DevConfigAdminOnlyDirectory {
     }
 }
 
-# Under UAC admin approval the elevated process belongs to the signed-in user, whose PATH and profile that user can
-# change. False for SYSTEM, and when a standard user elevated with another administrator account, whose PATH and
-# profile the signed-in user can't change; tools then run in this process, as before.
+# Under UAC admin approval the elevated process belongs to the signed-in user, who also runs unelevated and can change
+# their own PATH and profile; only then do per-user tools need the user's limited token. False when there is no such
+# lower-rights user: SYSTEM, UAC off, the built-in Administrator without admin approval, session 0 (SSH, WinRM), or a
+# standard user who elevated with another administrator account. Tools then run in this process.
 function Test-DevConfigRunsForSignedInUser {
     if (Test-Path Variable:Script:DevConfigRunsForSignedInUser) { return $Script:DevConfigRunsForSignedInUser }
+    $Script:DevConfigRunsForSignedInUser = Get-DevConfigRunsForSignedInUser
+    return $Script:DevConfigRunsForSignedInUser
+}
+
+function Get-DevConfigRunsForSignedInUser {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $result = $false
-    if (-not $identity.IsSystem) {
-        # If the desktop owner can't be read, treat the run as the signed-in user's, the safer answer.
-        $result = $true
-        try {
-            $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-            $owners = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe' AND SessionId = $session" -ErrorAction Stop |
-                ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop).Sid })
-            if ($owners.Count -gt 0) {
-                $result = $owners -contains $identity.User.Value
-            }
-        } catch {
-            Write-Verbose "Could not read the desktop owner: $($_.Exception.Message)"
-        }
+    if ($identity.IsSystem) { return $false }
+    $policy = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64).
+        OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System')
+    $enableLua = if ($policy) { $policy.GetValue('EnableLUA', 1) } else { 1 }
+    $filterBuiltIn = if ($policy) { $policy.GetValue('FilterAdministratorToken', 0) } else { 0 }
+    if ($enableLua -eq 0) { return $false }
+    if ($identity.User.Value -match '-500$' -and $filterBuiltIn -ne 1) { return $false }
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    if ($session -eq 0) { return $false }
+    # If any desktop owner can't be read, the run counts as the signed-in user's, the safer answer: the user can
+    # deny queries on their own explorer.exe, but can't start one as another account.
+    try {
+        $results = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe' AND SessionId = $session" -ErrorAction Stop |
+            ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop })
+    } catch {
+        Write-Verbose "Could not read the desktop owner: $($_.Exception.Message)"
+        return $true
     }
-    $Script:DevConfigRunsForSignedInUser = $result
-    return $result
+    if ($results.Count -eq 0) { return $true }
+    $owners = @($results | Where-Object { $_.ReturnValue -eq 0 -and $_.Sid } | ForEach-Object { [string]$_.Sid })
+    if ($owners.Count -ne $results.Count) { return $true }
+    return $owners -contains $identity.User.Value
 }
 
 # Per-user tools (copilot, rustup, npm, VS Code, pymanager, uv) live in folders the user can write, so elevated

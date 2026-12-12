@@ -12,7 +12,7 @@ function Import-DevConfigSteps {
     . (Join-Path $stepsDir '_environment.ps1')
        foreach ($name in 'Test-DevConfigAdminOnlyDirectory', 'Test-DevConfigRunsForSignedInUser', 'Invoke-DevConfigUserTool',
         'Test-DevConfigUserTool', 'Get-DevConfigSystemToolPath', 'Get-DevConfigUnelevatedScript', 'Update-DevConfigSessionPath',
-        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Invoke-DevConfigNativeCommand',
+        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Get-DevConfigRunsForSignedInUser', 'Invoke-DevConfigNativeCommand',
         'Reset-DevConfigModulePath', 'Get-DevConfigProgramFilesRoots', 'Test-DevConfigIsAdmin', 'Get-DevConfigPathValue') {
         Set-Item -Path "Function:\script:$name" -Value (Get-Item "Function:\$name").ScriptBlock
     }
@@ -51,6 +51,22 @@ try {
         Assert (-not (Test-DevConfigAdminOnlyDirectory -Path $work)) 'A folder in the user temp folder must not count.'
         Assert (-not (Test-DevConfigAdminOnlyDirectory -Path (Join-Path $system32 'no-such-folder-here'))) 'A missing folder must not count.'
         Assert (-not (Test-DevConfigAdminOnlyDirectory -Path '\\localhost\C$\Windows\System32')) 'A network path must not count.'
+        Assert (-not (Test-DevConfigAdminOnlyDirectory -Path "$($system32.Substring(0, 2))\")) 'A drive root users can add folders to must not count.'
+        Push-Location -LiteralPath $system32
+        try {
+            Assert (-not (Test-DevConfigAdminOnlyDirectory -Path $system32.Substring(0, 2))) 'A drive-relative entry must not count.'
+        } finally {
+            Pop-Location
+        }
+    }
+
+    Check 'A desktop session elevated for its own user needs the limited token; tools never run as administrator there' {
+        if ([Diagnostics.Process]::GetCurrentProcess().SessionId -ne 0 -and -not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) {
+            Assert (Get-DevConfigRunsForSignedInUser) 'This desktop session belongs to the current user.'
+        }
+        $script = Get-DevConfigUnelevatedScript -FilePath 'tool' -OutputPath 'C:\out.txt' -TimeoutSeconds 60
+        $guard = $script.IndexOf('IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)')
+        Assert ($guard -gt 0 -and $guard -lt $script.IndexOf('Get-Command')) 'The task must refuse administrator rights before it looks up the tool.'
     }
 
     $winget = 'C:\Fixture\WindowsApps\Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\winget.exe'
@@ -220,7 +236,8 @@ try {
         $userBin = Join-Path $work 'uvbin'
         New-Item -ItemType Directory -Path $userBin -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $userBin 'uv.exe'), '')
-        $script:uvUserPath = $userBin
+        # Quoted, missing-drive and relative entries must be skipped, not stop the search.
+        $script:uvUserPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;$userBin"
         function script:Get-DevConfigPathValue { param($Scope) $script:uvUserPath }
         $env:Path = $system32
         $found = @(Get-DevConfigUvCleanupPath)

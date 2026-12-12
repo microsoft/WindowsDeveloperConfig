@@ -15,7 +15,8 @@ $Script:DevConfigVsProductName  = 'Visual Studio Community 2026'
 $Script:DevConfigVsRestartCodes = @(1641, 3010, 862968)
 
 function Get-DevConfigVsInstallerDirectory {
-    Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+    # From Windows, not the ProgramFiles(x86) variable, which the user can set for an elevated process.
+    Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer'
 }
 
 # vswhere reports only complete instances unless -all is passed, so a half-finished install never passes the check.
