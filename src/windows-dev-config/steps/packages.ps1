@@ -15,7 +15,7 @@ function Get-DevConfigUvMachinePath {
     }
 }
 
-# uv's programs in the user's own PATH folders, listed and optionally deleted by the user with the user's own rights:
+# uv's programs in the user's PATH and machine PATH folders, listed and optionally deleted with the user's own rights:
 # the administrator session never opens a folder the user names there. Paths come back as UTF-8 Base64 so no
 # character is lost to the console code page.
 function Get-DevConfigUserUvScript {
@@ -28,7 +28,8 @@ function Get-DevConfigUserUvScript {
     $pathSource = if ($PSBoundParameters.ContainsKey('UserPath')) {
         "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($UserPath) + "'"
     } else {
-        "[Environment]::GetEnvironmentVariable('Path', 'User')"
+        # Machine folders the user can write are left off the elevated PATH, so the user's walk covers them too.
+        "[Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')"
     }
     return @"
 `$ErrorActionPreference = 'Stop'
@@ -40,7 +41,12 @@ function Get-DevConfigUserUvScript {
         if ([IO.File]::Exists(`$path)) { `$path }
     }
 }) | Select-Object -Unique
-if ($removeLiteral) { foreach (`$path in `$found) { [IO.File]::Delete(`$path) } }
+if ($removeLiteral) {
+    foreach (`$path in `$found) {
+        # Files in admin-only folders are the administrator session's to remove (Get-DevConfigUvMachinePath).
+        try { Remove-Item -LiteralPath `$path -Force } catch [UnauthorizedAccessException] { } catch [IO.IOException] { if (`$_.Exception.HResult -ne -2147024891) { throw } }
+    }
+}
 [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@(`$found) -join "``n")))
 exit 0
 "@
@@ -83,13 +89,26 @@ function Remove-DevConfigUv {
     try {
         Invoke-DevConfigPackageCleanup -Ids @($Id)
     } finally {
-        Invoke-DevConfigUserUvFile -Remove | Out-Null
+        # Each sweep runs even if the other fails, and every failure is reported.
+        $failures = @()
+        try {
+            Invoke-DevConfigUserUvFile -Remove | Out-Null
+        } catch {
+            $failures += $_.Exception.Message
+        }
         $elevated = @(Get-DevConfigUvMachinePath) + @(foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
             $path = Join-Path $root 'uv'
             if (Test-Path -LiteralPath $path) { $path }
         })
         foreach ($path in @($elevated | Select-Object -Unique)) {
-            Remove-Item -LiteralPath $path -Recurse -Force
+            try {
+                Remove-Item -LiteralPath $path -Recurse -Force
+            } catch {
+                $failures += $_.Exception.Message
+            }
+        }
+        if ($failures.Count -gt 0) {
+            throw "uv cleanup left files behind: $($failures -join ' ')"
         }
     }
 }

@@ -251,6 +251,8 @@ try {
         $userBin = Join-Path $work ('uvbin-' + [char]0xFC + [char]0x20AC)
         New-Item -ItemType Directory -Path $userBin -Force | Out-Null
         foreach ($name in 'uv.exe', 'uvx.exe', 'uv.cmd') { [IO.File]::WriteAllText((Join-Path $userBin $name), '') }
+        # A read-only copy must still be removed, as Remove-Item -Force did before.
+        [IO.File]::SetAttributes((Join-Path $userBin 'uvx.exe'), [IO.FileAttributes]::ReadOnly)
         $userPath = "`"C:\Quoted Folder`";Q:\No\Such\Drive;relative\bin;\\uv-fixture-server\share;$userBin;$($userBin.Replace('\', '/'))"
         $shell = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
         $script:userScript = Get-DevConfigUserUvScript -UserPath $userPath
@@ -277,6 +279,19 @@ try {
         $threw = $false
         try { Invoke-DevConfigUserUvFile | Out-Null } catch { $threw = $true }
         Assert $threw 'A failed user-side run must not count as nothing to clean.'
+
+        # A failed user sweep must not stop the administrator sweep.
+        $appData = Join-Path $work 'appdata'
+        New-Item -ItemType Directory -Path (Join-Path $appData 'uv') -Force | Out-Null
+        $savedLocal = $env:LOCALAPPDATA
+        $env:LOCALAPPDATA = $appData
+        function script:Test-DevConfigUserTool { param($Name) $false }
+        function script:Invoke-DevConfigPackageCleanup { param($Ids) }
+        function script:Get-DevConfigUvMachinePath { }
+        $message = ''
+        try { Remove-DevConfigUv -Id 'astral-sh.uv' } catch { $message = $_.Exception.Message } finally { $env:LOCALAPPDATA = $savedLocal }
+        Assert ($message -like '*administrator rights*') "The user sweep failure must be reported: $message"
+        Assert (-not (Test-Path -LiteralPath (Join-Path $appData 'uv'))) 'The AppData folder must still be removed.'
     }
     Check 'dev-config.ps1 trims PATH right after elevating, before PowerShell 7 or any phase runs' {
         $tokens = $null
