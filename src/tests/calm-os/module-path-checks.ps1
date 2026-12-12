@@ -61,7 +61,12 @@ foreach ($name in @('Get-AuthenticodeSignature', 'Get-FileHash', 'Get-Acl')) {
         throw "$name loaded from the wrong shell: $($command.Module.Path)"
     }
 }
-if ($env:PSModulePath -notlike '*DevConfig-CustomModules*') { throw 'Custom module paths were lost.' }
+# Elevated code (the engine and both bootstrap stages) drops inherited module paths; unelevated launchers keep them.
+if ($Elevated) {
+    if ($env:PSModulePath -like '*DevConfig-CustomModules*') { throw 'An inherited module path survived into elevated setup.' }
+} elseif ($env:PSModulePath -notlike '*DevConfig-CustomModules*') {
+    throw 'Custom module paths were lost.'
+}
 $code = [IO.File]::ReadAllText($SignedHelper)
 $signature = Get-AuthenticodeSignature -Content ([Text.Encoding]::Unicode.GetBytes($code)) -SourcePathOrExtension '.ps1'
 if ($signature.Status -ne 'Valid' -or
@@ -84,7 +89,9 @@ try {
     foreach ($shell in $shells) {
         foreach ($entry in $entries.GetEnumerator()) {
             $scriptPath = Join-Path $work 'probe.ps1'
-            $scriptText = 'param([string] $SignedHelper)' + [Environment]::NewLine + $entry.Value + [Environment]::NewLine + $probe
+            $elevated = if ($entry.Key -in @('Engine', 'Bootstrap', 'Elevation')) { '$true' } else { '$false' }
+            $scriptText = 'param([string] $SignedHelper)' + [Environment]::NewLine + "`$Elevated = $elevated" + [Environment]::NewLine +
+                $entry.Value + [Environment]::NewLine + $probe
             [IO.File]::WriteAllText($scriptPath, $scriptText)
             $stdout = Join-Path $work 'stdout.txt'
             $stderr = Join-Path $work 'stderr.txt'

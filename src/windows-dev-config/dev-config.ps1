@@ -21,8 +21,16 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# A child shell can inherit incompatible built-in modules from another PowerShell edition.
-$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+# Elevated setup loads modules only from admin-owned folders: never the user's Documents or an inherited path,
+# which a standard user could fill. Listing this edition's folders first also keeps the other edition's out.
+# .NET calls only: no cmdlet runs (or is looked up on PATH or the old module path) before the reset, and the folders
+# come from Windows, not from environment variables the user can set.
+$env:PSModulePath = [string]::Join(';', [string[]]@(
+    [IO.Path]::Combine($PSHOME, 'Modules')
+    if ($PSVersionTable.PSEdition -eq 'Core') { [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell', 'Modules') }
+    [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell', 'Modules')
+    [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules')
+))
 
 $stepsDir = Join-Path $PSScriptRoot 'steps'
 $securityCode = [IO.File]::ReadAllText((Join-Path $stepsDir '_security.ps1'))
@@ -175,6 +183,8 @@ try {
         $Script:DevConfigPhaseTitle       = $phase.Title
         $Script:DevConfigPhaseHeaderShown = $false
 
+        # An earlier phase may have opened a runspace that put the user's module folder back on the path.
+        Reset-DevConfigModulePath
         Invoke-DevConfigWorkloadPhase -Phase $phase -OrchestratorPath $PSCommandPath
 
         # New tool locations are visible in this process only after PATH is refreshed.

@@ -81,7 +81,7 @@ try {
 }
 "@
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-        $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $action = New-ScheduledTaskAction -Execute $shell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -127,22 +127,37 @@ try {
     }
 }
 
+# Program Files folders from Windows itself, not from environment variables the user can set. A 32-bit process also
+# gets the native folder from the 64-bit registry view.
+function Get-DevConfigProgramFilesRoots {
+    $native = $null
+    try {
+        $key = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+        $native = $key.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion').GetValue('ProgramFilesDir')
+    } catch {
+        $native = $null
+    }
+    $roots = [Collections.Generic.List[string]]::new()
+    foreach ($root in @($native, [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
+        if ($root -and -not $roots.Contains($root.TrimEnd('\'))) { $roots.Add($root.TrimEnd('\')) }
+    }
+    return $roots.ToArray()
+}
 function Get-DevConfigShellExe {
     $pwsh = Get-DevConfigPwshExe
-    if ($pwsh) { $pwsh } else { 'powershell.exe' }
+    if ($pwsh) { $pwsh } else { [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe') }
 }
 
 function Get-DevConfigTaskShellExe {
     # Scheduled tasks cannot launch the WindowsApps execution alias that a Store-installed
     # PowerShell 7 leaves on PATH, so resolve to a real file under a machine-wide path.
-    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)) {
-        if (-not $root) { continue }
+    foreach ($root in @(Get-DevConfigProgramFilesRoots)) {
         $candidate = Join-Path $root 'PowerShell\7\pwsh.exe'
         if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
 
     # Windows PowerShell always exists at this fixed path, and these steps run on 5.1.
-    return (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')
+    return [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 }
 
 # Quote the script path because Start-Process joins arguments with spaces without adding quotes.
@@ -203,7 +218,7 @@ function Invoke-DevConfigElevate {
     Write-Host 'This needs to run elevated once (a UAC prompt will appear)...' -ForegroundColor Yellow
 
     $shell = if ($Action -eq 'Uninstall') {
-        Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
     } else {
         Get-DevConfigShellExe
     }

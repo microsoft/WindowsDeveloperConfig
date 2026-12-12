@@ -7,23 +7,30 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Get-DevConfigPwshExe {
+    # Setup runs this host elevated, so only admin-owned installs count: the MSI under Program Files or the Store
+    # package under Program Files\WindowsApps. A pwsh.exe on PATH, or a running copy anywhere else, could be one a
+    # standard user put there.
+    $roots = @(Get-DevConfigProgramFilesRoots)
+    $isTrusted = {
+        param([string] $Path)
+        $full = [IO.Path]::GetFullPath($Path)
+        foreach ($root in $roots) {
+            if ($full.StartsWith("$root\PowerShell\7\", [StringComparison]::OrdinalIgnoreCase) -or
+                $full.StartsWith("$root\WindowsApps\Microsoft.PowerShell_", [StringComparison]::OrdinalIgnoreCase)) {
+                return $true
+            }
+        }
+        return $false
+    }
+
     if ($PSVersionTable.PSEdition -eq 'Core' -and $PSVersionTable.PSVersion.Major -ge 7) {
         $candidate = Join-Path $PSHOME 'pwsh.exe'
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+        if ((& $isTrusted $candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
     }
 
-    foreach ($root in @($env:ProgramW6432, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-        if (-not $root) { continue }
+    foreach ($root in $roots) {
         $candidate = Join-Path $root 'PowerShell\7\pwsh.exe'
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-    }
-
-    foreach ($command in @(Get-Command 'pwsh.exe' -CommandType Application -All -ErrorAction SilentlyContinue)) {
-        # App execution aliases have no executable version; resolve their package below.
-        if ($command.Version -and $command.Version.Major -ge 7 -and
-            (Test-Path -LiteralPath $command.Source -PathType Leaf)) {
-            return $command.Source
-        }
     }
 
     if (Get-Command 'Get-AppxPackage' -ErrorAction SilentlyContinue) {
@@ -31,7 +38,7 @@ function Get-DevConfigPwshExe {
             Sort-Object { [version]$_.Version } -Descending)) {
             if (-not $package.InstallLocation -or ([version]$package.Version).Major -lt 7) { continue }
             $candidate = Join-Path $package.InstallLocation 'pwsh.exe'
-            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+            if ((& $isTrusted $candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
         }
     }
 
@@ -108,7 +115,7 @@ function Invoke-DevConfigEnsureCleanupShell {
 
     # Cleanup needs the Appx cmdlets and removes PowerShell 7 itself.
     Write-Host 'Switching cleanup to Windows PowerShell...' -ForegroundColor DarkCyan
-    $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -AllowUnsigned:$AllowUnsigned -Action Uninstall -Workload $Workload
     $proc = Start-Process -FilePath $shell -ArgumentList $arguments -Wait -PassThru
     exit $proc.ExitCode
