@@ -69,6 +69,35 @@ $script:pending = New-Pending $command
 $script:registered = $null
 Assert-Check (-not (Test-DevConfigCascadiaDefaultFont)) 'A schedule whose RunOnce entry was used up is replaced'
 
+# Refreshing an older schedule keeps the backup the scheduling run took, and registers this version's command.
+$work = Join-Path $env:TEMP ('font-refresh-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $work | Out-Null
+$runOnceKey = 'HKCU:\Software\WdcFontRunOnceChecks-' + [guid]::NewGuid().ToString('N')
+try {
+    $script:settingsPath = Join-Path $work 'settings.json'
+    Set-Content -LiteralPath $script:settingsPath -Value '{"changed":"by the first run"}'
+    Set-Content -LiteralPath "$script:settingsPath.bak" -Value '{"original":true}'
+    $Script:DevConfigTerminalFontRunOnceKey = $runOnceKey
+    $Script:DevConfigTerminalBackedUp = @()
+    $script:pending = New-Pending $legacy
+    $script:written = $null
+    function Invoke-DevConfigTerminalFontLock { param($Action) & $Action }
+    function Write-DevConfigTextFile { param($Path, $Content) $script:written = $Content | ConvertFrom-Json }
+    function Get-DevConfigTerminalFontCommand { param($ScriptPath) $command }
+    Set-DevConfigCascadiaDefaultFont -ScriptPath $script | Out-Null
+    Assert-Check ((Get-Content -LiteralPath "$script:settingsPath.bak" -Raw).Trim() -eq '{"original":true}') 'Refreshing an older schedule keeps the original Terminal backup'
+    Assert-Check ($Script:DevConfigTerminalBackedUp -contains $script:settingsPath) 'Later steps in this run keep that backup too'
+    Assert-Check ($script:written.Command -eq $command -and (Get-ItemProperty -LiteralPath $runOnceKey).'CalmOS-ApplyTerminalFont' -eq $command) 'The marker and RunOnce get this version''s command'
+
+    $script:pending = $null
+    $Script:DevConfigTerminalBackedUp = @()
+    Set-DevConfigCascadiaDefaultFont -ScriptPath $script | Out-Null
+    Assert-Check ((Get-Content -LiteralPath "$script:settingsPath.bak" -Raw).Trim() -eq '{"changed":"by the first run"}') 'A first schedule backs up the current settings as before'
+} finally {
+    Remove-Item -LiteralPath $runOnceKey -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "Results: $script:passed passed, $script:failed failed."
 if ($script:failed -gt 0) { exit 1 }
 exit 0

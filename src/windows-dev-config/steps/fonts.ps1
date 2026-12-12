@@ -229,11 +229,19 @@ function Set-DevConfigCascadiaDefaultFont {
             Clear-DevConfigPendingTerminalFont -LockHeld
             return $false
         }
-        Save-DevConfigTerminalBackup -Path $path
+        $previousFace = Get-DevConfigJsonValue -Object $settings -Path 'profiles', 'defaults', 'font', 'face'
+        $earlier = Get-DevConfigPendingTerminalFont
+        if ($null -ne $Script:DevConfigTerminalBackedUp -and $earlier -and $earlier.Path -eq $path -and
+            $earlier.FontFace -eq $face -and $earlier.PreviousFace -eq $previousFace -and (Test-Path -LiteralPath "$path.bak")) {
+            # Only the command changes. The backup the scheduling run took before its first change is the one to keep.
+            if ($Script:DevConfigTerminalBackedUp -notcontains $path) { $Script:DevConfigTerminalBackedUp += $path }
+        } else {
+            Save-DevConfigTerminalBackup -Path $path
+        }
         $pending = [pscustomobject]@{
             Path           = $path
             FontFace       = $face
-            PreviousFace   = Get-DevConfigJsonValue -Object $settings -Path 'profiles', 'defaults', 'font', 'face'
+            PreviousFace   = $previousFace
             BackupRequired = [bool](Test-Path -LiteralPath $path)
             Command        = $command
         }
