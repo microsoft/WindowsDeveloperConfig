@@ -323,12 +323,19 @@ function Test-DevConfigUserTool {
     param(
         [Parameter(Mandatory)] [string] $Name
     )
+    # A tool found once stays found for the run, so a slow PATH is searched once per tool rather than once per step.
+    # A miss isn't kept: a later step may install the tool.
+    if (-not (Test-Path Variable:Script:DevConfigUserToolFound)) { $Script:DevConfigUserToolFound = @{} }
+    if ($Script:DevConfigUserToolFound.ContainsKey($Name)) { return $true }
     $where = Get-DevConfigSystemToolPath -Name 'where.exe'
     # No short deadline: each per-user run is a new sign-in, so it waits out every PATH folder that doesn't answer (such as a
     # share that's gone) again, which can take minutes; the user's own shell would wait the same.
     $result = Invoke-DevConfigUserTool -Name $where -Arguments @('/q', $Name)
     # where.exe /q prints nothing and exits 1 when nothing matches; the user-side runner prints its error.
-    if ($result.ExitCode -eq 0) { return $true }
+    if ($result.ExitCode -eq 0) {
+        $Script:DevConfigUserToolFound[$Name] = $true
+        return $true
+    }
     if ($result.ExitCode -eq 1 -and [string]::IsNullOrWhiteSpace([string]$result.Output)) { return $false }
     throw "Could not look up $Name for the signed-in user ($($result.ExitCode)): $(([string]$result.Output).Trim())"
 }

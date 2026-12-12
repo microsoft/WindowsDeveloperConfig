@@ -32,6 +32,7 @@ function Check([string] $Name, [scriptblock] $Action) {
     } finally {
         Import-DevConfigSteps
         Remove-Variable -Name DevConfigRunsForSignedInUser -Scope Script -ErrorAction SilentlyContinue
+        Remove-Variable -Name DevConfigUserToolFound -Scope Script -ErrorAction SilentlyContinue
         $script:DevConfigMachinePathOnly = $false
     }
 }
@@ -190,12 +191,17 @@ try {
         $tokens = $null; $errors = $null
         $ast = [Management.Automation.Language.Parser]::ParseInput(${function:Test-DevConfigUserTool}.ToString(), [ref]$tokens, [ref]$errors)
         Assert (-not $ast.Find({ param($n) $n -is [Management.Automation.Language.CommandParameterAst] -and $n.ParameterName -eq 'TimeoutSeconds' }, $true)) 'The user-tool lookup must keep the default per-user deadline.'
+        $script:lookups = 0
+        function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) $script:lookups++; if ($script:lookup -is [scriptblock]) { & $script:lookup } else { $script:lookup } }
+        Assert (Test-DevConfigUserTool -Name 'copilot') 'A found tool stays found.'
+        Assert ($script:lookups -eq 0) 'A tool found once must not be searched for again.'
         $script:lookup = [pscustomobject]@{ ExitCode = 1; Output = '' }
-        Assert (-not (Test-DevConfigUserTool -Name 'copilot')) 'A silent exit 1 means not found.'
+        Assert (-not (Test-DevConfigUserTool -Name 'rustup')) 'A silent exit 1 means not found.'
+        Assert (-not (Test-DevConfigUserTool -Name 'rustup') -and $script:lookups -eq 2) 'A miss must be searched for again.'
         foreach ($lookup in @([pscustomobject]@{ ExitCode = 1; Output = 'Per-user task failed' }, [pscustomobject]@{ ExitCode = 2; Output = '' }, { throw 'Task Scheduler is unavailable' })) {
             $script:lookup = $lookup
             $threw = $false
-            try { Test-DevConfigUserTool -Name 'copilot' | Out-Null } catch { $threw = $true }
+            try { Test-DevConfigUserTool -Name 'npm' | Out-Null } catch { $threw = $true }
             Assert $threw "A failed lookup must throw: $lookup"
         }
     }
@@ -354,3 +360,4 @@ try {
 
 Write-Host "Results: $script:passed passed, $script:failed failed."
 if ($script:failed -gt 0) { exit 1 }
+exit 0
