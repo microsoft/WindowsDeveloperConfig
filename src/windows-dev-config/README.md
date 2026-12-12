@@ -290,6 +290,8 @@ If a restart is needed, setup registers a scheduled task (**`WindowsDevConfigRes
 
 Setup writes `devconfig-log.txt` next to `dev-config.ps1` (normally `%ProgramData%\CalmOS`) and prints the path when it finishes. [Single workloads](#single-workloads) log to `<workload>-log.txt` in the same folder.
 
+With `-Progress`, setup also writes `<workload>-progress.jsonl` in the same folder: one JSON line per run, phase, and step event, for tools that follow a run. The console output doesn't change. The format is in [src/catalog/README.md](../catalog/README.md#run-progress-events-v1).
+
 ## Running it other ways
 
 **Unsigned development.** On a test machine, record the setup user's current policy, then run these commands in both Windows PowerShell 5.1 and PowerShell 7:

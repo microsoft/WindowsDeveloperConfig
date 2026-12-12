@@ -317,6 +317,7 @@ $invokeElevation = [scriptblock]::Create($elevationBody.Substring(1, $elevationB
     $AiRuntime = 'Ollama'
     $RequireTriton = $true
     $PlanOnly = $true
+    $Progress = $false
     $ReportRoot = "C:\AI reports\O'Brien"
     foreach ($case in @(
         @{ Action = 'Full'; Workload = 'devconfig'; Scenario = '' }

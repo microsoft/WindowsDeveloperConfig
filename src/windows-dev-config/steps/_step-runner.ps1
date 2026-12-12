@@ -27,6 +27,104 @@ $Script:DevConfigPhaseHeaderShown = $false
 $Script:DevConfigPhaseSteps       = $null
 # Notes collected during the run print with the final summary so they do not scroll away.
 $Script:DevConfigNotes            = @()
+# -Progress writes machine-readable events next to the run log; off by default.
+$Script:DevConfigProgress         = $false
+$Script:DevConfigProgressPath     = $null
+$Script:DevConfigRunId            = $null
+# Phase file base name, so step ids match the catalog's <phase>/<step> ids.
+$Script:DevConfigPhaseId          = ''
+
+# Shares read, write and delete so a reader polling the file never blocks the run, and retries
+# briefly when a reader opened it without sharing writes. Returns whether the bytes were written.
+function Write-DevConfigProgressBytes {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [IO.FileMode] $Mode,
+        [byte[]] $Bytes = @()
+    )
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            $stream = [IO.FileStream]::new($Path, $Mode, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete')
+            try {
+                $stream.Write($Bytes, 0, $Bytes.Length)
+            } finally {
+                $stream.Dispose()
+            }
+            return $true
+        } catch [IO.DirectoryNotFoundException] {
+            Write-Verbose "Could not write the progress file: $($_.Exception.Message)"
+            return $false
+        } catch [IO.IOException] {
+            # A sharing violation clears as soon as the reader closes the file.
+            Start-Sleep -Milliseconds (50 * $attempt)
+        } catch {
+            Write-Verbose "Could not write the progress file: $($_.Exception.Message)"
+            return $false
+        }
+    }
+    Write-Verbose "Could not write the progress file: $Path stayed locked."
+    return $false
+}
+
+# Truncates the file on a fresh run and appends after the reboot, like the run log.
+function Start-DevConfigProgress {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [switch] $Append
+    )
+    $mode = if ($Append) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }
+    $Script:DevConfigProgressPath = if (Write-DevConfigProgressBytes -Path $Path -Mode $mode) { $Path } else { $null }
+}
+
+# One JSON object per line. Writing progress never fails the run.
+function Write-DevConfigProgress {
+    param(
+        [Parameter(Mandatory)] [string] $Event,
+        [System.Collections.IDictionary] $Data = @{}
+    )
+    if (-not $Script:DevConfigProgressPath) {
+        return
+    }
+    $record = [ordered]@{
+        v     = 1
+        ts    = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
+        runId = $Script:DevConfigRunId
+        event = $Event
+    }
+    foreach ($key in $Data.Keys) {
+        $record[$key] = $Data[$key]
+    }
+    try {
+        $line = ($record | ConvertTo-Json -Compress -Depth 5) + "`n"
+        $null = Write-DevConfigProgressBytes -Path $Script:DevConfigProgressPath -Mode Append -Bytes ([Text.UTF8Encoding]::new($false).GetBytes($line))
+    } catch {
+        Write-Verbose "Could not write a progress event: $($_.Exception.Message)"
+    }
+}
+
+function Get-DevConfigStepId {
+    param(
+        [Parameter(Mandatory)] [string] $Name
+    )
+    if ($Script:DevConfigPhaseId) {
+        return "$Script:DevConfigPhaseId/$Name"
+    }
+    return $Name
+}
+
+# Generic .NET and PowerShell exceptions carry no useful HRESULT, so only specific ones are reported.
+function Get-DevConfigProgressFailure {
+    param(
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [ValidateSet('flagged', 'failed')] [string] $Status,
+        [Parameter(Mandatory)] [System.Exception] $Exception
+    )
+    $failure = [ordered]@{ id = $Id; status = $Status; message = $Exception.Message }
+    if ($Exception.HResult -notin @(0, -2146233088, -2146233087)) {
+        $failure['hresult'] = '0x{0:X8}' -f $Exception.HResult
+    }
+    return $failure
+}
 
 function Write-DevConfigPhaseHeader {
     param(
@@ -68,6 +166,7 @@ function Save-DevConfigTally {
             TalliedSteps     = $Script:DevConfigTalliedSteps
             WarnedSteps      = ($Script:DevConfigWarnedSteps -join ',')
             TerminalBackedUp = @($TerminalBackedUp)
+            RunId            = $Script:DevConfigRunId
         }
         $state | ConvertTo-Json -Compress | Set-Content -LiteralPath $Path -Encoding UTF8
     } catch {
@@ -108,6 +207,10 @@ function Restore-DevConfigTally {
             }
         }
         $Script:DevConfigTally.Warned = $Script:DevConfigWarnedSteps.Count
+        # Keep one progress run id across the reboot.
+        if ($saved.PSObject.Properties['RunId'] -and $saved.RunId -is [string] -and $saved.RunId -match '^[0-9a-f]{32}$') {
+            $Script:DevConfigRunId = $saved.RunId
+        }
     } catch {
         Write-Warning "Could not restore setup progress after reboot: $($_.Exception.Message)"
     } finally {
@@ -256,6 +359,9 @@ function Invoke-DevConfigSteps {
     $allAlreadyOk = -not ($checked | Where-Object { -not $_.AlreadyDone })
     if ($Script:DevConfigResumed -and $allAlreadyOk) {
         $Script:DevConfigSilentSkips += $checked.Count
+        foreach ($item in $checked) {
+            Write-DevConfigProgress -Event 'step.end' -Data ([ordered]@{ id = Get-DevConfigStepId -Name $item.Step.Name; status = 'alreadyOk' })
+        }
         return
     }
 
@@ -266,15 +372,18 @@ function Invoke-DevConfigSteps {
         $step     = $item.Step
         $stepArgs = $step.ArgumentList
         $label    = $step.Name.PadRight(22)
+        $stepId   = Get-DevConfigStepId -Name $step.Name
 
         if ($item.AlreadyDone) {
             Write-Host "  $Script:DevConfigCheckMark $label already OK" -ForegroundColor DarkGray
+            Write-DevConfigProgress -Event 'step.end' -Data ([ordered]@{ id = $stepId; status = 'alreadyOk' })
             continue
         }
 
         # Print before slow apply work so the console shows current progress.
         $what = if ($step.Description) { $step.Description } else { $step.Name }
         Write-Host "  -> $what..." -ForegroundColor DarkCyan
+        Write-DevConfigProgress -Event 'step.start' -Data ([ordered]@{ id = $stepId; title = $what })
 
         # BestEffort steps flag and continue instead of blocking the whole run.
         $Script:DevConfigStepUnverified = $null
@@ -282,17 +391,21 @@ function Invoke-DevConfigSteps {
             & $step.Apply @stepArgs
             if ($Script:DevConfigStepUnverified) {
                 Write-DevConfigStepFlag -Name $step.Name -Label $label -Message $Script:DevConfigStepUnverified
+                Write-DevConfigProgress -Event 'step.end' -Data ([ordered]@{ id = $stepId; status = 'flagged'; message = $Script:DevConfigStepUnverified })
             } elseif (-not [bool](& $step.Check @stepArgs)) {
                 throw "ran, but the follow-up check still says it isn't done."
             } else {
                 Set-DevConfigStepTally -Name $step.Name -State Done
                 Clear-DevConfigStepFlag -Name $step.Name
                 Write-Host "  $Script:DevConfigCheckMark $label done" -ForegroundColor Green
+                Write-DevConfigProgress -Event 'step.end' -Data ([ordered]@{ id = $stepId; status = 'changed' })
             }
         } catch {
             if ($step.BestEffort) {
                 Write-DevConfigStepFlag -Name $step.Name -Label $label -Message "$($_.Exception.Message) (best-effort step, continuing)"
+                Write-DevConfigProgress -Event 'step.end' -Data (Get-DevConfigProgressFailure -Id $stepId -Status flagged -Exception $_.Exception)
             } else {
+                Write-DevConfigProgress -Event 'step.end' -Data (Get-DevConfigProgressFailure -Id $stepId -Status failed -Exception $_.Exception)
                 throw
             }
         }

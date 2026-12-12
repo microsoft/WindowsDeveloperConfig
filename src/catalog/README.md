@@ -134,6 +134,55 @@ same AST reader. They share the preset items they reuse (for example
   review/run/resume revision enforcement, or semantic update execution is added.
   Those require a later planning/selection contract and signed implementation.
 
+## Run progress events (v1)
+
+`bootstrap.ps1 -Progress` (or `dev-config.ps1 -Progress`) makes a preset or workload run
+write machine-readable progress. It is opt-in and additive: the console text and the
+log stay as they are. `-Progress` cannot be combined with `-Scenario`.
+
+- **File**: `<workload>-progress.jsonl` next to `dev-config.ps1` and its
+  `<workload>-log.txt` (`%ProgramData%\CalmOS\devconfig-progress.jsonl` for presets).
+  The path isn't a parameter because the run is elevated. It writes only inside its
+  own install folder, which only Administrators and SYSTEM can write. A direct
+  `-AllowUnsigned` run from a folder other users can change prints a warning and
+  writes no progress. Runs started by `bootstrap.ps1` always install to a protected folder.
+- **Format**: UTF-8 without BOM, one JSON object per line (`\n`). A fresh run starts
+  a new file. After the WSL reboot the resumed run appends to it, like the log.
+  Read it as it grows: a line is complete once its `\n` is written. Open it with
+  `FileShare.ReadWrite` (and `Delete`) so the run can keep writing while you read.
+  The run retries a locked write briefly, then drops that event.
+- **Every event** has `v` (`1`), `ts` (UTC, `yyyy-MM-ddTHH:mm:ss.fffZ`), `runId`
+  (32 hex characters, the same before and after the reboot) and `event`.
+
+| `event` | Extra fields | When |
+| --- | --- | --- |
+| `run.start` | `action`, `workload`, `phaseCount` | The elevated worker starts a fresh run. |
+| `run.resume` | `action`, `workload`, `phaseCount` | The run continues after the reboot. |
+| `phase.start` | `index` (1-based), `count`, `id` (phase file name, such as `registry-system`), `title` | Before each phase. |
+| `step.start` | `id`, `title` | Before a step that isn't already done is applied (the console's `->` line). |
+| `step.end` | `id`, `status`, optional `message`, optional `hresult` | Each step's result. |
+| `reboot.pending` | `reason` (`wsl`) | The resume task is registered and the PC is about to restart. No `run.end` follows until the resumed run. |
+| `run.end` | `status` (`completed` or `failed`), `exitCode`, `changed`, `alreadyOk`, `flagged`, optional `message` | The run finished or stopped. Counts are the console summary's and include steps before the reboot. |
+
+`status` is `alreadyOk`, `changed`, `flagged` (best-effort or unconfirmed; the run
+continues) or `failed` (the run stops). `hresult` (`0x` plus 8 hex digits) is only
+present when the failure carried a specific one. Step `id` is `<phase>/<step>`, the same
+id the [`catalog/` v1](../../catalog/README.md) uses for settings and steps. Package
+steps are `packages/<name>`, where `<name>` is the catalog package's `name`. Uninstall
+uses the cleanup step names: `packages/<name>Cleanup` for a package (except
+`packages/UvCleanup` for `UV` and `packages/NvmCleanup` for `nvmForNode`), `<phase>/<name>Reset`
+for a setting, and the catalog's `uninstallSteps[].id` for the rest. After the
+reboot a phase whose steps are all done prints one summary line on the console, but
+still reports a `step.end` with `alreadyOk` for each step. If the saved run state is
+missing after the reboot, the resumed run starts a new file with a new `runId`,
+beginning with `run.resume`.
+
+Compatibility: within `v: 1`, changes are additive only. New events and new optional
+fields may appear, so ignore ones you don't know. Existing fields keep their names,
+types and meaning. Anything else is `v: 2`. Treat `message` and `title` as untrusted
+display text. The signed release carries `-Progress` only after these scripts are signed
+and published. Until then the catalog's `bootstrap.parameters` doesn't list it.
+
 ## Regenerate and check
 
 ```powershell

@@ -14,6 +14,8 @@ param(
     [switch] $Resumed,
     [switch] $AllowUnsigned,
     [switch] $ApplyTerminalFont,
+    # Writes <workload>-progress.jsonl (JSON Lines) next to the run log; see src/catalog/README.md.
+    [switch] $Progress,
     [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
     [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig'
 )
@@ -62,6 +64,7 @@ try {
 . (Join-Path $stepsDir '_workload.ps1')
 
 $Script:DevConfigAllowUnsigned = [bool]$AllowUnsigned
+$Script:DevConfigProgress = [bool]$Progress -and -not $ApplyTerminalFont
 if ($ApplyTerminalFont) {
     . (Join-Path $stepsDir 'fonts.ps1')
     $pendingPath = Get-DevConfigPendingTerminalFontPath
@@ -104,13 +107,13 @@ $workloadName = $definition['Name']
 # TLS is configured before any download step runs.
 Enable-DevConfigModernTls
 
-Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Script:DevConfigProgress -Action $Action -Workload $Workload
 
 if ($Action -eq 'Uninstall') {
-    Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -Workload $Workload
+    Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -Progress:$Script:DevConfigProgress -Workload $Workload
 } else {
     # WinGet module behavior is more consistent in PowerShell 7 than in Windows PowerShell 5.1.
-    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Script:DevConfigProgress -Action $Action -Workload $Workload
 }
 
 # The lock starts after relaunches so the worker process owns the log file.
@@ -135,6 +138,26 @@ if ($Script:DevConfigResumed) {
     Restore-DevConfigTally -Path (Get-DevConfigTallyPath -Directory $PSScriptRoot)
 }
 $phases = @($definition['Phases'])
+
+if ($Script:DevConfigProgress -and $AllowUnsigned) {
+    # Signed runs already checked this tree; an unsigned checkout may let other users plant links here.
+    try {
+        Assert-DevConfigProtectedTree -Directory $PSScriptRoot
+    } catch {
+        Write-Warning "Progress events are off because this folder isn't protected: $($_.Exception.Message)"
+        $Script:DevConfigProgress = $false
+    }
+}
+if ($Script:DevConfigProgress) {
+    # Append after the reboot only when the saved run id came back, so one file never mixes runs.
+    $continueProgress = $Script:DevConfigResumed -and [bool]$Script:DevConfigRunId
+    if (-not $Script:DevConfigRunId) {
+        $Script:DevConfigRunId = [guid]::NewGuid().ToString('N')
+    }
+    Start-DevConfigProgress -Path (Join-Path $PSScriptRoot "$Workload-progress.jsonl") -Append:$continueProgress
+    $runEvent = if ($Script:DevConfigResumed) { 'run.resume' } else { 'run.start' }
+    Write-DevConfigProgress -Event $runEvent -Data ([ordered]@{ action = $Action; workload = $Workload; phaseCount = $phases.Count })
+}
 
 $operation = if ($Action -eq 'Uninstall') { 'cleanup' } else { 'setup' }
 Write-Host ''
@@ -174,12 +197,15 @@ try {
         $Script:DevConfigPhaseTotal       = $phases.Count
         $Script:DevConfigPhaseTitle       = $phase.Title
         $Script:DevConfigPhaseHeaderShown = $false
+        $Script:DevConfigPhaseId          = [IO.Path]::GetFileNameWithoutExtension($phase.File)
+        Write-DevConfigProgress -Event 'phase.start' -Data ([ordered]@{ index = $phaseIndex; count = $phases.Count; id = $Script:DevConfigPhaseId; title = $phase.Title })
 
         Invoke-DevConfigWorkloadPhase -Phase $phase -OrchestratorPath $PSCommandPath
 
         # New tool locations are visible in this process only after PATH is refreshed.
         Update-DevConfigSessionPath
     }
+    $Script:DevConfigPhaseId = ''
 
     Show-DevConfigSilentSkipSummary
     Write-Host ''
@@ -222,6 +248,18 @@ $logPath = Get-DevConfigLogPath
 if ($logPath) {
     Write-Host "  Full log: $logPath" -ForegroundColor DarkGray
 }
+
+$runEnd = [ordered]@{
+    status    = if ($failure) { 'failed' } else { 'completed' }
+    exitCode  = if ($failure) { 1 } else { 0 }
+    changed   = $Script:DevConfigTally.Done
+    alreadyOk = $Script:DevConfigTally.AlreadyOk
+    flagged   = $Script:DevConfigTally.Warned
+}
+if ($failure) {
+    $runEnd['message'] = $failure.Exception.Message
+}
+Write-DevConfigProgress -Event 'run.end' -Data $runEnd
 
 # Close the log before releasing the lock so another run can start while this window waits.
 Stop-DevConfigLog
