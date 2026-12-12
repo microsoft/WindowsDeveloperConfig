@@ -53,6 +53,7 @@ param(
     [switch] $RequireTriton,
     [switch] $PlanOnly,
     [string] $ReportRoot,
+    [switch] $NoWait,
     [string[]] $Skip,
     [switch] $RestartWhenNeeded,
     [switch] $NoRestart
@@ -73,6 +74,7 @@ function Invoke-CalmOsBootstrap {
         [switch] $RequireTriton,
         [switch] $PlanOnly,
         [string] $ReportRoot,
+        [switch] $NoWait,
         [string[]] $Skip,
         [switch] $RestartWhenNeeded,
         [switch] $NoRestart
@@ -206,6 +208,9 @@ function Invoke-CalmOsBootstrap {
     if ($Scenario -and $Workload -ne 'devconfig') {
         throw '-Workload cannot be combined with -Scenario.'
     }
+    if ($Scenario -and $NoWait) {
+        throw '-NoWait applies to -Action and -Workload runs and cannot be combined with -Scenario.'
+    }
     if ($Scenario -and $Scenario -ne 'local-ai' -and $AiRuntime -ne 'None') {
         throw '-AiRuntime requires -Scenario local-ai.'
     }
@@ -296,6 +301,7 @@ function Invoke-CalmOsBootstrap {
             [ValidateSet('None', 'LlamaCpp', 'Ollama', 'Foundry')] [string] $AiRuntime = 'None',
             [switch] $RequireTriton,
             [switch] $PlanOnly,
+            [switch] $NoWait,
             [string] $ReportRoot,
             [string] $ElevationErrorPath,
             [string[]] $Skip,
@@ -316,6 +322,7 @@ function Invoke-CalmOsBootstrap {
                 [ValidateSet('None', 'LlamaCpp', 'Ollama', 'Foundry')] [string] $AiRuntime = 'None',
                 [switch] $RequireTriton,
                 [switch] $PlanOnly,
+                [switch] $NoWait,
                 [string] $ReportRoot,
                 [string] $ElevationErrorPath,
                 [string[]] $Skip,
@@ -396,6 +403,7 @@ function Invoke-CalmOsBootstrap {
             }
             if ($AllowUnsigned) { $arguments += '-AllowUnsigned' }
             if ($NoLaunch) { $arguments += '-NoLaunch' }
+            if ($NoWait) { $arguments += '-NoWait' }
             & (Join-Path $PSHOME $shellName) @arguments
             # 3010 means setup worked but Windows needs a restart; pass it on instead of reporting a failure.
             if ($LASTEXITCODE -eq 3010 -and -not $Scenario) {
@@ -433,6 +441,7 @@ function Invoke-CalmOsBootstrap {
         }
         if ($AllowUnsigned) { $command += ' -AllowUnsigned' }
         if ($NoLaunch) { $command += ' -NoLaunch' }
+        if ($NoWait) { $command += ' -NoWait' }
         # Start-Process joins arguments; Windows quoting keeps the command intact.
         return '"' + [regex]::Replace($command, '(\\*)"', '$1$1\"') + '"'
     }
@@ -516,7 +525,7 @@ function Invoke-CalmOsBootstrap {
         } else { '' }
         $command = Get-CalmOsElevationCommand -Ref $Ref -InstallRoot $InstallRoot -AllowUnsigned:$AllowUnsigned -NoLaunch:$NoLaunch `
             -Action $Action -Workload $Workload -Scenario $Scenario -AiBackend $AiBackend -AiRuntime $AiRuntime `
-            -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot `
+            -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot -NoWait:$NoWait `
             -ElevationErrorPath $elevationErrorPath -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
         Write-Host 'Setup needs Administrator rights (a UAC prompt will appear)...' -ForegroundColor Yellow
         # AI runtimes can outlive setup; workstation actions still wait for the process tree.
@@ -554,7 +563,7 @@ function Invoke-CalmOsBootstrap {
                 Write-Host "Scenario files are ready at $scenarioTarget." -ForegroundColor Cyan
             } else {
                 $escapedTarget = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent((Join-Path $InstallRoot 'dev-config.ps1'))
-                Write-Host "Run when ready: & '$escapedShell' $($arguments -join ' ') -File '$escapedTarget' -Action $Action$workloadSuffix$skipSuffix$restartSuffix$(if ($AllowUnsigned) { ' -AllowUnsigned' })"
+                Write-Host "Run when ready: & '$escapedShell' $($arguments -join ' ') -File '$escapedTarget' -Action $Action$workloadSuffix$skipSuffix$restartSuffix$(if ($AllowUnsigned) { ' -AllowUnsigned' })$(if ($NoWait) { ' -NoWait' })"
             }
         }
         return
@@ -719,6 +728,7 @@ function Invoke-CalmOsBootstrap {
             $escapedTarget = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($target)
             $command = "& '$escapedShell' $($arguments -join ' ') -File '$escapedTarget' -Action $Action$workloadSuffix$skipSuffix$restartSuffix"
             if ($AllowUnsigned) { $command += ' -AllowUnsigned' }
+            if ($NoWait) { $command += ' -NoWait' }
             Write-Host "Run when ready: $command" -ForegroundColor Cyan
             return
         }
@@ -730,6 +740,7 @@ function Invoke-CalmOsBootstrap {
         if ($RestartWhenNeeded) { $arguments += '-RestartWhenNeeded' }
         if ($NoRestart) { $arguments += '-NoRestart' }
         if ($AllowUnsigned) { $arguments += '-AllowUnsigned' }
+        if ($NoWait) { $arguments += '-NoWait' }
         $start = @{ FilePath = $shell; ArgumentList = $arguments; Wait = $true; PassThru = $true }
         if ($Action -ne 'Uninstall') { $start.NoNewWindow = $true }
         $proc = Start-Process @start
