@@ -303,7 +303,7 @@ try {
             $acl = Get-Acl -LiteralPath $stuckDir; $acl.AddAccessRule($denyFolder); Set-Acl -LiteralPath $stuckDir -AclObject $acl
             $message = ''
             try { Invoke-DevConfigUserUvFile -Remove | Out-Null } catch { $message = $_.Exception.Message }
-            Assert ($message -like "*$(Join-Path $env:LOCALAPPDATA 'uv')*denied*") "A stuck AppData file must be reported: $message"
+            Assert ($message -like "*failed (2)*$(Join-Path $env:LOCALAPPDATA 'uv')*") "A stuck AppData file must be reported: $message"
             Assert (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'uv\b.txt'))) 'The rest of the AppData folder must still be removed.'
             Assert ([IO.File]::Exists((Join-Path $userBin 'uv.cmd'))) 'Only the uv programs and folders may be deleted.'
 
