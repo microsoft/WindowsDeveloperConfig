@@ -533,6 +533,7 @@ function Get-DevConfigRelaunchArguments {
         [switch] $AllowUnsigned,
         [switch] $RequestElevation,
         [switch] $ApplyTerminalFont,
+        [switch] $Progress,
         [switch] $NoWait,
         [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
@@ -570,6 +571,9 @@ function Get-DevConfigRelaunchArguments {
         if ($NoRestart) {
             $arguments += '-NoRestart'
         }
+        if ($Progress) {
+            $arguments += '-Progress'
+        }
         if ($NoWait) {
             $arguments += '-NoWait'
         }
@@ -586,6 +590,7 @@ function Invoke-DevConfigElevate {
         [switch] $NoElevate,
         [switch] $Resumed,
         [switch] $AllowUnsigned,
+        [switch] $Progress,
         [switch] $NoWait,
         [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
@@ -610,7 +615,7 @@ function Invoke-DevConfigElevate {
         Get-DevConfigShellExe
     }
     # Preserve -Resumed so the elevated process continues after the WSL reboot.
-    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Progress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
     try {
         $proc = Start-Process -FilePath $shell -ArgumentList $relaunchArgs -Verb RunAs -Wait -PassThru
     } catch {
