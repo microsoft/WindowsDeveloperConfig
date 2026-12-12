@@ -22,7 +22,7 @@
     "reason": "Prototype descriptions only. No selection, planning, native apply, or resume contract is exported; signed release behavior remains in catalog/ v1."
   },
   "notes": [
-    "one reboot expected along the way",
+    "WSL may ask for one restart",
     "A few Explorer and taskbar changes appear once you sign out and back in.",
     "Item order is display order, not an execution or dependency plan.",
     "Effects are not guaranteed exhaustive; registry entries can overlap script steps.",
@@ -187,250 +187,12 @@
   ],
   "workloads": [
     {
-      "id": "typescript",
-      "title": "TypeScript",
-      "description": "PowerShell 7, Node.js LTS, and the global TypeScript compiler",
-      "kind": "engine",
-      "category": "developer",
-      "order": 0,
-      "minimumOSVersion": null,
-      "setupNote": null,
-      "uninstallWarning": null,
-      "notes": [
-        "Open a new terminal so node, npm, and tsc are on PATH.",
-        "Compile a file with: tsc hello.ts"
-      ],
-      "phases": [
-        {
-          "groupId": "prerequisites",
-          "title": "Getting ready"
-        },
-        {
-          "groupId": "packages",
-          "title": "Packages"
-        },
-        {
-          "groupId": "typescript",
-          "title": "TypeScript"
-        }
-      ],
-      "itemIds": [
-        "prerequisites/PowerShell7",
-        "prerequisites/WinGet",
-        "packages/NodeJS",
-        "typescript/TypeScriptCompiler"
-      ],
-      "requiredCapabilities": [
-        "script.step/1",
-        "package.winget/2"
-      ],
-      "scriptArguments": {
-        "Workload": "typescript",
-        "Action": "Full"
-      },
-      "oneLiner": "irm https://aka.ms/devconfig/typescript/setup.ps1 | iex",
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/typescript.ps1",
-      "runtimes": [],
-      "variants": []
-    },
-    {
-      "id": "java",
-      "title": "Java",
-      "description": "PowerShell 7 and Microsoft Build of OpenJDK 25 LTS",
-      "kind": "engine",
-      "category": "developer",
-      "order": 1,
-      "minimumOSVersion": null,
-      "setupNote": null,
-      "uninstallWarning": null,
-      "notes": [
-        "Open a new terminal so java and javac are on PATH.",
-        "Run a source file with: java Hello.java"
-      ],
-      "phases": [
-        {
-          "groupId": "prerequisites",
-          "title": "Getting ready"
-        },
-        {
-          "groupId": "packages",
-          "title": "Packages"
-        }
-      ],
-      "itemIds": [
-        "prerequisites/PowerShell7",
-        "prerequisites/WinGet",
-        "packages/Java"
-      ],
-      "requiredCapabilities": [
-        "script.step/1",
-        "package.winget/2"
-      ],
-      "scriptArguments": {
-        "Workload": "java",
-        "Action": "Full"
-      },
-      "oneLiner": "irm https://aka.ms/devconfig/java/setup.ps1 | iex",
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/java.ps1",
-      "runtimes": [],
-      "variants": []
-    },
-    {
-      "id": "python",
-      "title": "Python",
-      "description": "PowerShell 7, Python 3.14, and uv",
-      "kind": "engine",
-      "category": "developer",
-      "order": 2,
-      "minimumOSVersion": null,
-      "setupNote": null,
-      "uninstallWarning": null,
-      "notes": [
-        "Open a new terminal so python, pip, and uv are on PATH.",
-        "Create a project with: uv init"
-      ],
-      "phases": [
-        {
-          "groupId": "prerequisites",
-          "title": "Getting ready"
-        },
-        {
-          "groupId": "packages",
-          "title": "Packages"
-        }
-      ],
-      "itemIds": [
-        "prerequisites/PowerShell7",
-        "prerequisites/WinGet",
-        "packages/Python",
-        "packages/UV"
-      ],
-      "requiredCapabilities": [
-        "script.step/1",
-        "package.winget/2"
-      ],
-      "scriptArguments": {
-        "Workload": "python",
-        "Action": "Full"
-      },
-      "oneLiner": "irm https://aka.ms/devconfig/python/setup.ps1 | iex",
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/python.ps1",
-      "runtimes": [],
-      "variants": []
-    },
-    {
-      "id": "sql",
-      "title": "SQL Developer",
-      "description": "PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects",
-      "kind": "engine",
-      "category": "developer",
-      "order": 3,
-      "minimumOSVersion": null,
-      "setupNote": null,
-      "uninstallWarning": null,
-      "notes": [
-        "Open a new terminal so sqlcmd is on PATH.",
-        "Connect to a local server with: sqlcmd -S localhost -E"
-      ],
-      "phases": [
-        {
-          "groupId": "prerequisites",
-          "title": "Getting ready"
-        },
-        {
-          "groupId": "packages",
-          "title": "Packages"
-        },
-        {
-          "groupId": "vscode-extensions",
-          "title": "VS Code extensions"
-        }
-      ],
-      "itemIds": [
-        "prerequisites/PowerShell7",
-        "prerequisites/WinGet",
-        "packages/PowerShell",
-        "packages/VSCode",
-        "packages/Sqlcmd",
-        "packages/SQLServerDeveloper",
-        "packages/SSMS",
-        "workloads/sql/vscode-extensions/VSCodeExtensions"
-      ],
-      "requiredCapabilities": [
-        "script.step/1",
-        "package.winget/2",
-        "vscode.extensions/1"
-      ],
-      "scriptArguments": {
-        "Workload": "sql",
-        "Action": "Full"
-      },
-      "oneLiner": "irm https://aka.ms/devconfig/sql/setup.ps1 | iex",
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/sql.ps1",
-      "runtimes": [],
-      "variants": []
-    },
-    {
-      "id": "powershell",
-      "title": "PowerShell",
-      "description": "PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings",
-      "kind": "engine",
-      "category": "developer",
-      "order": 4,
-      "minimumOSVersion": null,
-      "setupNote": null,
-      "uninstallWarning": null,
-      "notes": [
-        "Open a new terminal so pwsh is on PATH.",
-        "Start PowerShell with: pwsh"
-      ],
-      "phases": [
-        {
-          "groupId": "prerequisites",
-          "title": "Getting ready"
-        },
-        {
-          "groupId": "packages",
-          "title": "Packages"
-        },
-        {
-          "groupId": "vscode-extensions",
-          "title": "VS Code extensions"
-        },
-        {
-          "groupId": "powershell-analyzer",
-          "title": "PSScriptAnalyzer settings"
-        }
-      ],
-      "itemIds": [
-        "prerequisites/PowerShell7",
-        "prerequisites/WinGet",
-        "packages/PowerShell",
-        "packages/VSCode",
-        "workloads/powershell/vscode-extensions/VSCodeExtensions",
-        "powershell-analyzer/PowerShellAnalyzerSettings"
-      ],
-      "requiredCapabilities": [
-        "script.step/1",
-        "package.winget/2",
-        "vscode.extensions/1"
-      ],
-      "scriptArguments": {
-        "Workload": "powershell",
-        "Action": "Full"
-      },
-      "oneLiner": "irm https://aka.ms/devconfig/powershell/setup.ps1 | iex",
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/powershell.ps1",
-      "runtimes": [],
-      "variants": []
-    },
-    {
       "id": "winui",
       "title": "WinUI 3",
       "description": "Developer Mode, PowerShell 7, .NET SDK 10, Windows App CLI, Visual Studio Community 2026 with the .NET desktop and WinUI workloads, and the WinUI dotnet new templates",
       "kind": "engine",
       "category": "developer",
-      "order": 5,
+      "order": 0,
       "minimumOSVersion": {
         "alternatives": [
           {
@@ -503,7 +265,7 @@
       "description": "Developer Mode, PowerShell 7, .NET SDK 10, and Visual Studio Community 2026 with the .NET desktop workload",
       "kind": "engine",
       "category": "developer",
-      "order": 6,
+      "order": 1,
       "minimumOSVersion": {
         "alternatives": [
           {
@@ -570,7 +332,7 @@
       "description": "Developer Mode, PowerShell 7, .NET SDK 10, and the Windows App Development CLI",
       "kind": "engine",
       "category": "developer",
-      "order": 7,
+      "order": 2,
       "minimumOSVersion": {
         "alternatives": [
           {
@@ -626,7 +388,7 @@
       "description": "Developer Mode, PowerShell 7, and .NET SDK 10",
       "kind": "engine",
       "category": "developer",
-      "order": 8,
+      "order": 3,
       "minimumOSVersion": null,
       "setupNote": null,
       "uninstallWarning": null,
@@ -675,7 +437,7 @@
       "description": "PowerShell 7 and Go",
       "kind": "engine",
       "category": "developer",
-      "order": 9,
+      "order": 4,
       "minimumOSVersion": null,
       "setupNote": null,
       "uninstallWarning": null,
@@ -713,12 +475,195 @@
       "variants": []
     },
     {
+      "id": "java",
+      "title": "Java",
+      "description": "PowerShell 7 and Microsoft Build of OpenJDK 25 LTS",
+      "kind": "engine",
+      "category": "developer",
+      "order": 5,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so java and javac are on PATH.",
+        "Run a source file with: java Hello.java"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/Java"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/2"
+      ],
+      "scriptArguments": {
+        "Workload": "java",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/java/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/java.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "php",
+      "title": "PHP",
+      "description": "PowerShell 7, the Visual C++ Redistributable, and PHP",
+      "kind": "engine",
+      "category": "developer",
+      "order": 6,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so php is on PATH.",
+        "Run a script with: php -S localhost:8000, or php yourscript.php"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/VCRedist",
+        "packages/Php"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/2"
+      ],
+      "scriptArguments": {
+        "Workload": "php",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/php/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/php.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "powershell",
+      "title": "PowerShell",
+      "description": "PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings",
+      "kind": "engine",
+      "category": "developer",
+      "order": 7,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so pwsh is on PATH.",
+        "Start PowerShell with: pwsh"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "vscode-extensions",
+          "title": "VS Code extensions"
+        },
+        {
+          "groupId": "powershell-analyzer",
+          "title": "PSScriptAnalyzer settings"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/PowerShell",
+        "packages/VSCode",
+        "workloads/powershell/vscode-extensions/VSCodeExtensions",
+        "powershell-analyzer/PowerShellAnalyzerSettings"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/2",
+        "vscode.extensions/1"
+      ],
+      "scriptArguments": {
+        "Workload": "powershell",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/powershell/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/powershell.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "python",
+      "title": "Python",
+      "description": "PowerShell 7, Python 3.14, and uv",
+      "kind": "engine",
+      "category": "developer",
+      "order": 8,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so python, pip, and uv are on PATH.",
+        "Create a project with: uv init"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/Python",
+        "packages/UV"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/2"
+      ],
+      "scriptArguments": {
+        "Workload": "python",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/python/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/python.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
       "id": "rust",
       "title": "Rust",
       "description": "PowerShell 7, rustup, the stable toolchain, and Visual Studio Community 2026 with the C++ workload, MSVC build tools, and Windows 11 SDK (for the MSVC linker)",
       "kind": "engine",
       "category": "developer",
-      "order": 10,
+      "order": 9,
       "minimumOSVersion": null,
       "setupNote": "Visual Studio is a multi-GB download",
       "uninstallWarning": null,
@@ -768,18 +713,18 @@
       "variants": []
     },
     {
-      "id": "php",
-      "title": "PHP",
-      "description": "PowerShell 7, the Visual C++ Redistributable, and PHP",
+      "id": "sql",
+      "title": "SQL Developer",
+      "description": "PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects",
       "kind": "engine",
       "category": "developer",
-      "order": 11,
+      "order": 10,
       "minimumOSVersion": null,
       "setupNote": null,
       "uninstallWarning": null,
       "notes": [
-        "Open a new terminal so php is on PATH.",
-        "Run a script with: php -S localhost:8000, or php yourscript.php"
+        "Open a new terminal so sqlcmd is on PATH.",
+        "Connect to a local server with: sqlcmd -S localhost -E"
       ],
       "phases": [
         {
@@ -789,25 +734,80 @@
         {
           "groupId": "packages",
           "title": "Packages"
+        },
+        {
+          "groupId": "vscode-extensions",
+          "title": "VS Code extensions"
         }
       ],
       "itemIds": [
         "prerequisites/PowerShell7",
         "prerequisites/WinGet",
         "packages/PowerShell",
-        "packages/VCRedist",
-        "packages/Php"
+        "packages/VSCode",
+        "packages/Sqlcmd",
+        "packages/SQLServerDeveloper",
+        "packages/SSMS",
+        "workloads/sql/vscode-extensions/VSCodeExtensions"
+      ],
+      "requiredCapabilities": [
+        "script.step/1",
+        "package.winget/2",
+        "vscode.extensions/1"
+      ],
+      "scriptArguments": {
+        "Workload": "sql",
+        "Action": "Full"
+      },
+      "oneLiner": "irm https://aka.ms/devconfig/sql/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/sql.ps1",
+      "runtimes": [],
+      "variants": []
+    },
+    {
+      "id": "typescript",
+      "title": "TypeScript",
+      "description": "PowerShell 7, Node.js LTS, and the global TypeScript compiler",
+      "kind": "engine",
+      "category": "developer",
+      "order": 11,
+      "minimumOSVersion": null,
+      "setupNote": null,
+      "uninstallWarning": null,
+      "notes": [
+        "Open a new terminal so node, npm, and tsc are on PATH.",
+        "Compile a file with: tsc hello.ts"
+      ],
+      "phases": [
+        {
+          "groupId": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "groupId": "packages",
+          "title": "Packages"
+        },
+        {
+          "groupId": "typescript",
+          "title": "TypeScript"
+        }
+      ],
+      "itemIds": [
+        "prerequisites/PowerShell7",
+        "prerequisites/WinGet",
+        "packages/NodeJS",
+        "typescript/TypeScriptCompiler"
       ],
       "requiredCapabilities": [
         "script.step/1",
         "package.winget/2"
       ],
       "scriptArguments": {
-        "Workload": "php",
+        "Workload": "typescript",
         "Action": "Full"
       },
-      "oneLiner": "irm https://aka.ms/devconfig/php/setup.ps1 | iex",
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/php.ps1",
+      "oneLiner": "irm https://aka.ms/devconfig/typescript/setup.ps1 | iex",
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/workloads/typescript.ps1",
       "runtimes": [],
       "variants": []
     },
@@ -1757,8 +1757,8 @@
       "order": 10
     },
     {
-      "id": "typescript",
-      "title": "TypeScript",
+      "id": "visual-studio",
+      "title": "Visual Studio workloads",
       "titleWhenStandard": null,
       "order": 11
     },
@@ -1775,14 +1775,14 @@
       "order": 13
     },
     {
-      "id": "visual-studio",
-      "title": "Visual Studio workloads",
+      "id": "rust-toolchain",
+      "title": "Rust toolchain",
       "titleWhenStandard": null,
       "order": 14
     },
     {
-      "id": "rust-toolchain",
-      "title": "Rust toolchain",
+      "id": "typescript",
+      "title": "TypeScript",
       "titleWhenStandard": null,
       "order": 15
     },
@@ -1841,7 +1841,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L190-L195"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L328-L333"
     },
     {
       "id": "packages/IntelligentTerminal",
@@ -1885,7 +1885,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L196-L201"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L334-L339"
     },
     {
       "id": "packages/PowerShell",
@@ -1938,7 +1938,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L202-L207"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L340-L347"
     },
     {
       "id": "packages/Git",
@@ -1991,7 +1991,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L208-L214"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L348-L354"
     },
     {
       "id": "packages/GitHubCLI",
@@ -2044,7 +2044,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L215-L220"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L355-L360"
     },
     {
       "id": "packages/AzureCLI",
@@ -2097,7 +2097,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L221-L226"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L361-L366"
     },
     {
       "id": "packages/GitHubCopilot",
@@ -2146,7 +2146,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L227-L233"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L367-L373"
     },
     {
       "id": "packages/VSCode",
@@ -2200,7 +2200,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L234-L241"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L374-L381"
     },
     {
       "id": "packages/DotnetSdk",
@@ -2253,7 +2253,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L242-L248"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L382-L388"
     },
     {
       "id": "packages/Python",
@@ -2305,7 +2305,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L249-L258"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L389-L398"
     },
     {
       "id": "packages/VCRedist",
@@ -2356,7 +2356,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L259-L264"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L399-L406"
     },
     {
       "id": "packages/UV",
@@ -2406,7 +2406,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L265-L270"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L407-L412"
     },
     {
       "id": "packages/NodeJS",
@@ -2459,7 +2459,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L271-L277"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L413-L419"
     },
     {
       "id": "packages/nvmForNode",
@@ -2511,7 +2511,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L278-L283"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L420-L425"
     },
     {
       "id": "packages/Coreutils",
@@ -2561,7 +2561,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L284-L289"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L426-L431"
     },
     {
       "id": "packages/OhMyPosh",
@@ -2610,7 +2610,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L296-L301"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L438-L443"
     },
     {
       "id": "packages/winappCli",
@@ -2659,7 +2659,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L308-L313"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L450-L455"
     },
     {
       "id": "packages/PowerToys",
@@ -2710,7 +2710,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L350-L365"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L492-L507"
     },
     {
       "id": "registry-system/Sudo",
@@ -2945,7 +2945,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L86-L93"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L101-L108"
     },
     {
       "id": "registry-explorer/ShowHiddenFiles",
@@ -2992,7 +2992,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L94-L101"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L109-L116"
     },
     {
       "id": "registry-explorer/FullPathTitlebar",
@@ -3039,7 +3039,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L102-L109"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L117-L124"
     },
     {
       "id": "registry-explorer/OpenThisPC",
@@ -3086,7 +3086,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L110-L116"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L125-L131"
     },
     {
       "id": "registry-explorer/FrequentFolders",
@@ -3133,7 +3133,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L117-L123"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L132-L138"
     },
     {
       "id": "registry-explorer/FrequentFiles",
@@ -3180,7 +3180,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L124-L130"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L139-L145"
     },
     {
       "id": "registry-explorer/RecommendedFiles",
@@ -3227,7 +3227,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L131-L137"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L146-L152"
     },
     {
       "id": "registry-explorer/TipsOff",
@@ -3274,7 +3274,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L138-L144"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L153-L159"
     },
     {
       "id": "registry-explorer/DetailsContainer",
@@ -3321,7 +3321,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L145-L152"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-explorer.ps1#L160-L167"
     },
     {
       "id": "registry-taskbar-search/DoNotDisturb",
@@ -3961,7 +3961,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L357-L363"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L499-L505"
     },
     {
       "id": "prerequisites/PowerShell7",
@@ -3999,7 +3999,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/prerequisites.ps1#L32-L34"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/prerequisites.ps1#L26-L29"
     },
     {
       "id": "prerequisites/WinGet",
@@ -4037,7 +4037,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/prerequisites.ps1#L35-L37"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/prerequisites.ps1#L30-L32"
     },
     {
       "id": "fonts/CascadiaFonts",
@@ -4151,7 +4151,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L88-L90"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L103-L107"
     },
     {
       "id": "terminal/Ps7DefaultProfile",
@@ -4189,7 +4189,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L91-L93"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/terminal.ps1#L108-L110"
     },
     {
       "id": "powershell-profile/OhMyPoshProfile",
@@ -4227,7 +4227,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/powershell-profile.ps1#L169-L171"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/powershell-profile.ps1#L170-L172"
     },
     {
       "id": "copilot/GitHubCopilotProfile",
@@ -4417,7 +4417,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L311-L314"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L325-L327"
     },
     {
       "id": "wsl/WslUbuntu",
@@ -4455,383 +4455,14 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L315-L317"
-    },
-    {
-      "id": "typescript/TypeScriptCompiler",
-      "title": "Install the TypeScript compiler globally with npm.",
-      "description": "Install the TypeScript compiler globally with npm.",
-      "groupId": "typescript",
-      "order": 58,
-      "handler": "script.step/1",
-      "requiredCapabilities": [
-        "script.step/1"
-      ],
-      "effect": {
-        "kind": "script.step",
-        "name": "TypeScriptCompiler"
-      },
-      "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/typescript.ps1#L32-L34"
-    },
-    {
-      "id": "packages/Java",
-      "title": "Microsoft Build of OpenJDK 25",
-      "description": "Install or upgrade Microsoft Build of OpenJDK 25; package-specific setup may also run.",
-      "groupId": "packages",
-      "order": 59,
-      "handler": "package.winget/2",
-      "requiredCapabilities": [
-        "package.winget/2"
-      ],
-      "effect": {
-        "kind": "package.winget",
-        "intent": "install-or-upgrade",
-        "alternatives": [
-          {
-            "id": "Microsoft.OpenJDK.25",
-            "conditionText": "",
-            "detect": {
-              "commands": [
-                "java.exe"
-              ]
-            }
-          }
-        ]
-      },
-      "detection": {
-        "status": "hints",
-        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L320-L325"
-    },
-    {
-      "id": "packages/Sqlcmd",
-      "title": "sqlcmd",
-      "description": "Install or upgrade sqlcmd; package-specific setup may also run.",
-      "groupId": "packages",
-      "order": 60,
-      "handler": "package.winget/2",
-      "requiredCapabilities": [
-        "package.winget/2"
-      ],
-      "effect": {
-        "kind": "package.winget",
-        "intent": "install-or-upgrade",
-        "alternatives": [
-          {
-            "id": "Microsoft.Sqlcmd",
-            "conditionText": "",
-            "detect": {
-              "commands": [
-                "sqlcmd.exe"
-              ],
-              "paths": [
-                "%ProgramFiles%\\SqlCmd\\sqlcmd.exe"
-              ]
-            }
-          }
-        ]
-      },
-      "detection": {
-        "status": "hints",
-        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L326-L331"
-    },
-    {
-      "id": "packages/SQLServerDeveloper",
-      "title": "SQL Server 2025 Developer",
-      "description": "Install or upgrade SQL Server 2025 Developer; package-specific setup may also run.",
-      "groupId": "packages",
-      "order": 61,
-      "handler": "package.winget/2",
-      "requiredCapabilities": [
-        "package.winget/2"
-      ],
-      "effect": {
-        "kind": "package.winget",
-        "intent": "install-or-upgrade",
-        "alternatives": [
-          {
-            "id": "Microsoft.SQLServer.2025.Developer",
-            "conditionText": ""
-          }
-        ]
-      },
-      "detection": {
-        "status": "unknown",
-        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L332-L340"
-    },
-    {
-      "id": "packages/SSMS",
-      "title": "SQL Server Management Studio 22",
-      "description": "Install or upgrade SQL Server Management Studio 22; package-specific setup may also run.",
-      "groupId": "packages",
-      "order": 62,
-      "handler": "package.winget/2",
-      "requiredCapabilities": [
-        "package.winget/2"
-      ],
-      "effect": {
-        "kind": "package.winget",
-        "intent": "install-or-upgrade",
-        "alternatives": [
-          {
-            "id": "Microsoft.SQLServerManagementStudio.22",
-            "conditionText": ""
-          }
-        ]
-      },
-      "detection": {
-        "status": "unknown",
-        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L341-L349"
-    },
-    {
-      "id": "workloads/sql/vscode-extensions/VSCodeExtensions",
-      "title": "Install or verify requested VS Code extensions.",
-      "description": "Install or verify requested VS Code extensions.",
-      "groupId": "vscode-extensions",
-      "order": 63,
-      "handler": "vscode.extensions/1",
-      "requiredCapabilities": [
-        "vscode.extensions/1"
-      ],
-      "effect": {
-        "kind": "vscode.extensions",
-        "step": "VSCodeExtensions",
-        "extensions": [
-          {
-            "alternatives": [
-              {
-                "id": "ms-mssql.sql-database-projects-vscode",
-                "conditionText": ""
-              }
-            ]
-          }
-        ]
-      },
-      "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/vscode-extensions.ps1#L61-L63"
-    },
-    {
-      "id": "workloads/powershell/vscode-extensions/VSCodeExtensions",
-      "title": "Install or verify requested VS Code extensions.",
-      "description": "Install or verify requested VS Code extensions.",
-      "groupId": "vscode-extensions",
-      "order": 64,
-      "handler": "vscode.extensions/1",
-      "requiredCapabilities": [
-        "vscode.extensions/1"
-      ],
-      "effect": {
-        "kind": "vscode.extensions",
-        "step": "VSCodeExtensions",
-        "extensions": [
-          {
-            "alternatives": [
-              {
-                "id": "ms-vscode.powershell",
-                "conditionText": ""
-              }
-            ]
-          },
-          {
-            "alternatives": [
-              {
-                "id": "pspester.pester-test",
-                "conditionText": ""
-              }
-            ]
-          }
-        ]
-      },
-      "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/vscode-extensions.ps1#L61-L63"
-    },
-    {
-      "id": "powershell-analyzer/PowerShellAnalyzerSettings",
-      "title": "Configure PSScriptAnalyzer in VS Code.",
-      "description": "Configure PSScriptAnalyzer in VS Code.",
-      "groupId": "powershell-analyzer",
-      "order": 65,
-      "handler": "script.step/1",
-      "requiredCapabilities": [
-        "script.step/1"
-      ],
-      "effect": {
-        "kind": "script.step",
-        "name": "PowerShellAnalyzerSettings"
-      },
-      "detection": {
-        "status": "unknown",
-        "semantics": "Script-owned check; not exported for native evaluation."
-      },
-      "reset": {
-        "status": "unknown",
-        "effect": null,
-        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
-      },
-      "applicability": {
-        "status": "unknown",
-        "note": "Runtime checks and policies remain script-owned."
-      },
-      "dependencies": {
-        "status": "unknown",
-        "itemIds": []
-      },
-      "implications": {
-        "elevation": "unknown",
-        "restart": "unknown",
-        "security": "not-assessed"
-      },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/powershell-analyzer.ps1#L352-L354"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/wsl.ps1#L328-L332"
     },
     {
       "id": "packages/VisualStudioCommunity",
       "title": "Visual Studio Community 2026",
       "description": "Install or upgrade Visual Studio Community 2026; package-specific setup may also run.",
       "groupId": "packages",
-      "order": 66,
+      "order": 58,
       "handler": "package.winget/2",
       "requiredCapabilities": [
         "package.winget/2"
@@ -4871,14 +4502,14 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L367-L374"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L509-L516"
     },
     {
       "id": "workloads/winui/visual-studio/VisualStudioWorkloads",
       "title": "Add Visual Studio components",
       "description": "Add Visual Studio components: Microsoft.VisualStudio.Workload.ManagedDesktop, Microsoft.VisualStudio.Workload.Universal, Microsoft.VisualStudio.Component.WindowsAppSdkSupport.CSharp",
       "groupId": "visual-studio",
-      "order": 67,
+      "order": 59,
       "handler": "visualstudio.components/1",
       "requiredCapabilities": [
         "visualstudio.components/1"
@@ -4935,14 +4566,14 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L154-L157"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L155-L158"
     },
     {
       "id": "workloads/winforms/visual-studio/VisualStudioWorkloads",
       "title": "Add Visual Studio components",
       "description": "Add Visual Studio components: Microsoft.VisualStudio.Workload.ManagedDesktop",
       "groupId": "visual-studio",
-      "order": 68,
+      "order": 60,
       "handler": "visualstudio.components/1",
       "requiredCapabilities": [
         "visualstudio.components/1"
@@ -4983,14 +4614,14 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L154-L157"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L155-L158"
     },
     {
       "id": "packages/Go",
       "title": "Go",
       "description": "Install or upgrade Go; package-specific setup may also run.",
       "groupId": "packages",
-      "order": 69,
+      "order": 61,
       "handler": "package.winget/2",
       "requiredCapabilities": [
         "package.winget/2"
@@ -5036,14 +4667,206 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L290-L295"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L432-L437"
+    },
+    {
+      "id": "packages/Java",
+      "title": "Microsoft Build of OpenJDK 25",
+      "description": "Install or upgrade Microsoft Build of OpenJDK 25; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 62,
+      "handler": "package.winget/2",
+      "requiredCapabilities": [
+        "package.winget/2"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.OpenJDK.25",
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "java.exe"
+              ]
+            }
+          }
+        ]
+      },
+      "detection": {
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L462-L467"
+    },
+    {
+      "id": "packages/Php",
+      "title": "PHP 8.5",
+      "description": "Install or upgrade PHP 8.5; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 63,
+      "handler": "package.winget/2",
+      "requiredCapabilities": [
+        "package.winget/2"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "PHP.PHP.8.5",
+            "conditionText": "",
+            "detect": {
+              "commands": [
+                "php.exe"
+              ]
+            }
+          }
+        ]
+      },
+      "detection": {
+        "status": "hints",
+        "semantics": "Setup checks WinGet by package id. effect.alternatives[].detect hints are display-only, never executed, and may disagree with WinGet."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L444-L449"
+    },
+    {
+      "id": "workloads/powershell/vscode-extensions/VSCodeExtensions",
+      "title": "Install or verify requested VS Code extensions.",
+      "description": "Install or verify requested VS Code extensions.",
+      "groupId": "vscode-extensions",
+      "order": 64,
+      "handler": "vscode.extensions/1",
+      "requiredCapabilities": [
+        "vscode.extensions/1"
+      ],
+      "effect": {
+        "kind": "vscode.extensions",
+        "step": "VSCodeExtensions",
+        "extensions": [
+          {
+            "alternatives": [
+              {
+                "id": "ms-vscode.powershell",
+                "conditionText": ""
+              }
+            ]
+          },
+          {
+            "alternatives": [
+              {
+                "id": "pspester.pester-test",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/vscode-extensions.ps1#L59-L61"
+    },
+    {
+      "id": "powershell-analyzer/PowerShellAnalyzerSettings",
+      "title": "Configure PSScriptAnalyzer in VS Code.",
+      "description": "Configure PSScriptAnalyzer in VS Code.",
+      "groupId": "powershell-analyzer",
+      "order": 65,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "PowerShellAnalyzerSettings"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/powershell-analyzer.ps1#L352-L354"
     },
     {
       "id": "packages/Rustup",
       "title": "rustup",
       "description": "Install or upgrade rustup; package-specific setup may also run.",
       "groupId": "packages",
-      "order": 70,
+      "order": 66,
       "handler": "package.winget/2",
       "requiredCapabilities": [
         "package.winget/2"
@@ -5089,14 +4912,14 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L314-L319"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L456-L461"
     },
     {
       "id": "workloads/rust/visual-studio/VisualStudioWorkloads",
       "title": "Add Visual Studio components",
       "description": "Add Visual Studio components: Microsoft.VisualStudio.Workload.NativeDesktop, Microsoft.VisualStudio.Component.VC.Tools.x86.x64 or Microsoft.VisualStudio.Component.VC.Tools.ARM64, Microsoft.VisualStudio.Component.Windows11SDK.26100",
       "groupId": "visual-studio",
-      "order": 71,
+      "order": 67,
       "handler": "visualstudio.components/1",
       "requiredCapabilities": [
         "visualstudio.components/1"
@@ -5157,14 +4980,14 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L154-L157"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/visual-studio.ps1#L155-L158"
     },
     {
       "id": "rust-toolchain/RustStableToolchain",
       "title": "Install and default the stable Rust toolchain",
       "description": "Install and default the stable Rust toolchain",
       "groupId": "rust-toolchain",
-      "order": 72,
+      "order": 68,
       "handler": "script.step/1",
       "requiredCapabilities": [
         "script.step/1"
@@ -5198,11 +5021,11 @@
       "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/rust-toolchain.ps1#L36-L38"
     },
     {
-      "id": "packages/Php",
-      "title": "PHP 8.5",
-      "description": "Install or upgrade PHP 8.5; package-specific setup may also run.",
+      "id": "packages/Sqlcmd",
+      "title": "sqlcmd",
+      "description": "Install or upgrade sqlcmd; package-specific setup may also run.",
       "groupId": "packages",
-      "order": 73,
+      "order": 69,
       "handler": "package.winget/2",
       "requiredCapabilities": [
         "package.winget/2"
@@ -5212,11 +5035,14 @@
         "intent": "install-or-upgrade",
         "alternatives": [
           {
-            "id": "PHP.PHP.8.5",
+            "id": "Microsoft.Sqlcmd",
             "conditionText": "",
             "detect": {
               "commands": [
-                "php.exe"
+                "sqlcmd.exe"
+              ],
+              "paths": [
+                "%ProgramFiles%\\SqlCmd\\sqlcmd.exe"
               ]
             }
           }
@@ -5244,7 +5070,181 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L302-L307"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L468-L473"
+    },
+    {
+      "id": "packages/SQLServerDeveloper",
+      "title": "SQL Server 2025 Developer",
+      "description": "Install or upgrade SQL Server 2025 Developer; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 70,
+      "handler": "package.winget/2",
+      "requiredCapabilities": [
+        "package.winget/2"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.SQLServer.2025.Developer",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L474-L482"
+    },
+    {
+      "id": "packages/SSMS",
+      "title": "SQL Server Management Studio 22",
+      "description": "Install or upgrade SQL Server Management Studio 22; package-specific setup may also run.",
+      "groupId": "packages",
+      "order": 71,
+      "handler": "package.winget/2",
+      "requiredCapabilities": [
+        "package.winget/2"
+      ],
+      "effect": {
+        "kind": "package.winget",
+        "intent": "install-or-upgrade",
+        "alternatives": [
+          {
+            "id": "Microsoft.SQLServerManagementStudio.22",
+            "conditionText": ""
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Setup checks WinGet by package id; no verified display hints are declared."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/packages.ps1#L483-L491"
+    },
+    {
+      "id": "workloads/sql/vscode-extensions/VSCodeExtensions",
+      "title": "Install or verify requested VS Code extensions.",
+      "description": "Install or verify requested VS Code extensions.",
+      "groupId": "vscode-extensions",
+      "order": 72,
+      "handler": "vscode.extensions/1",
+      "requiredCapabilities": [
+        "vscode.extensions/1"
+      ],
+      "effect": {
+        "kind": "vscode.extensions",
+        "step": "VSCodeExtensions",
+        "extensions": [
+          {
+            "alternatives": [
+              {
+                "id": "ms-mssql.sql-database-projects-vscode",
+                "conditionText": ""
+              }
+            ]
+          }
+        ]
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/vscode-extensions.ps1#L59-L61"
+    },
+    {
+      "id": "typescript/TypeScriptCompiler",
+      "title": "Install the TypeScript compiler globally with npm.",
+      "description": "Install the TypeScript compiler globally with npm.",
+      "groupId": "typescript",
+      "order": 73,
+      "handler": "script.step/1",
+      "requiredCapabilities": [
+        "script.step/1"
+      ],
+      "effect": {
+        "kind": "script.step",
+        "name": "TypeScriptCompiler"
+      },
+      "detection": {
+        "status": "unknown",
+        "semantics": "Script-owned check; not exported for native evaluation."
+      },
+      "reset": {
+        "status": "unknown",
+        "effect": null,
+        "note": "No standalone reset contract. Consult the script; preset changes are not rollback."
+      },
+      "applicability": {
+        "status": "unknown",
+        "note": "Runtime checks and policies remain script-owned."
+      },
+      "dependencies": {
+        "status": "unknown",
+        "itemIds": []
+      },
+      "implications": {
+        "elevation": "unknown",
+        "restart": "unknown",
+        "security": "not-assessed"
+      },
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/typescript.ps1#L30-L32"
     },
     {
       "id": "workloads/local-ai/scenario",
