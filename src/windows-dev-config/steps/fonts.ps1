@@ -230,8 +230,9 @@ function Set-DevConfigCascadiaDefaultFont {
             return $false
         }
         $previousFace = Get-DevConfigJsonValue -Object $settings -Path 'profiles', 'defaults', 'font', 'face'
-        $earlier = Get-DevConfigPendingTerminalFont
-        if ($null -ne $Script:DevConfigTerminalBackedUp -and $earlier -and $earlier.Path -eq $path -and
+        # An unreadable earlier schedule is replaced like any other.
+        $earlier = try { Get-DevConfigPendingTerminalFont } catch { $null }
+        if ($null -ne $Script:DevConfigTerminalBackedUp -and $earlier -and $earlier.Path -eq $path -and $earlier.BackupRequired -and
             $earlier.FontFace -eq $face -and $earlier.PreviousFace -eq $previousFace -and (Test-Path -LiteralPath "$path.bak")) {
             # Only the command changes. The backup the scheduling run took before its first change is the one to keep.
             if ($Script:DevConfigTerminalBackedUp -notcontains $path) { $Script:DevConfigTerminalBackedUp += $path }

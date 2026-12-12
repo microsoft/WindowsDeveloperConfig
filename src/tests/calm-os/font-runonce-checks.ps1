@@ -54,7 +54,7 @@ try {
 
 $Script:DevConfigAllowUnsigned = $true
 function New-Pending([string] $Command) {
-    [pscustomobject]@{ Path = $script:settingsPath; FontFace = $Script:CascadiaDefaultFontFace; PreviousFace = 'Consolas'; Command = $Command }
+    [pscustomobject]@{ Path = $script:settingsPath; FontFace = $Script:CascadiaDefaultFontFace; PreviousFace = 'Consolas'; BackupRequired = $true; Command = $Command }
 }
 $script:pending = New-Pending $command
 $script:registered = $command
@@ -89,10 +89,24 @@ try {
     Assert-Check ($Script:DevConfigTerminalBackedUp -contains $script:settingsPath) 'Later steps in this run keep that backup too'
     Assert-Check ($script:written.Command -eq $command -and (Get-ItemProperty -LiteralPath $runOnceKey).'CalmOS-ApplyTerminalFont' -eq $command) 'The marker and RunOnce get this version''s command'
 
-    $script:pending = $null
-    $Script:DevConfigTerminalBackedUp = @()
-    Set-DevConfigCascadiaDefaultFont -ScriptPath $script | Out-Null
-    Assert-Check ((Get-Content -LiteralPath "$script:settingsPath.bak" -Raw).Trim() -eq '{"changed":"by the first run"}') 'A first schedule backs up the current settings as before'
+    # Each of these is replaced like a first schedule: no earlier schedule, one that took no backup, and one that can't be read.
+    $noBackup = New-Pending $legacy
+    $noBackup.BackupRequired = $false
+    $cases = [ordered]@{
+        'A first schedule backs up the current settings as before'          = { $null }
+        'An earlier schedule that took no backup gets a fresh one'          = { $noBackup }
+        'An unreadable earlier schedule is replaced instead of blocking setup' = { throw 'The pending Terminal font update is unreadable. Run setup again to reschedule it.' }
+    }
+    foreach ($case in $cases.GetEnumerator()) {
+        Set-Content -LiteralPath "$script:settingsPath.bak" -Value '{"original":true}'
+        $Script:DevConfigTerminalBackedUp = @()
+        $script:pendingSource = $case.Value
+        function Get-DevConfigPendingTerminalFont { & $script:pendingSource }
+        $threw = $false
+        try { Set-DevConfigCascadiaDefaultFont -ScriptPath $script | Out-Null } catch { $threw = $true }
+        Assert-Check (-not $threw -and (Get-Content -LiteralPath "$script:settingsPath.bak" -Raw).Trim() -eq '{"changed":"by the first run"}' -and
+            $script:written.Command -eq $command) $case.Key
+    }
 } finally {
     Remove-Item -LiteralPath $runOnceKey -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
