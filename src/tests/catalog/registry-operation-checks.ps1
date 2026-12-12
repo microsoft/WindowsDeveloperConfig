@@ -4,8 +4,9 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '..\..\windows-dev-config\steps\_registry.ps1')
 
 # Capture the real handler's closures without touching the machine.
+function Get-DevConfigSkipId { param([string] $Name) $Name }
 function New-DevConfigStep {
-    param($Name, $Description, [switch] $BestEffort, $Check, $Apply, $ArgumentList)
+    param($Name, $Description, [switch] $BestEffort, $Check, $Apply, $ArgumentList, [string[]] $SkipIds)
     @{ Name = $Name; Description = $Description; BestEffort = [bool]$BestEffort; Check = $Check; Apply = $Apply; ArgumentList = $ArgumentList }
 }
 function Test-DevConfigRegistryValue {

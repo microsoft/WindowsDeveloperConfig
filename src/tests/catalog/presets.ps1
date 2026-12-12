@@ -167,8 +167,9 @@ try {
     [IO.File]::WriteAllText($packagesFile, $packagesText)
     . (Join-Path $repoRoot 'src\windows-dev-config\steps\_registry.ps1')
     . $fixture
+    function Get-DevConfigSkipId { param([string] $Name) $Name }
     function New-DevConfigStep {
-        param($Name, $Description, [switch] $BestEffort, $Check, $Apply, $ArgumentList)
+        param($Name, $Description, [switch] $BestEffort, $Check, $Apply, $ArgumentList, [string[]] $SkipIds)
         @{ Name = $Name; ArgumentList = $ArgumentList }
     }
     function Invoke-DevConfigSteps { param($Steps) $Steps }
