@@ -78,7 +78,7 @@ function Invoke-DevConfigUserUvFile {
     $script = Get-DevConfigUserUvScript -Remove:$Remove
     $shell = [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
-    $result = Invoke-DevConfigUserTool -Name $shell -Arguments @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -TimeoutSeconds 300
+    $result = Invoke-DevConfigUserTool -Name $shell -Arguments @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
     if ($result.ExitCode -ne 0) {
         throw "uv cleanup in the user's folders failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
     }

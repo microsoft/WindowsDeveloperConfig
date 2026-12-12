@@ -186,6 +186,10 @@ try {
         function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) if ($script:lookup -is [scriptblock]) { & $script:lookup } else { $script:lookup } }
         $script:lookup = [pscustomobject]@{ ExitCode = 0; Output = '' }
         Assert (Test-DevConfigUserTool -Name 'copilot') 'Exit 0 means found.'
+        # Each per-user run is a new sign-in that waits out unreachable PATH shares again; a short deadline flagged real tools.
+        $tokens = $null; $errors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseInput(${function:Test-DevConfigUserTool}.ToString(), [ref]$tokens, [ref]$errors)
+        Assert (-not $ast.Find({ param($n) $n -is [Management.Automation.Language.CommandParameterAst] -and $n.ParameterName -eq 'TimeoutSeconds' }, $true)) 'The user-tool lookup must keep the default per-user deadline.'
         $script:lookup = [pscustomobject]@{ ExitCode = 1; Output = '' }
         Assert (-not (Test-DevConfigUserTool -Name 'copilot')) 'A silent exit 1 means not found.'
         foreach ($lookup in @([pscustomobject]@{ ExitCode = 1; Output = 'Per-user task failed' }, [pscustomobject]@{ ExitCode = 2; Output = '' }, { throw 'Task Scheduler is unavailable' })) {

@@ -324,7 +324,9 @@ function Test-DevConfigUserTool {
         [Parameter(Mandatory)] [string] $Name
     )
     $where = Get-DevConfigSystemToolPath -Name 'where.exe'
-    $result = Invoke-DevConfigUserTool -Name $where -Arguments @('/q', $Name) -TimeoutSeconds 120
+    # No short deadline: each per-user run is a new sign-in, so it waits out every PATH folder that doesn't answer (such as a
+    # share that's gone) again, which can take minutes; the user's own shell would wait the same.
+    $result = Invoke-DevConfigUserTool -Name $where -Arguments @('/q', $Name)
     # where.exe /q prints nothing and exits 1 when nothing matches; the user-side runner prints its error.
     if ($result.ExitCode -eq 0) { return $true }
     if ($result.ExitCode -eq 1 -and [string]::IsNullOrWhiteSpace([string]$result.Output)) { return $false }
