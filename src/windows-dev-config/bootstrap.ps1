@@ -62,8 +62,16 @@ function Invoke-CalmOsBootstrap {
     $ErrorActionPreference = 'Stop'
     Set-StrictMode -Version Latest
 
-    # A child shell can inherit incompatible built-in modules from another PowerShell edition.
-    $env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+    # Elevated setup loads modules only from admin-owned folders: never the user's Documents or an inherited path,
+    # which a standard user could fill. Listing this edition's folders first also keeps the other edition's out.
+    # .NET calls only: no cmdlet runs (or is looked up on PATH or the old module path) before the reset, and the folders
+    # come from Windows, not from environment variables the user can set.
+    $env:PSModulePath = [string]::Join(';', [string[]]@(
+        [IO.Path]::Combine($PSHOME, 'Modules')
+        if ($PSVersionTable.PSEdition -eq 'Core') { [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell', 'Modules') }
+        [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell', 'Modules')
+        [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules')
+    ))
 
     # Keep this helper identical to steps/_retry.ps1; bootstrap must work on its own.
     function Invoke-DevConfigWebRequest {
@@ -138,25 +146,49 @@ function Invoke-CalmOsBootstrap {
         }
     }
 
-    # Keep this helper identical to steps/_pwsh-bootstrap.ps1; bootstrap must work on its own.
+    # Keep these helpers identical to steps/_pwsh-bootstrap.ps1; bootstrap must work on its own.
+    # Program Files folders from Windows itself, not from environment variables the user can set. A 32-bit process also
+    # gets the native folder from the 64-bit registry view.
+    function Get-DevConfigProgramFilesRoots {
+        $native = $null
+        try {
+            $key = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+            $native = $key.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion').GetValue('ProgramFilesDir')
+        } catch {
+            $native = $null
+        }
+        $roots = [Collections.Generic.List[string]]::new()
+        foreach ($root in @($native, [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
+            if ($root -and -not $roots.Contains($root.TrimEnd('\'))) { $roots.Add($root.TrimEnd('\')) }
+        }
+        return $roots.ToArray()
+    }
+
     function Get-DevConfigPwshExe {
+        # Setup runs this host elevated, so only admin-owned installs count: the MSI under Program Files or the Store
+        # package under Program Files\WindowsApps. A pwsh.exe on PATH, or a running copy anywhere else, could be one a
+        # standard user put there.
+        $roots = @(Get-DevConfigProgramFilesRoots)
+        $isTrusted = {
+            param([string] $Path)
+            $full = [IO.Path]::GetFullPath($Path)
+            foreach ($root in $roots) {
+                if ($full.StartsWith("$root\PowerShell\7\", [StringComparison]::OrdinalIgnoreCase) -or
+                    $full.StartsWith("$root\WindowsApps\Microsoft.PowerShell_", [StringComparison]::OrdinalIgnoreCase)) {
+                    return $true
+                }
+            }
+            return $false
+        }
+
         if ($PSVersionTable.PSEdition -eq 'Core' -and $PSVersionTable.PSVersion.Major -ge 7) {
             $candidate = Join-Path $PSHOME 'pwsh.exe'
-            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+            if ((& $isTrusted $candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
         }
 
-        foreach ($root in @($env:ProgramW6432, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-            if (-not $root) { continue }
+        foreach ($root in $roots) {
             $candidate = Join-Path $root 'PowerShell\7\pwsh.exe'
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-        }
-
-        foreach ($command in @(Get-Command 'pwsh.exe' -CommandType Application -All -ErrorAction SilentlyContinue)) {
-            # App execution aliases have no executable version; resolve their package below.
-            if ($command.Version -and $command.Version.Major -ge 7 -and
-                (Test-Path -LiteralPath $command.Source -PathType Leaf)) {
-                return $command.Source
-            }
         }
 
         if (Get-Command 'Get-AppxPackage' -ErrorAction SilentlyContinue) {
@@ -164,7 +196,7 @@ function Invoke-CalmOsBootstrap {
                 Sort-Object { [version]$_.Version } -Descending)) {
                 if (-not $package.InstallLocation -or ([version]$package.Version).Major -lt 7) { continue }
                 $candidate = Join-Path $package.InstallLocation 'pwsh.exe'
-                if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+                if ((& $isTrusted $candidate) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
             }
         }
 
@@ -270,8 +302,16 @@ function Invoke-CalmOsBootstrap {
 
             $ErrorActionPreference = 'Stop'
             Set-StrictMode -Version Latest
-            # A child shell can inherit incompatible built-in modules from another PowerShell edition.
-            $env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+            # Elevated setup loads modules only from admin-owned folders: never the user's Documents or an inherited path,
+            # which a standard user could fill. Listing this edition's folders first also keeps the other edition's out.
+            # .NET calls only: no cmdlet runs (or is looked up on PATH or the old module path) before the reset, and the folders
+            # come from Windows, not from environment variables the user can set.
+            $env:PSModulePath = [string]::Join(';', [string[]]@(
+                [IO.Path]::Combine($PSHOME, 'Modules')
+                if ($PSVersionTable.PSEdition -eq 'Core') { [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell', 'Modules') }
+                [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell', 'Modules')
+                [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules')
+            ))
             trap {
                 if (-not $Scenario) { break }
                 try {

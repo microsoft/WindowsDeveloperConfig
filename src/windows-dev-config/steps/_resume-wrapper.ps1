@@ -12,6 +12,17 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Elevated setup loads modules only from admin-owned folders: never the user's Documents or an inherited path,
+# which a standard user could fill. Listing this edition's folders first also keeps the other edition's out.
+# .NET calls only: no cmdlet runs (or is looked up on PATH or the old module path) before the reset, and the folders
+# come from Windows, not from environment variables the user can set.
+$env:PSModulePath = [string]::Join(';', [string[]]@(
+    [IO.Path]::Combine($PSHOME, 'Modules')
+    if ($PSVersionTable.PSEdition -eq 'Core') { [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell', 'Modules') }
+    [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell', 'Modules')
+    [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules')
+))
+
 if ($Action -eq 'Uninstall') {
     throw 'Uninstall does not use reboot resume. Run dev-config.ps1 -Action Uninstall directly.'
 }

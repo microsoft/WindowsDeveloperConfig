@@ -47,6 +47,38 @@ function Test-DevConfigIsAdmin {
     return $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# The script the limited task runs. It carries every helper Invoke-DevConfigNativeCommand calls, since the task's
+# PowerShell loads none of setup's files.
+function Get-DevConfigUnelevatedScript {
+    param(
+        [Parameter(Mandatory)] [string] $FilePath,
+        [string[]] $Arguments = @(),
+        [Parameter(Mandatory)] [string] $OutputPath,
+        [Parameter(Mandatory)] [int] $TimeoutSeconds
+    )
+    $fileLiteral = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($FilePath)
+    $outputLiteral = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($OutputPath)
+    $argumentLiterals = @($Arguments | ForEach-Object {
+        "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'"
+    })
+    $resetHelper = ${function:Reset-DevConfigModulePath}.ToString()
+    $nativeHelper = ${function:Invoke-DevConfigNativeCommand}.ToString()
+    return @"
+function Reset-DevConfigModulePath { $resetHelper }
+function Invoke-DevConfigNativeCommand { $nativeHelper }
+try {
+    `$result = Invoke-DevConfigNativeCommand -FilePath '$fileLiteral' -Arguments @($($argumentLiterals -join ', ')) -TimeoutSeconds $TimeoutSeconds
+    [IO.File]::WriteAllText('$outputLiteral', `$result.Output)
+    if (`$null -eq `$result.ExitCode) { exit 1 }
+    exit `$result.ExitCode
+} catch {
+    [IO.File]::WriteAllText('$outputLiteral', `$_.Exception.Message)
+    if (`$_.Exception -is [TimeoutException]) { exit 258 }
+    exit 1
+}
+"@
+}
+
 function Invoke-DevConfigUnelevatedCommand {
     param(
         [Parameter(Mandatory)] [string] $FilePath,
@@ -61,27 +93,9 @@ function Invoke-DevConfigUnelevatedCommand {
     $outputPath = [IO.Path]::GetTempFileName()
     $registered = $false
     try {
-        $fileLiteral = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($FilePath)
-        $outputLiteral = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($outputPath)
-        $argumentLiterals = @($Arguments | ForEach-Object {
-            "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'"
-        })
-        $nativeHelper = ${function:Invoke-DevConfigNativeCommand}.ToString()
-        $command = @"
-function Invoke-DevConfigNativeCommand { $nativeHelper }
-try {
-    `$result = Invoke-DevConfigNativeCommand -FilePath '$fileLiteral' -Arguments @($($argumentLiterals -join ', ')) -TimeoutSeconds $TimeoutSeconds
-    [IO.File]::WriteAllText('$outputLiteral', `$result.Output)
-    if (`$null -eq `$result.ExitCode) { exit 1 }
-    exit `$result.ExitCode
-} catch {
-    [IO.File]::WriteAllText('$outputLiteral', `$_.Exception.Message)
-    if (`$_.Exception -is [TimeoutException]) { exit 258 }
-    exit 1
-}
-"@
+        $command = Get-DevConfigUnelevatedScript -FilePath $FilePath -Arguments $Arguments -OutputPath $outputPath -TimeoutSeconds $TimeoutSeconds
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-        $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $action = New-ScheduledTaskAction -Execute $shell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -127,22 +141,37 @@ try {
     }
 }
 
+# Program Files folders from Windows itself, not from environment variables the user can set. A 32-bit process also
+# gets the native folder from the 64-bit registry view.
+function Get-DevConfigProgramFilesRoots {
+    $native = $null
+    try {
+        $key = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+        $native = $key.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion').GetValue('ProgramFilesDir')
+    } catch {
+        $native = $null
+    }
+    $roots = [Collections.Generic.List[string]]::new()
+    foreach ($root in @($native, [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
+        if ($root -and -not $roots.Contains($root.TrimEnd('\'))) { $roots.Add($root.TrimEnd('\')) }
+    }
+    return $roots.ToArray()
+}
 function Get-DevConfigShellExe {
     $pwsh = Get-DevConfigPwshExe
-    if ($pwsh) { $pwsh } else { 'powershell.exe' }
+    if ($pwsh) { $pwsh } else { [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe') }
 }
 
 function Get-DevConfigTaskShellExe {
     # Scheduled tasks cannot launch the WindowsApps execution alias that a Store-installed
     # PowerShell 7 leaves on PATH, so resolve to a real file under a machine-wide path.
-    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)) {
-        if (-not $root) { continue }
+    foreach ($root in @(Get-DevConfigProgramFilesRoots)) {
         $candidate = Join-Path $root 'PowerShell\7\pwsh.exe'
         if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
 
     # Windows PowerShell always exists at this fixed path, and these steps run on 5.1.
-    return (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')
+    return [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 }
 
 # Quote the script path because Start-Process joins arguments with spaces without adding quotes.
@@ -203,7 +232,7 @@ function Invoke-DevConfigElevate {
     Write-Host 'This needs to run elevated once (a UAC prompt will appear)...' -ForegroundColor Yellow
 
     $shell = if ($Action -eq 'Uninstall') {
-        Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
     } else {
         Get-DevConfigShellExe
     }

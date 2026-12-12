@@ -54,7 +54,7 @@ function Suspend-DevConfigForReboot {
     # The resume task is already registered, so a manual restart continues from the same point.
     # shutdown.exe is used instead of Restart-Computer because the latter goes through WMI even
     # for the local machine, and that call can time out and report failure mid-restart.
-    $shutdown = Join-Path $env:SystemRoot 'System32\shutdown.exe'
+    $shutdown = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe'
     $result   = Invoke-DevConfigNativeCommand -FilePath $shutdown -Arguments @('/r', '/t', '0', '/f')
 
     # 1115 means a restart is already under way, which is the outcome this wants either way.
