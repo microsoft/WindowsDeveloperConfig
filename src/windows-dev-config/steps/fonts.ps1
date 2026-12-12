@@ -206,7 +206,7 @@ function Set-DevConfigCascadiaDefaultFont {
     }
 
     $ScriptPath = (Get-Item -LiteralPath $ScriptPath -ErrorAction Stop).FullName
-    $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -ApplyTerminalFont -AllowUnsigned:$Script:DevConfigAllowUnsigned
     $command = "`"$shell`" $($arguments -join ' ')"
     if ($command.Length -gt 260) {
