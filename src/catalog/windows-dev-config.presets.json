@@ -4075,7 +4075,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/fonts.ps1#L287-L290"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/fonts.ps1#L307-L310"
     },
     {
       "id": "fonts/CascadiaDefaultFont",
@@ -4113,7 +4113,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/fonts.ps1#L291-L294"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/fonts.ps1#L311-L314"
     },
     {
       "id": "terminal/DarkTheme",
