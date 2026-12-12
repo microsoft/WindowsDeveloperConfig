@@ -433,3 +433,4 @@ FodyWeavers.xsd
 devconfig-tally.json
 devconfig-restart.json
 devconfig-restart.json.new
+*-progress.jsonl

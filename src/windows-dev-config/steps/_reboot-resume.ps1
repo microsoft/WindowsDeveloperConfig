@@ -214,6 +214,7 @@ function Restart-DevConfigWindows {
         [Parameter(Mandatory)] [string] $RefusedMessage
     )
     $shutdown = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe'
+    Write-DevConfigProgress -Event 'reboot.pending' -Data ([ordered]@{ reason = 'restartRequired' })
     $result = Invoke-DevConfigNativeCommand -FilePath $shutdown -Arguments @('/r', '/t', '0')
 
     # 1115 means a restart is already under way, which is the outcome this wants either way.
@@ -265,7 +266,7 @@ function Suspend-DevConfigForReboot {
     $shell = Get-DevConfigTaskShellExe
     # The limited task requires fresh UAC consent before any resumed code runs elevated.
     # -Skip is kept so items left out before the reboot stay untouched afterward.
-    $arguments = (Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed -AllowUnsigned:$Script:DevConfigAllowUnsigned -NoWait:$Script:DevConfigNoWait -RequestElevation -Action $Script:DevConfigAction -Workload $Script:DevConfigWorkload -Skip $Script:DevConfigSkip -RestartWhenNeeded) -join ' '
+    $arguments = (Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed -AllowUnsigned:$Script:DevConfigAllowUnsigned -Progress:$Script:DevConfigProgress -NoWait:$Script:DevConfigNoWait -RequestElevation -Action $Script:DevConfigAction -Workload $Script:DevConfigWorkload -Skip $Script:DevConfigSkip -RestartWhenNeeded) -join ' '
     $action = New-ScheduledTaskAction -Execute $shell -Argument $arguments
 
     # Scheduled task logon matching requires the DOMAIN\User or MACHINE\User account name.
