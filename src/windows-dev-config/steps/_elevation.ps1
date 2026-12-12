@@ -67,7 +67,9 @@ function Get-DevConfigUnelevatedScript {
 function Reset-DevConfigModulePath { $resetHelper }
 function Invoke-DevConfigNativeCommand { $nativeHelper }
 try {
-    `$result = Invoke-DevConfigNativeCommand -FilePath '$fileLiteral' -Arguments @($($argumentLiterals -join ', ')) -TimeoutSeconds $TimeoutSeconds
+    # An .exe or .cmd, never a .ps1 shim the task's execution policy may block.
+    `$command = Get-Command -Name '$fileLiteral' -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    `$result = Invoke-DevConfigNativeCommand -FilePath `$command.Source -Arguments @($($argumentLiterals -join ', ')) -TimeoutSeconds $TimeoutSeconds
     [IO.File]::WriteAllText('$outputLiteral', `$result.Output)
     if (`$null -eq `$result.ExitCode) { exit 1 }
     exit `$result.ExitCode
@@ -185,33 +187,99 @@ function Get-DevConfigSystemToolPath {
     return $null
 }
 
+# Whether a folder and every folder above it can be changed only by administrators, SYSTEM or TrustedInstaller.
+# Missing folders, links and network paths fail, since a user could create or redirect them. .NET only, so no
+# command lookup runs while PATH may still hold user folders.
+function Test-DevConfigAdminOnlyDirectory {
+    param(
+        [Parameter(Mandatory)] [string] $Path
+    )
+    $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    try {
+        $full = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Path)).TrimEnd('\')
+        if ($full -notmatch '^[A-Za-z]:') { return $false }
+        $writeRights = 0x2 -bor 0x4 -bor 0x10 -bor 0x100 -bor 0x40000000
+        $replaceRights = 0x10000 -bor 0x40 -bor 0x40000 -bor 0x80000 -bor 0x10000000
+        $directory = [IO.DirectoryInfo]::new($full)
+        $isTarget = $true
+        while ($null -ne $directory) {
+            if (-not $directory.Exists) { return $false }
+            if ($isTarget -and ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+            $acl = if ($PSVersionTable.PSEdition -eq 'Core') {
+                [IO.FileSystemAclExtensions]::GetAccessControl($directory)
+            } else {
+                $directory.GetAccessControl()
+            }
+            if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted) { return $false }
+            $unsafe = if ($isTarget) { $writeRights -bor $replaceRights } else { $replaceRights }
+            foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+                if ($rule.AccessControlType -ne 'Allow' -or $rule.IdentityReference.Value -in $trusted) { continue }
+                if ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+                if ([int]$rule.FileSystemRights -band $unsafe) { return $false }
+            }
+            $directory = $directory.Parent
+            $isTarget = $false
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# Under UAC admin approval the elevated process belongs to the signed-in user, whose PATH and profile that user can
+# change. False for SYSTEM, and when a standard user elevated with another administrator account, whose PATH and
+# profile the signed-in user can't change; tools then run in this process, as before.
+function Test-DevConfigRunsForSignedInUser {
+    if (Test-Path Variable:Script:DevConfigRunsForSignedInUser) { return $Script:DevConfigRunsForSignedInUser }
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $result = $false
+    if (-not $identity.IsSystem) {
+        # If the desktop owner can't be read, treat the run as the signed-in user's, the safer answer.
+        $result = $true
+        try {
+            $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+            $owners = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe' AND SessionId = $session" -ErrorAction Stop |
+                ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop).Sid })
+            if ($owners.Count -gt 0) {
+                $result = $owners -contains $identity.User.Value
+            }
+        } catch {
+            Write-Verbose "Could not read the desktop owner: $($_.Exception.Message)"
+        }
+    }
+    $Script:DevConfigRunsForSignedInUser = $result
+    return $result
+}
+
 # Per-user tools (copilot, rustup, npm, VS Code, pymanager, uv) live in folders the user can write, so elevated
-# setup runs them as the signed-in user without administrator rights, the way the user would run them. SYSTEM has
-# no signed-in user to hand them to, and its own PATH holds no user folders, so it runs them itself.
+# setup runs them as the signed-in user without administrator rights, the way the user would run them. When the
+# elevated account isn't the signed-in user (SYSTEM, or another administrator), its own PATH holds no folders the
+# signed-in user can write, so it runs them itself. Names resolve to an .exe or .cmd, never a .ps1 shim.
 function Invoke-DevConfigUserTool {
     param(
         [Parameter(Mandatory)] [string] $Name,
         [string[]] $Arguments = @(),
         [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
     )
-    if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) {
-        return Invoke-DevConfigNativeCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
+    if ((Test-DevConfigIsAdmin) -and (Test-DevConfigRunsForSignedInUser)) {
+        return Invoke-DevConfigUnelevatedCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
     }
-    return Invoke-DevConfigUnelevatedCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
+    $command = Get-Command -Name $Name -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    return Invoke-DevConfigNativeCommand -FilePath $command.Source -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
 }
 
-# Whether the user's own PATH finds a tool, checked as the user rather than through the elevated PATH.
+# Whether the user's own PATH finds a tool, checked the same way the tool would run. A lookup that can't run throws
+# rather than reporting the tool missing, so cleanup can't count it as already done.
 function Test-DevConfigUserTool {
     param(
         [Parameter(Mandatory)] [string] $Name
     )
     $where = Get-DevConfigSystemToolPath -Name 'where.exe'
-    try {
-        return (Invoke-DevConfigUserTool -Name $where -Arguments @('/q', $Name) -TimeoutSeconds 120).ExitCode -eq 0
-    } catch {
-        Write-Verbose "Could not look up $Name for the user: $($_.Exception.Message)"
-        return $false
-    }
+    $result = Invoke-DevConfigUserTool -Name $where -Arguments @('/q', $Name) -TimeoutSeconds 120
+    # where.exe /q prints nothing and exits 1 when nothing matches; the user-side runner prints its error.
+    if ($result.ExitCode -eq 0) { return $true }
+    if ($result.ExitCode -eq 1 -and [string]::IsNullOrWhiteSpace([string]$result.Output)) { return $false }
+    throw "Could not look up $Name for the signed-in user ($($result.ExitCode)): $(([string]$result.Output).Trim())"
 }
 
 function Get-DevConfigShellExe {

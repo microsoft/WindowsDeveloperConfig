@@ -7,10 +7,17 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Get-DevConfigUvCleanupPath {
-    foreach ($name in @('uv', 'uvx', 'uvw')) {
-        Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
-            Where-Object { Test-Path -LiteralPath $_.Source } |
-            Select-Object -ExpandProperty Source
+    # The elevated PATH leaves out the user's folders, so they are searched here too.
+    $folders = @(@(Get-DevConfigPathValue -Scope User) + @($env:Path) | ForEach-Object { ([string]$_) -split ';' } |
+        ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim()) } |
+        Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | Select-Object -Unique)
+    foreach ($name in @('uv.exe', 'uvx.exe', 'uvw.exe')) {
+        foreach ($folder in $folders) {
+            $path = Join-Path $folder $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                $path
+            }
+        }
     }
     foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
         $path = Join-Path $root 'uv'

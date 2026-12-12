@@ -1,14 +1,23 @@
 <#
 .SYNOPSIS
-  Elevated setup searches only admin-owned folders, takes WinGet from App Installer, and runs per-user tools as the user.
+  Elevated setup searches only admin-only folders, takes WinGet from App Installer, and runs per-user tools as the user.
 #>
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $sourceRoot = Join-Path $PSScriptRoot '..\..\windows-dev-config'
 $stepsDir = Join-Path $sourceRoot 'steps'
-. (Join-Path $stepsDir '_elevation.ps1')
-. (Join-Path $stepsDir '_environment.ps1')
+function Import-DevConfigSteps {
+    . (Join-Path $stepsDir '_elevation.ps1')
+    . (Join-Path $stepsDir '_environment.ps1')
+       foreach ($name in 'Test-DevConfigAdminOnlyDirectory', 'Test-DevConfigRunsForSignedInUser', 'Invoke-DevConfigUserTool',
+        'Test-DevConfigUserTool', 'Get-DevConfigSystemToolPath', 'Get-DevConfigUnelevatedScript', 'Update-DevConfigSessionPath',
+        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Invoke-DevConfigNativeCommand',
+        'Reset-DevConfigModulePath', 'Get-DevConfigProgramFilesRoots', 'Test-DevConfigIsAdmin', 'Get-DevConfigPathValue') {
+        Set-Item -Path "Function:\script:$name" -Value (Get-Item "Function:\$name").ScriptBlock
+    }
+}
+Import-DevConfigSteps
 
 $script:passed = 0
 $script:failed = 0
@@ -20,55 +29,64 @@ function Check([string] $Name, [scriptblock] $Action) {
     } catch {
         $script:failed++
         Write-Host "FAIL  $Name`: $($_.Exception.Message)" -ForegroundColor Red
+    } finally {
+        Import-DevConfigSteps
+        Remove-Variable -Name DevConfigRunsForSignedInUser -Scope Script -ErrorAction SilentlyContinue
+        $script:DevConfigMachinePathOnly = $false
     }
 }
 function Assert($Condition, [string] $Message) {
     if (-not $Condition) { throw $Message }
 }
-function Split-PathList([string] $Value) {
-    return @($Value -split ';' | ForEach-Object { $_.Trim().TrimEnd('\') } | Where-Object { $_ })
-}
 
+$system32 = [Environment]::GetFolderPath('System')
 $work = Join-Path ([IO.Path]::GetTempPath()) ('user-tool-checks-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 $originalPath = $env:Path
+$originalLocation = Get-Location
 try {
-    $machine = @(Split-PathList ([Environment]::GetEnvironmentVariable('Path', 'Machine')))
-    $userOnly = @(Split-PathList ([Environment]::GetEnvironmentVariable('Path', 'User')) | Where-Object { $_ -notin $machine })
-    $fixtureWinget = 'C:\Fixture\WindowsApps\Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\winget.exe'
-    function Get-DevConfigSystemToolPath { param($Name) $fixtureWinget }
+    Check 'Only folders that only administrators can change count as admin-only' {
+        Assert (Test-DevConfigAdminOnlyDirectory -Path $system32) 'System32 must count as admin-only.'
+        Assert (Test-DevConfigAdminOnlyDirectory -Path '%SystemRoot%\System32') 'Environment variables must expand.'
+        Assert (-not (Test-DevConfigAdminOnlyDirectory -Path $work)) 'A folder in the user temp folder must not count.'
+        Assert (-not (Test-DevConfigAdminOnlyDirectory -Path (Join-Path $system32 'no-such-folder-here'))) 'A missing folder must not count.'
+        Assert (-not (Test-DevConfigAdminOnlyDirectory -Path '\\localhost\C$\Windows\System32')) 'A network path must not count.'
+    }
 
-    Check 'Elevated setup refreshes PATH from the machine PATH only, with App Installer first' {
-        function Test-DevConfigIsAdmin { $true }
-        $Script:DevConfigMachinePathOnly = $true
+    $winget = 'C:\Fixture\WindowsApps\Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\winget.exe'
+    $wingetDir = [IO.Path]::GetDirectoryName($winget)
+    $machineValue = "$system32;$work;C:\Missing\Tools"
+    $userValue = 'C:\UserTools;C:\Users\Someone\AppData\Local\Microsoft\WindowsApps'
+    function Set-PathFixture([bool] $Admin, [bool] $SignedInUser, [bool] $Flag) {
+        $script:fixtureAdmin = $Admin
+        $script:fixtureSignedIn = $SignedInUser
+        $script:DevConfigMachinePathOnly = $Flag
+        function script:Test-DevConfigIsAdmin { $script:fixtureAdmin }
+        function script:Test-DevConfigRunsForSignedInUser { $script:fixtureSignedIn }
+        function script:Get-DevConfigSystemToolPath { param($Name) $winget }
+        function script:Get-DevConfigPathValue { param($Scope) if ($Scope -eq 'Machine') { $machineValue } else { $userValue } }
+    }
+
+    Check 'Elevated for the signed-in user: admin-only machine folders, App Installer first, no user PATH' {
+        Set-PathFixture -Admin $true -SignedInUser $true -Flag $true
         Update-DevConfigSessionPath
-        $entries = @(Split-PathList $env:Path)
-        Assert ($entries[0] -eq [IO.Path]::GetDirectoryName($fixtureWinget)) "PATH must start with App Installer: $($entries[0])"
-        foreach ($entry in $userOnly) {
-            Assert ($entry -notin $entries) "A user PATH folder stayed on the elevated PATH: $entry"
-        }
-        foreach ($entry in $machine) {
-            Assert ($entry -in $entries) "A machine PATH folder went missing: $entry"
-        }
+        Assert ($env:Path -eq "$wingetDir;$system32") "Unexpected PATH: $env:Path"
     }
 
-    Check 'Unelevated runs and other callers keep the user PATH' {
-        foreach ($case in @(@{ Admin = $false; Only = $true }, @{ Admin = $true; Only = $false })) {
-            $admin = $case.Admin
-            function Test-DevConfigIsAdmin { $admin }
-            $Script:DevConfigMachinePathOnly = $case.Only
+    Check 'Elevated as another administrator or SYSTEM: that account keeps its own user PATH' {
+        Set-PathFixture -Admin $true -SignedInUser $false -Flag $true
+        Update-DevConfigSessionPath
+        Assert ($env:Path -eq "$wingetDir;$system32;$userValue") "Unexpected PATH: $env:Path"
+    }
+
+    Check 'Unelevated runs and callers without the flag keep the full PATH' {
+        foreach ($case in @(@($false, $true), @($true, $false))) {
+            Set-PathFixture -Admin $case[0] -SignedInUser $true -Flag $case[1]
             Update-DevConfigSessionPath
-            $entries = @(Split-PathList $env:Path)
-            Assert ([IO.Path]::GetDirectoryName($fixtureWinget) -notin $entries) 'Only the trimmed elevated PATH adds App Installer.'
-            foreach ($entry in $userOnly) {
-                Assert ($entry -in $entries) "The user PATH folder was dropped: $entry"
-            }
+            Assert ($env:Path -eq "$machineValue;$userValue") "Unexpected PATH: $env:Path"
         }
     }
-    Remove-Item Function:\Test-DevConfigIsAdmin, Function:\Get-DevConfigSystemToolPath
-    $Script:DevConfigMachinePathOnly = $false
     $env:Path = $originalPath
-    . (Join-Path $stepsDir '_elevation.ps1')
 
     Check 'WinGet is accepted only from the App Installer package under Program Files\WindowsApps' {
         $root = Join-Path $work 'ProgramFiles'
@@ -78,10 +96,9 @@ try {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
             [IO.File]::WriteAllText((Join-Path $dir 'winget.exe'), '')
         }
-        function Get-DevConfigProgramFilesRoots { , @($root) }
-        $script:packages = @()
-        function Get-AppxPackage { param($Name) $script:packages }
-
+        $script:fixtureRoot = $root
+        function script:Get-DevConfigProgramFilesRoots { , @($script:fixtureRoot) }
+        function script:Get-AppxPackage { param($Name) $script:packages }
         $script:packages = @(
             [pscustomobject]@{ Version = '9.0.0.0'; InstallLocation = $userCopy }
             [pscustomobject]@{ Version = '8.0.0.0'; InstallLocation = (Join-Path $root 'WindowsApps\Microsoft.DesktopAppInstaller_x\..\..\Escape') }
@@ -89,32 +106,87 @@ try {
         )
         $found = Get-DevConfigSystemToolPath -Name 'winget.exe'
         Assert ($found -eq (Join-Path $trusted 'winget.exe')) "Expected the App Installer copy, got $found"
-
         $script:packages = @($script:packages | Select-Object -First 2)
         Assert ($null -eq (Get-DevConfigSystemToolPath -Name 'winget.exe')) 'A copy outside Program Files\WindowsApps must be refused.'
-        Remove-Item Function:\Get-DevConfigProgramFilesRoots, Function:\Get-AppxPackage
-        . (Join-Path $stepsDir '_elevation.ps1')
+        Remove-Item Function:\script:Get-AppxPackage
     }
 
-    Check 'Per-user tools and per-user cleanup run through the user, by bare name' {
-        $script:unelevated = @()
-        function Invoke-DevConfigUnelevatedCommand {
-            param($FilePath, $Arguments, $TimeoutSeconds)
-            $script:unelevated += $FilePath
-            [pscustomobject]@{ ExitCode = 0; Output = '' }
+    Check 'Per-user tools run as the signed-in user, and in this process for another account' {
+        $script:runs = @()
+        function script:Test-DevConfigIsAdmin { $true }
+        function script:Invoke-DevConfigUnelevatedCommand { param($FilePath, $Arguments, $TimeoutSeconds) $script:runs += "user:$FilePath"; [pscustomobject]@{ ExitCode = 0; Output = '' } }
+        function script:Invoke-DevConfigNativeCommand { param($FilePath, $Arguments, $TimeoutSeconds) $script:runs += "here:$FilePath"; [pscustomobject]@{ ExitCode = 0; Output = '' } }
+        function script:Test-DevConfigRunsForSignedInUser { $true }
+        Invoke-DevConfigUserTool -Name 'copilot' | Out-Null
+        Invoke-DevConfigCleanupCommand -FilePath 'no-such-tool-on-the-elevated-path' -Unelevated | Out-Null
+        Assert ($script:runs -join '|') -eq 'user:copilot|user:no-such-tool-on-the-elevated-path' "Unexpected runs: $($script:runs -join '|')"
+
+        # Another account: the tool resolves here, to an .exe or .cmd and never to a .ps1 shim.
+        $shims = Join-Path $work 'shims'
+        New-Item -ItemType Directory -Path $shims -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $shims 'devtool.ps1'), 'exit 9')
+        [IO.File]::WriteAllText((Join-Path $shims 'devtool.cmd'), '@exit /b 0')
+        $env:Path = "$shims;$originalPath"
+        function script:Test-DevConfigRunsForSignedInUser { $false }
+        $script:runs = @()
+        Invoke-DevConfigUserTool -Name 'devtool' | Out-Null
+        Assert ($script:runs[0] -eq "here:$(Join-Path $shims 'devtool.cmd')") "Expected the .cmd shim, got $($script:runs[0])"
+        $env:Path = $originalPath
+    }
+
+    Check 'The user-side task script picks the .cmd shim under a Restricted execution policy' {
+        $shims = Join-Path $work 'restricted'
+        New-Item -ItemType Directory -Path $shims -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $shims 'devtool.ps1'), 'Write-Output ps1')
+        [IO.File]::WriteAllText((Join-Path $shims 'devtool.cmd'), '@echo cmd-ran')
+        $output = Join-Path $work 'restricted.txt'
+        $script = Get-DevConfigUnelevatedScript -FilePath 'devtool' -OutputPath $output -TimeoutSeconds 60
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+        $env:Path = "$shims;$originalPath"
+        $shell = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
+        & $shell -NoProfile -NonInteractive -ExecutionPolicy Restricted -EncodedCommand $encoded | Out-Null
+        $exit = $LASTEXITCODE
+        $env:Path = $originalPath
+        Assert ($exit -eq 0) "The task script failed ($exit): $([IO.File]::ReadAllText($output))"
+        Assert ([IO.File]::ReadAllText($output) -match 'cmd-ran') "Expected the .cmd output: $([IO.File]::ReadAllText($output))"
+    }
+
+    Check 'A lookup that cannot run is an error, not a missing tool' {
+        $script:lookup = $null
+        function script:Invoke-DevConfigUserTool { param($Name, $Arguments, $TimeoutSeconds) if ($script:lookup -is [scriptblock]) { & $script:lookup } else { $script:lookup } }
+        $script:lookup = [pscustomobject]@{ ExitCode = 0; Output = '' }
+        Assert (Test-DevConfigUserTool -Name 'copilot') 'Exit 0 means found.'
+        $script:lookup = [pscustomobject]@{ ExitCode = 1; Output = '' }
+        Assert (-not (Test-DevConfigUserTool -Name 'copilot')) 'A silent exit 1 means not found.'
+        foreach ($lookup in @([pscustomobject]@{ ExitCode = 1; Output = 'Per-user task failed' }, [pscustomobject]@{ ExitCode = 2; Output = '' }, { throw 'Task Scheduler is unavailable' })) {
+            $script:lookup = $lookup
+            $threw = $false
+            try { Test-DevConfigUserTool -Name 'copilot' | Out-Null } catch { $threw = $true }
+            Assert $threw "A failed lookup must throw: $lookup"
         }
-        Invoke-DevConfigCleanupCommand -FilePath 'no-such-tool-on-the-elevated-path' -Arguments @('x') -Unelevated | Out-Null
-        if (-not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) {
-            Invoke-DevConfigUserTool -Name 'copilot' -Arguments @('plugin', 'list') | Out-Null
-            Assert ($script:unelevated -contains 'copilot') 'Invoke-DevConfigUserTool must run the tool as the user.'
+    }
+
+    Check 'Invoke-DevConfigProcess never runs a program from the current folder' {
+        $planted = Join-Path $work 'planted'
+        New-Item -ItemType Directory -Path $planted -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $system32 'whoami.exe') -Destination (Join-Path $planted 'devconfig-planted.exe')
+        Set-Location -LiteralPath $planted
+        [Environment]::CurrentDirectory = $planted
+        $ran = $false
+        try {
+            Invoke-DevConfigProcess -FilePath 'devconfig-planted.exe' -TimeoutSeconds 30 -NoNewWindow | Out-Null
+            $ran = $true
+        } catch {
+            $ran = $false
+        } finally {
+            Set-Location -LiteralPath $originalLocation
+            [Environment]::CurrentDirectory = $originalLocation.ProviderPath
         }
-        Assert ($script:unelevated[0] -eq 'no-such-tool-on-the-elevated-path') "Cleanup must hand the bare name to the user: $($script:unelevated[0])"
-        Remove-Item Function:\Invoke-DevConfigUnelevatedCommand
-        . (Join-Path $stepsDir '_elevation.ps1')
+        Assert (-not $ran) 'A program in the current folder ran.'
     }
 
     Check 'Step files never resolve or run a per-user tool in the elevated process' {
-        $perUser = @('copilot', 'rustup', 'npm', 'npm.cmd', 'tsc', 'code', 'code.cmd', 'uv', 'pymanager', 'pymanager.exe')
+        $perUser = @('copilot', 'rustup', 'npm', 'npm.cmd', 'tsc', 'code', 'code.cmd', 'uv', 'uvx', 'uvw', 'pymanager', 'pymanager.exe')
         $problems = @()
         foreach ($file in Get-ChildItem -LiteralPath $stepsDir -Filter *.ps1) {
             $tokens = $null
@@ -132,8 +204,7 @@ try {
                         $target = $element.Extent.Text.Trim("'", '"')
                     }
                 }
-                $isPerUser = $target -in $perUser -or $target -match '^\$pymanager$'
-                if (-not $isPerUser) { continue }
+                if ($target -notin $perUser -and $target -notmatch '^\$pymanager$') { continue }
                 $unelevated = @($elements | Where-Object { $_ -is [Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq 'Unelevated' }).Count -gt 0
                 if ($name -in @('Get-Command', 'Invoke-DevConfigNativeCommand', 'Invoke-DevConfigProcess') -or
                     ($name -eq 'Invoke-DevConfigCleanupCommand' -and -not $unelevated)) {
@@ -142,6 +213,19 @@ try {
             }
         }
         Assert ($problems.Count -eq 0) "Per-user tools run elevated:`n$($problems -join "`n")"
+    }
+
+    Check 'uv cleanup still finds uv in the user PATH after it leaves the elevated PATH' {
+        . (Join-Path $stepsDir 'packages.ps1')
+        $userBin = Join-Path $work 'uvbin'
+        New-Item -ItemType Directory -Path $userBin -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $userBin 'uv.exe'), '')
+        $script:uvUserPath = $userBin
+        function script:Get-DevConfigPathValue { param($Scope) $script:uvUserPath }
+        $env:Path = $system32
+        $found = @(Get-DevConfigUvCleanupPath)
+        $env:Path = $originalPath
+        Assert ($found -contains (Join-Path $userBin 'uv.exe')) "uv.exe in a user PATH folder was missed: $($found -join ', ')"
     }
 
     Check 'dev-config.ps1 trims PATH right after elevating, before PowerShell 7 or any phase runs' {
@@ -159,6 +243,7 @@ try {
     }
 } finally {
     $env:Path = $originalPath
+    Set-Location -LiteralPath $originalLocation
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
