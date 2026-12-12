@@ -3671,7 +3671,7 @@
       },
       "detection": {
         "status": "described",
-        "semantics": "Registry value equality only; does not prove effective Windows behavior or applicability."
+        "semantics": "Setup checks the registry value and the matching entry in the machine's local Group Policy (Registry.pol); the registry value alone can read as set while the policy is not. Does not prove effective Windows behavior or applicability."
       },
       "reset": {
         "status": "declared",
@@ -3682,7 +3682,7 @@
           "type": null,
           "value": null
         },
-        "note": "Uninstall target, not restoration of the previous machine state; other cleanup may also run."
+        "note": "Uninstall removes the value from the machine's local Group Policy (Not Configured) as well as the registry; removing only the registry value is undone at the next Group Policy refresh. Not restoration of the previous machine state."
       },
       "applicability": {
         "status": "unknown",
@@ -3697,7 +3697,7 @@
         "restart": "unknown",
         "security": "not-assessed"
       },
-      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L64-L71"
+      "sourceUrl": "https://github.com/microsoft/WindowsDeveloperConfig/blob/{commit}/src/windows-dev-config/steps/registry-taskbar-search.ps1#L64-L72"
     },
     {
       "id": "edge/EdgeNewTab",

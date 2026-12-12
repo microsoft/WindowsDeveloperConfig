@@ -195,7 +195,8 @@
         "full": { "type": "boolean" },
         "uninstall": { "type": "boolean" },
         "url": { "$ref": "#/$defs/url" },
-        "package": { "type": "string", "description": "Package name, for kind 'package'." }
+        "package": { "type": "string", "description": "Package name, for kind 'package'." },
+        "policy": { "enum": ["machine"], "description": "Set through the machine's local Group Policy (Registry.pol), so gpedit shows it; Uninstall removes it there (Not Configured). The registry value is the same." }
       },
       "if": { "properties": { "kind": { "const": "package" } } },
       "then": { "required": ["package"] }

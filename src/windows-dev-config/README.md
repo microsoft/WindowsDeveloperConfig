@@ -231,7 +231,7 @@ The Visual C++ runtime is installed before uv, matching Windows' native architec
 | Widgets off | `HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests` | `0` |
 | No PowerToys always-on-top toasts | `HKCU\...\Notifications\Settings\PowerToys\Enabled` | `0` |
 
-Widgets are turned off through OS policy. If Windows protects that policy, the step is flagged and setup continues.
+Widgets are turned off through local Group Policy ("Allow widgets" set to Disabled), so it shows in `gpedit.msc` and a policy refresh keeps it. Setup writes it to the machine's `Registry.pol`, then refreshes Group Policy. Uninstall sets it back to Not Configured. If the refresh fails, the step is flagged and the policy applies at the next restart.
 
 **Microsoft Edge** (`HKLM\SOFTWARE\Policies\Microsoft\Edge`)
 

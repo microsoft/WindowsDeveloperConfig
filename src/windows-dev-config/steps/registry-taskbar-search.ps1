@@ -60,7 +60,7 @@ function Invoke-RegistryTaskbarSearchPhase {
             Value       = 0
             Description = 'Disable Start menu account notifications'
         }
-        # Windows may protect the Widgets policy even from an administrator.
+        # Written through local Group Policy so gpedit shows it and a policy refresh keeps it.
         @{
             Name        = 'WidgetServiceOff'
             KeyPath     = 'HKLM\SOFTWARE\Policies\Microsoft\Dsh'
@@ -68,6 +68,7 @@ function Invoke-RegistryTaskbarSearchPhase {
             Value       = 0
             Description = 'Disable Widgets'
             BestEffort  = $true
+            Policy      = 'Machine'
         }
     )
 
