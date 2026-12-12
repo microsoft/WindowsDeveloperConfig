@@ -334,6 +334,8 @@ $url = 'https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/
 
 **Already elevated and want it to stay that way:** `dev-config.ps1 -NoElevate` fails fast instead of prompting.
 
+**Run from a tool that shows the result itself:** `-NoWait` (on `bootstrap.ps1` or `dev-config.ps1`) closes each setup window as soon as it finishes instead of waiting for a key, including the separate cleanup window Uninstall opens and the resume after a restart. It doesn't apply to `-Scenario`.
+
 ## Security
 
 <details>

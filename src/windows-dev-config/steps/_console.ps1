@@ -7,6 +7,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Script:DevConfigLogPath = $null
+# -NoWait: a caller that shows the result itself closes the window, so setup never waits for a key.
+$Script:DevConfigNoWait = $false
 
 # Logging starts only in the worker process so relaunches do not write to the same transcript.
 function Start-DevConfigLog {
@@ -44,6 +46,9 @@ function Wait-DevConfigKeyPress {
         [int] $TimeoutSeconds = 900
     )
 
+    if ($Script:DevConfigNoWait) {
+        return
+    }
     Write-Host ''
     $minutes = [Math]::Round($TimeoutSeconds / 60)
     Write-Host "$Message (closes on its own in $minutes minutes if you step away)" -ForegroundColor DarkGray

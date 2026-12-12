@@ -14,6 +14,8 @@ param(
     [switch] $Resumed,
     [switch] $AllowUnsigned,
     [switch] $ApplyTerminalFont,
+    # Never wait for a key before closing, for a caller that shows the result itself.
+    [switch] $NoWait,
     [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
     [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig'
 )
@@ -50,6 +52,7 @@ try {
 }
 
 . (Join-Path $stepsDir '_console.ps1')
+$Script:DevConfigNoWait = [bool]$NoWait
 . (Join-Path $stepsDir '_step-runner.ps1')
 . (Join-Path $stepsDir '_elevation.ps1')
 . (Join-Path $stepsDir '_reboot-resume.ps1')
@@ -104,13 +107,13 @@ $workloadName = $definition['Name']
 # TLS is configured before any download step runs.
 Enable-DevConfigModernTls
 
-Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload
 
 if ($Action -eq 'Uninstall') {
-    Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -Workload $Workload
+    Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Workload $Workload
 } else {
     # WinGet module behavior is more consistent in PowerShell 7 than in Windows PowerShell 5.1.
-    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload
 }
 
 # The lock starts after relaunches so the worker process owns the log file.
