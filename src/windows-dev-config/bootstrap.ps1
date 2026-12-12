@@ -39,6 +39,7 @@ param(
     [ValidateSet('None', 'LlamaCpp', 'Ollama', 'Foundry')] [string] $AiRuntime = 'None',
     [switch] $RequireTriton,
     [switch] $PlanOnly,
+    [switch] $Progress,
     [string] $ReportRoot
 )
 
@@ -56,6 +57,7 @@ function Invoke-CalmOsBootstrap {
         [ValidateSet('None', 'LlamaCpp', 'Ollama', 'Foundry')] [string] $AiRuntime = 'None',
         [switch] $RequireTriton,
         [switch] $PlanOnly,
+        [switch] $Progress,
         [string] $ReportRoot
     )
 
@@ -187,6 +189,9 @@ function Invoke-CalmOsBootstrap {
     if ($Scenario -and $Workload -ne 'devconfig') {
         throw '-Workload cannot be combined with -Scenario.'
     }
+    if ($Scenario -and $Progress) {
+        throw '-Progress reports -Action and -Workload runs and cannot be combined with -Scenario.'
+    }
     if ($Scenario -and $Scenario -ne 'local-ai' -and $AiRuntime -ne 'None') {
         throw '-AiRuntime requires -Scenario local-ai.'
     }
@@ -247,6 +252,7 @@ function Invoke-CalmOsBootstrap {
             [ValidateSet('None', 'LlamaCpp', 'Ollama', 'Foundry')] [string] $AiRuntime = 'None',
             [switch] $RequireTriton,
             [switch] $PlanOnly,
+            [switch] $Progress,
             [string] $ReportRoot,
             [string] $ElevationErrorPath
         )
@@ -264,6 +270,7 @@ function Invoke-CalmOsBootstrap {
                 [ValidateSet('None', 'LlamaCpp', 'Ollama', 'Foundry')] [string] $AiRuntime = 'None',
                 [switch] $RequireTriton,
                 [switch] $PlanOnly,
+                [switch] $Progress,
                 [string] $ReportRoot,
                 [string] $ElevationErrorPath
             )
@@ -338,6 +345,7 @@ function Invoke-CalmOsBootstrap {
             }
             if ($AllowUnsigned) { $arguments += '-AllowUnsigned' }
             if ($NoLaunch) { $arguments += '-NoLaunch' }
+            if ($Progress) { $arguments += '-Progress' }
             & (Join-Path $PSHOME $shellName) @arguments
             if ($LASTEXITCODE -ne 0) {
                 throw "Bootstrap finished with exit code $LASTEXITCODE."
@@ -365,6 +373,7 @@ function Invoke-CalmOsBootstrap {
         }
         if ($AllowUnsigned) { $command += ' -AllowUnsigned' }
         if ($NoLaunch) { $command += ' -NoLaunch' }
+        if ($Progress) { $command += ' -Progress' }
         # Start-Process joins arguments; Windows quoting keeps the command intact.
         return '"' + [regex]::Replace($command, '(\\*)"', '$1$1\"') + '"'
     }
@@ -448,7 +457,7 @@ function Invoke-CalmOsBootstrap {
         } else { '' }
         $command = Get-CalmOsElevationCommand -Ref $Ref -InstallRoot $InstallRoot -AllowUnsigned:$AllowUnsigned -NoLaunch:$NoLaunch `
             -Action $Action -Workload $Workload -Scenario $Scenario -AiBackend $AiBackend -AiRuntime $AiRuntime `
-            -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot `
+            -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot -Progress:$Progress `
             -ElevationErrorPath $elevationErrorPath
         Write-Host 'Setup needs Administrator rights (a UAC prompt will appear)...' -ForegroundColor Yellow
         # AI runtimes can outlive setup; workstation actions still wait for the process tree.
@@ -475,7 +484,7 @@ function Invoke-CalmOsBootstrap {
                 Write-Host "Scenario files are ready at $scenarioTarget." -ForegroundColor Cyan
             } else {
                 $escapedTarget = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent((Join-Path $InstallRoot 'dev-config.ps1'))
-                Write-Host "Run when ready: & '$escapedShell' $($arguments -join ' ') -File '$escapedTarget' -Action $Action$workloadSuffix$(if ($AllowUnsigned) { ' -AllowUnsigned' })"
+                Write-Host "Run when ready: & '$escapedShell' $($arguments -join ' ') -File '$escapedTarget' -Action $Action$workloadSuffix$(if ($AllowUnsigned) { ' -AllowUnsigned' })$(if ($Progress) { ' -Progress' })"
             }
         }
         return
@@ -640,6 +649,7 @@ function Invoke-CalmOsBootstrap {
             $escapedTarget = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($target)
             $command = "& '$escapedShell' $($arguments -join ' ') -File '$escapedTarget' -Action $Action$workloadSuffix"
             if ($AllowUnsigned) { $command += ' -AllowUnsigned' }
+            if ($Progress) { $command += ' -Progress' }
             Write-Host "Run when ready: $command" -ForegroundColor Cyan
             return
         }
@@ -647,6 +657,7 @@ function Invoke-CalmOsBootstrap {
         $arguments += '-File', "`"$target`"", '-Action', $Action
         if ($Workload -ne 'devconfig') { $arguments += '-Workload', $Workload }
         if ($AllowUnsigned) { $arguments += '-AllowUnsigned' }
+        if ($Progress) { $arguments += '-Progress' }
         $start = @{ FilePath = $shell; ArgumentList = $arguments; Wait = $true; PassThru = $true }
         if ($Action -ne 'Uninstall') { $start.NoNewWindow = $true }
         $proc = Start-Process @start
