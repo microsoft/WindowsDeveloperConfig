@@ -203,7 +203,7 @@ function Test-DevConfigAdminOnlyDirectory {
     try {
         $expanded = [Environment]::ExpandEnvironmentVariables($Path.Trim())
         # Only full local paths; "C:" alone means the current folder on that drive.
-        if ($expanded -notmatch '^[A-Za-z]:\\') { return $false }
+        if ($expanded -notmatch '^[A-Za-z]:[\\/]') { return $false }
         $full = [IO.Path]::GetFullPath($expanded)
         $writeRights = 0x2 -bor 0x4 -bor 0x10 -bor 0x100 -bor 0x40000000
         $replaceRights = 0x10000 -bor 0x40 -bor 0x40000 -bor 0x80000 -bor 0x10000000
@@ -239,14 +239,29 @@ function Test-DevConfigAdminOnlyDirectory {
     }
 }
 
-# Under UAC admin approval the elevated process belongs to the signed-in user, who also runs unelevated and can change
-# their own PATH and profile; only then do per-user tools need the user's limited token. False when there is no such
-# lower-rights user: SYSTEM, UAC off, the built-in Administrator without admin approval, session 0 (SSH, WinRM), or a
-# standard user who elevated with another administrator account. Tools then run in this process.
+# Under UAC admin approval the elevated process belongs to an account that also runs unelevated and can change its
+# own PATH and profile; then per-user tools need the user's limited token and the user PATH stays out. False when
+# there is no such lower-rights user: SYSTEM, UAC off, the local built-in Administrator without admin approval, or a
+# standard user who elevated with another administrator account. Tools then run in this process. A run without a
+# desktop (SSH, WinRM) counts as true: the same account may run unelevated elsewhere.
 function Test-DevConfigRunsForSignedInUser {
     if (Test-Path Variable:Script:DevConfigRunsForSignedInUser) { return $Script:DevConfigRunsForSignedInUser }
     $Script:DevConfigRunsForSignedInUser = Get-DevConfigRunsForSignedInUser
     return $Script:DevConfigRunsForSignedInUser
+}
+
+# The domain Administrator also ends in -500 but gets admin approval; only the local account can skip it.
+function Test-DevConfigIsLocalBuiltInAdministrator {
+    param(
+        [Parameter(Mandatory)] [Security.Principal.WindowsIdentity] $Identity
+    )
+    if ($Identity.User.Value -notmatch '-500$') { return $false }
+    try {
+        $local = @(Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount = TRUE AND SID LIKE 'S-1-5-21-%-500'" -ErrorAction Stop)
+        return @($local | Where-Object { $_.SID -eq $Identity.User.Value }).Count -gt 0
+    } catch {
+        return $false
+    }
 }
 
 function Get-DevConfigRunsForSignedInUser {
@@ -257,9 +272,8 @@ function Get-DevConfigRunsForSignedInUser {
     $enableLua = if ($policy) { $policy.GetValue('EnableLUA', 1) } else { 1 }
     $filterBuiltIn = if ($policy) { $policy.GetValue('FilterAdministratorToken', 0) } else { 0 }
     if ($enableLua -eq 0) { return $false }
-    if ($identity.User.Value -match '-500$' -and $filterBuiltIn -ne 1) { return $false }
+    if ($filterBuiltIn -ne 1 -and (Test-DevConfigIsLocalBuiltInAdministrator -Identity $identity)) { return $false }
     $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-    if ($session -eq 0) { return $false }
     # If any desktop owner can't be read, the run counts as the signed-in user's, the safer answer: the user can
     # deny queries on their own explorer.exe, but can't start one as another account.
     try {
@@ -286,6 +300,9 @@ function Invoke-DevConfigUserTool {
         [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
     )
     if ((Test-DevConfigIsAdmin) -and (Test-DevConfigRunsForSignedInUser)) {
+        if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
+            throw "$Name runs as the signed-in user, and this session has no desktop to run it in. Run setup from a desktop sign-in."
+        }
         return Invoke-DevConfigUnelevatedCommand -FilePath $Name -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
     }
     $command = Get-Command -Name $Name -CommandType Application -ErrorAction Stop | Select-Object -First 1

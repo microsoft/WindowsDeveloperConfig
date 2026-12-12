@@ -11,7 +11,7 @@ function Get-DevConfigUvCleanupPath {
     # Quoted, relative and unavailable entries are skipped one by one, as a PATH search would.
     $folders = @(@(Get-DevConfigPathValue -Scope User) + @($env:Path) | ForEach-Object { ([string]$_) -split ';' } |
         ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')) } |
-        Where-Object { $_ -match '^(?:[A-Za-z]:\\|\\\\)' } | Select-Object -Unique)
+        Where-Object { $_ -match '^(?:[A-Za-z]:[\\/]|\\\\)' } | Select-Object -Unique)
     foreach ($name in @('uv.exe', 'uvx.exe', 'uvw.exe')) {
         foreach ($folder in $folders) {
             try {

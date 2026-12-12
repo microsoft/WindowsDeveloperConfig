@@ -12,7 +12,7 @@ function Import-DevConfigSteps {
     . (Join-Path $stepsDir '_environment.ps1')
        foreach ($name in 'Test-DevConfigAdminOnlyDirectory', 'Test-DevConfigRunsForSignedInUser', 'Invoke-DevConfigUserTool',
         'Test-DevConfigUserTool', 'Get-DevConfigSystemToolPath', 'Get-DevConfigUnelevatedScript', 'Update-DevConfigSessionPath',
-        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Get-DevConfigRunsForSignedInUser', 'Invoke-DevConfigNativeCommand',
+        'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Get-DevConfigRunsForSignedInUser', 'Test-DevConfigIsLocalBuiltInAdministrator', 'Invoke-DevConfigNativeCommand',
         'Reset-DevConfigModulePath', 'Get-DevConfigProgramFilesRoots', 'Test-DevConfigIsAdmin', 'Get-DevConfigPathValue') {
         Set-Item -Path "Function:\script:$name" -Value (Get-Item "Function:\$name").ScriptBlock
     }
@@ -48,6 +48,7 @@ try {
     Check 'Only folders that only administrators can change count as admin-only' {
         Assert (Test-DevConfigAdminOnlyDirectory -Path $system32) 'System32 must count as admin-only.'
         Assert (Test-DevConfigAdminOnlyDirectory -Path '%SystemRoot%\System32') 'Environment variables must expand.'
+        Assert (Test-DevConfigAdminOnlyDirectory -Path $system32.Replace('\', '/')) 'Forward slashes must be accepted.'
         Assert (-not (Test-DevConfigAdminOnlyDirectory -Path $work)) 'A folder in the user temp folder must not count.'
         Assert (-not (Test-DevConfigAdminOnlyDirectory -Path (Join-Path $system32 'no-such-folder-here'))) 'A missing folder must not count.'
         Assert (-not (Test-DevConfigAdminOnlyDirectory -Path '\\localhost\C$\Windows\System32')) 'A network path must not count.'
@@ -163,8 +164,13 @@ try {
         & $shell -NoProfile -NonInteractive -ExecutionPolicy Restricted -EncodedCommand $encoded | Out-Null
         $exit = $LASTEXITCODE
         $env:Path = $originalPath
-        Assert ($exit -eq 0) "The task script failed ($exit): $([IO.File]::ReadAllText($output))"
-        Assert ([IO.File]::ReadAllText($output) -match 'cmd-ran') "Expected the .cmd output: $([IO.File]::ReadAllText($output))"
+        if (Test-DevConfigIsAdmin) {
+            # From an elevated test shell the script gets administrator rights, so its guard must refuse.
+            Assert ($exit -eq 1 -and [IO.File]::ReadAllText($output) -match 'got administrator rights') "The guard did not refuse ($exit)."
+        } else {
+            Assert ($exit -eq 0) "The task script failed ($exit): $([IO.File]::ReadAllText($output))"
+            Assert ([IO.File]::ReadAllText($output) -match 'cmd-ran') "Expected the .cmd output: $([IO.File]::ReadAllText($output))"
+        }
     }
 
     Check 'A lookup that cannot run is an error, not a missing tool' {
