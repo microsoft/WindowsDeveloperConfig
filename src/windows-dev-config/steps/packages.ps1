@@ -6,37 +6,118 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-function Get-DevConfigUvCleanupPath {
+# uv's programs in the machine PATH, which the elevated session keeps to folders only administrators can change.
+function Get-DevConfigUvMachinePath {
     foreach ($name in @('uv', 'uvx', 'uvw')) {
-        Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
-            Where-Object { Test-Path -LiteralPath $_.Source } |
+        Get-Command $name -CommandType Application -All -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -eq '.exe' -and (Test-Path -LiteralPath $_.Source) } |
             Select-Object -ExpandProperty Source
     }
-    foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
-        $path = Join-Path $root 'uv'
-        if (Test-Path -LiteralPath $path) {
-            $path
+}
+
+# Lists, and with -Remove deletes, uv.exe, uvx.exe and uvw.exe in the user's and machine PATH folders plus uv's
+# AppData folders. It runs with the user's own rights, so the administrator session never opens a folder the user can
+# change. Files the user may not delete are in admin-only folders, which the administrator session handles.
+function Get-DevConfigUserUvScript {
+    param(
+        [switch] $Remove,
+        # Tests pass a PATH value; setup always reads the user's own.
+        [string] $UserPath
+    )
+    $removeLiteral = if ($Remove) { '$true' } else { '$false' }
+    $pathSource = if ($PSBoundParameters.ContainsKey('UserPath')) {
+        "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($UserPath) + "'"
+    } else {
+        "[Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')"
+    }
+    return @"
+`$ErrorActionPreference = 'Stop'
+`$found = @(foreach (`$entry in ([string]$pathSource) -split ';') {
+    `$folder = [Environment]::ExpandEnvironmentVariables(`$entry.Trim().Trim('"'))
+    if (`$folder -notmatch '^[A-Za-z]:[\\/]') { continue }
+    foreach (`$name in 'uv.exe', 'uvx.exe', 'uvw.exe') {
+        try { `$path = [IO.Path]::GetFullPath([IO.Path]::Combine(`$folder, `$name)) } catch { continue }
+        if ([IO.File]::Exists(`$path)) { `$path }
+    }
+}) | Select-Object -Unique
+`$found = @(`$found) + @(foreach (`$root in `$env:LOCALAPPDATA, `$env:APPDATA) {
+    if (`$root) { `$path = [IO.Path]::Combine(`$root, 'uv'); if ([IO.Directory]::Exists(`$path)) { `$path } }
+})
+`$failures = @()
+if ($removeLiteral) {
+    foreach (`$path in `$found) {
+        if ([IO.Directory]::Exists(`$path)) {
+            # uv's own AppData folders: the user owns them, so every failure counts, and the rest is still removed.
+            `$errors = `$null
+            Remove-Item -LiteralPath `$path -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable errors
+            foreach (`$e in @(`$errors)) { `$failures += "`${path}: `$(`$e.Exception.Message)" }
+            continue
+        }
+        try {
+            # [IO.File] reports access denied the same way in Windows PowerShell 5.1 and PowerShell 7.
+            if ([IO.File]::GetAttributes(`$path) -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes(`$path, [IO.FileAttributes]::Normal) }
+            [IO.File]::Delete(`$path)
+        } catch [UnauthorizedAccessException] {
+            # A PATH copy the user may not delete is in an admin-only folder, which the administrator session handles.
+        } catch {
+            `$failures += "`${path}: `$(`$_.Exception.Message)"
         }
     }
+}
+# Failures go to standard output: Windows PowerShell can wrap its error stream as CLIXML.
+if (`$failures.Count -gt 0) { Write-Output (`$failures -join ' '); exit 2 }
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@(`$found) -join "`n")))
+exit 0
+"@
+}
+
+function Invoke-DevConfigUserUvFile {
+    param(
+        [switch] $Remove
+    )
+    $script = Get-DevConfigUserUvScript -Remove:$Remove
+    $shell = [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    $result = Invoke-DevConfigUserTool -Name $shell -Arguments @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
+    if ($result.ExitCode -ne 0) {
+        throw "uv cleanup in the user's folders failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
+    }
+    $last = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.Trim() }) | Select-Object -Last 1
+    $text = if ($last) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($last.Trim())) } else { '' }
+    return @($text -split "`n" | Where-Object { $_ })
+}
+
+function Get-DevConfigUvCleanupPath {
+    Get-DevConfigUvMachinePath
+    Invoke-DevConfigUserUvFile
 }
 
 function Remove-DevConfigUv {
     param(
         [Parameter(Mandatory)] [string] $Id
     )
-    $uv = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue
-    if ($uv) {
-        Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') | Out-Null
-    }
+    # Every part runs even if another fails, and every failure is reported together.
+    $failures = @()
     try {
-        Invoke-DevConfigPackageCleanup -Ids @($Id)
-    } finally {
-        foreach ($path in @(Get-DevConfigUvCleanupPath | Select-Object -Unique)) {
-            Remove-Item -LiteralPath $path -Recurse -Force
+        if (Test-DevConfigUserTool -Name 'uv') {
+            Invoke-DevConfigCleanupCommand -FilePath 'uv' -Arguments @('cache', 'clean') -Unelevated | Out-Null
         }
+    } catch {
+        $failures += $_.Exception.Message
+    }
+    try { Invoke-DevConfigPackageCleanup -Ids @($Id) } catch { $failures += $_.Exception.Message }
+    try { Invoke-DevConfigUserUvFile -Remove | Out-Null } catch { $failures += $_.Exception.Message }
+    try {
+        foreach ($path in @(Get-DevConfigUvMachinePath | Select-Object -Unique)) {
+            try { Remove-Item -LiteralPath $path -Force } catch { $failures += $_.Exception.Message }
+        }
+    } catch {
+        $failures += $_.Exception.Message
+    }
+    if ($failures.Count -gt 0) {
+        throw ($failures -join ' ')
     }
 }
-
 # The Python install manager's execution alias exists before a refreshed PATH reaches this session.
 function Get-DevConfigPyManagerPath {
     $path = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pymanager.exe'
@@ -57,7 +138,7 @@ function Get-DevConfigPyManagerList {
         [Parameter(Mandatory)] [string] $PyManager,
         [Parameter(Mandatory)] [string[]] $Arguments
     )
-    $result = Invoke-DevConfigNativeCommand -FilePath $PyManager -Arguments (@('list', '--format=json') + $Arguments) -TimeoutSeconds 300
+    $result = Invoke-DevConfigUserTool -Name $PyManager -Arguments (@('list', '--format=json') + $Arguments) -TimeoutSeconds 300
     $json = @(([string]$result.Output -split '\r?\n') | Where-Object { $_.StartsWith('{"versions"') }) | Select-Object -Last 1
     if ($result.ExitCode -ne 0 -or -not $json) {
         throw "pymanager list $($Arguments -join ' ') failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
@@ -95,7 +176,7 @@ function Install-DevConfigPythonRuntime {
         throw 'The pymanager command is missing because the Python install manager did not install. Re-run setup to retry.'
     }
     # --update installs the release when it is missing and replaces an older patch release.
-    $result = Invoke-DevConfigNativeCommand -FilePath $pymanager -Arguments @('install', '--update', '--yes', $Version) -TimeoutSeconds 1800
+    $result = Invoke-DevConfigUserTool -Name $pymanager -Arguments @('install', '--update', '--yes', $Version) -TimeoutSeconds 1800
     if ($result.ExitCode -ne 0) {
         throw "pymanager install $Version failed ($($result.ExitCode)): $(([string]$result.Output).Trim())"
     }
@@ -142,7 +223,7 @@ function Remove-DevConfigPython {
         }
     }
     if ($pymanager) {
-        Invoke-DevConfigCleanupCommand -FilePath $pymanager -Arguments @('uninstall', '--purge', '--yes') | Out-Null
+        Invoke-DevConfigCleanupCommand -FilePath $pymanager -Arguments @('uninstall', '--purge', '--yes') -Unelevated | Out-Null
     }
     Invoke-DevConfigPackageCleanup -Ids $Ids
 }

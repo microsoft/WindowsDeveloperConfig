@@ -64,7 +64,11 @@ try {
         & (Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -EncodedCommand $encoded | Out-Null
         $taskExit = $LASTEXITCODE
         $taskText = [IO.File]::ReadAllText($taskOutput)
-        Assert-Check ($taskExit -eq 0 -and $taskText -match 'unelevated-ok') "The unelevated task script runs by itself (exit $taskExit): $($taskText.Trim())"
+        if (Test-DevConfigIsAdmin) {
+            Assert-Check ($taskExit -eq 1 -and $taskText -match 'got administrator rights') "The task script refuses administrator rights (exit $taskExit): $($taskText.Trim())"
+        } else {
+            Assert-Check ($taskExit -eq 0 -and $taskText -match 'unelevated-ok') "The unelevated task script runs by itself (exit $taskExit): $($taskText.Trim())"
+        }
     } finally {
         Remove-Item -LiteralPath $taskOutput -Force -ErrorAction SilentlyContinue
     }

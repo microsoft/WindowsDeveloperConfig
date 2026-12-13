@@ -6,13 +6,37 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+function Get-DevConfigPathValue {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('Machine', 'User')] [string] $Scope
+    )
+    return [Environment]::GetEnvironmentVariable('Path', $Scope)
+}
+
+# dev-config.ps1 sets $Script:DevConfigMachinePathOnly. Elevated for the signed-in user, it then searches only machine
+# PATH folders that only administrators can change, because anything found elsewhere would run as administrator.
+# WinGet comes first from the App Installer package; per-user tools run as the user (Invoke-DevConfigUserTool).
+# Elevated as SYSTEM or another administrator, that account's own user PATH stays, since the signed-in user can't change it.
 function Update-DevConfigSessionPath {
-    $machinePath = [System.Environment]::GetEnvironmentVariable('Path', 'Machine')
-    $userPath    = [System.Environment]::GetEnvironmentVariable('Path', 'User')
+    $machinePath = Get-DevConfigPathValue -Scope Machine
+    $userPath    = Get-DevConfigPathValue -Scope User
+    if ((Test-Path Variable:Script:DevConfigMachinePathOnly) -and $Script:DevConfigMachinePathOnly -and (Test-DevConfigIsAdmin)) {
+        # Trim first: the checks below must not find commands in user folders.
+        $machinePath = (@(([string]$machinePath) -split ';' | Where-Object {
+            -not [string]::IsNullOrWhiteSpace($_) -and (Test-DevConfigAdminOnlyDirectory -Path $_)
+        })) -join ';'
+        $env:Path = $machinePath
+        if (Test-DevConfigRunsForSignedInUser) {
+            $userPath = $null
+        }
+        $winget = Get-DevConfigSystemToolPath -Name 'winget.exe'
+        if ($winget) {
+            $machinePath = [IO.Path]::GetDirectoryName($winget) + ';' + $machinePath
+        }
+    }
     # A missing per-user PATH is normal, so empty values are filtered before joining.
     $env:Path    = (@($machinePath, $userPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ';'
 }
-
 # Reads the raw user PATH so %VAR% entries and the value kind survive a rewrite.
 function Get-DevConfigUserPathValue {
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
@@ -173,10 +197,11 @@ function Invoke-DevConfigCleanupCommand {
         [switch] $Unelevated,
         [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
     )
-    $command = Get-Command $FilePath -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    # As the user, the name resolves through the user's own PATH, not the elevated one.
     $result = if ($Unelevated) {
-        Invoke-DevConfigUnelevatedCommand -FilePath $command.Source -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
+        Invoke-DevConfigUserTool -Name $FilePath -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
     } else {
+        $command = Get-Command $FilePath -CommandType Application -ErrorAction Stop | Select-Object -First 1
         Invoke-DevConfigNativeCommand -FilePath $command.Source -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds
     }
     if ($null -eq $result.ExitCode -or $result.ExitCode -notin $SuccessCodes) {
@@ -196,6 +221,10 @@ function Invoke-DevConfigProcess {
         [string] $RedirectStandardError,
         [string] $RedirectStandardInput
     )
+    # Start-Process can pick a same-named file from the current folder; Get-Command searches only PATH.
+    if (-not [IO.Path]::IsPathRooted($FilePath)) {
+        $FilePath = (Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    }
     $start = @{ FilePath = $FilePath; PassThru = $true }
     if ($Arguments.Count)         { $start.ArgumentList           = $Arguments }
     if ($NoNewWindow)             { $start.NoNewWindow            = $true }

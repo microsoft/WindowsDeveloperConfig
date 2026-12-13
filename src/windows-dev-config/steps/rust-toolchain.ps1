@@ -7,18 +7,18 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Test-DevConfigRustStableToolchain {
-    if (-not (Get-Command 'rustup' -CommandType Application -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'rustup')) {
         return $false
     }
-    $r = Invoke-DevConfigNativeCommand -FilePath 'rustup' -Arguments @('toolchain', 'list')
+    $r = Invoke-DevConfigUserTool -Name 'rustup' -Arguments @('toolchain', 'list')
     return $r.ExitCode -eq 0 -and $r.Output -match '(?im)^stable-\S+\s+\((?:[^)]*,\s*)?default\)\s*$'
 }
 
 function Set-DevConfigRustStableToolchain {
-    if (-not (Get-Command 'rustup' -CommandType Application -ErrorAction SilentlyContinue)) {
+    if (-not (Test-DevConfigUserTool -Name 'rustup')) {
         throw 'rustup is not on PATH yet, so the Rust toolchain cannot be installed. Re-run once Rustup is in place.'
     }
-    $r = Invoke-DevConfigNativeCommand -FilePath 'rustup' -Arguments @('default', 'stable')
+    $r = Invoke-DevConfigUserTool -Name 'rustup' -Arguments @('default', 'stable') -TimeoutSeconds 1800
     if ($r.ExitCode -ne 0) {
         Write-Host $r.Output
         throw "rustup default stable failed with exit code $($r.ExitCode)"

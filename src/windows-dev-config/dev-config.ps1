@@ -87,6 +87,7 @@ $Script:DevConfigNoWait = [bool]$NoWait
 . (Join-Path $stepsDir '_workload.ps1')
 
 $Script:DevConfigAllowUnsigned = [bool]$AllowUnsigned
+$Script:DevConfigMachinePathOnly = $true
 # Checked before anything else runs, -ApplyTerminalFont included.
 if ($NoRestart -and $RestartWhenNeeded) {
     Write-Host '-NoRestart and -RestartWhenNeeded contradict each other; pass one or neither.' -ForegroundColor Red
@@ -158,6 +159,9 @@ if ($Resumed -and $Action -ne 'Uninstall') {
 Enable-DevConfigModernTls
 
 Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+
+# An elevated process inherits the user's PATH; drop it before any tool runs.
+Update-DevConfigSessionPath
 
 if ($Action -eq 'Uninstall') {
     Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart

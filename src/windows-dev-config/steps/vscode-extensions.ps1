@@ -7,8 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Get-DevConfigInstalledVSCodeExtensions {
-    $code = Get-Command code -ErrorAction Stop | Select-Object -First 1
-    $result = Invoke-DevConfigNativeCommand -FilePath $code.Source -Arguments @('--list-extensions')
+    $result = Invoke-DevConfigUserTool -Name 'code' -Arguments @('--list-extensions')
     if ($result.ExitCode -ne 0) {
         Write-Host $result.Output
         throw "VS Code could not list installed extensions (exit code $($result.ExitCode))."
@@ -34,12 +33,11 @@ function Set-DevConfigVSCodeExtensions {
         [Parameter(Mandatory)] [string[]] $Extensions
     )
     $installed = @(Get-DevConfigInstalledVSCodeExtensions)
-    $code = Get-Command code -ErrorAction Stop | Select-Object -First 1
     foreach ($extension in $Extensions) {
         if ($extension -in $installed) {
             continue
         }
-        $result = Invoke-DevConfigNativeCommand -FilePath $code.Source `
+        $result = Invoke-DevConfigUserTool -Name 'code' `
             -Arguments @('--install-extension', $extension)
         if ($result.ExitCode -ne 0) {
             Write-Host $result.Output
