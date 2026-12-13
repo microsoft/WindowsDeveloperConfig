@@ -479,6 +479,22 @@ flows:
       expected: src/tests/comfort-shell/expected.txt
       version: "wsl --status"
 
+  - id: drivers
+    name: Drivers
+    description: Device inventory plus Windows Update driver updates applied in dependency order
+    category: desktop
+    tags: [drivers, hardware, windows-update, firmware]
+    icon: 🧰
+    onboardingUrl: https://learn.microsoft.com/windows-hardware/drivers/
+    # Needs a real machine (and a restart) to install drivers; the probe just checks device health.
+    manual_test: true
+    os: [windows]
+    windows:
+      install: Workloads/drivers/setup.ps1
+      build: ""
+      run: pwsh -NoProfile -File src/tests/drivers/probe.ps1
+      expected: src/tests/drivers/expected.txt
+
   - id: calm-os
     name: Calm OS
     description: Distraction-free dev workstation — apps + OS settings + WSL, in one PowerShell run
