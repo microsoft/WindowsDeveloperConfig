@@ -58,7 +58,7 @@ function Invoke-VSCodeExtensionsPhase {
     Show-DevConfigPhaseHeader
 
     $steps = @(
-        New-DevConfigStep -Name 'VSCodeExtensions' -Description 'Install or verify requested VS Code extensions.' `
+        New-DevConfigStep -Name 'VSCodeExtensions' -Description 'Install or verify requested VS Code extensions.' -PackageIds 'Microsoft.VisualStudioCode' `
             -Check { Test-DevConfigVSCodeExtensions -Extensions $Extensions } `
             -Apply { Set-DevConfigVSCodeExtensions -Extensions $Extensions }
     )
