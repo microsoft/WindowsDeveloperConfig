@@ -479,7 +479,7 @@ function Invoke-CalmOsBootstrap {
     if ($ReportRoot) {
         $ReportRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportRoot)
     }
-    # -PayloadPath is laid out like the root of the commit's GitHub archive, so the same -PayloadSha256 values apply.
+    # -PayloadPath is laid out like the root of the commit's GitHub archive; get-payload-digests.ps1 -ForPayloadPath prints its pin.
     $payloadSetupDir = ''
     if ($PSBoundParameters.ContainsKey('PayloadPath')) {
         # Only "X:\...": IsPathRooted also accepts "\dir" and "X:dir", which resolve against changing state.
