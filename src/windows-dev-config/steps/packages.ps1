@@ -224,6 +224,8 @@ function Get-DevConfigPackageCatalog {
         @{
             Name           = 'OhMyPi'
             Id             = 'can1357.oh-my-pi'
+            # omp may come from oh-my-pi's own installer, which WinGet does not track.
+            Command        = 'omp'
             UninstallOrder = 23
         }
         @{
@@ -458,7 +460,10 @@ function Invoke-PackagesPhase {
                 continue
             }
             New-DevConfigStep -Name $package.Name -Description "winget install $($package.Id)" -BestEffort `
-                -Check { param($Id, $Large, $AnyVersion) Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion } `
+                -Check { param($Id, $Large, $AnyVersion, $Command)
+                    # A tool installed by its own installer still counts, even when WinGet cannot see it.
+                    if ($Command -and (Get-Command $Command -CommandType Application -ErrorAction SilentlyContinue)) { return $true }
+                    Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion } `
                 -Apply {
                     param($Id, $Large, $AnyVersion)
                     # Large packages can have several quiet download minutes because WinGet reports no progress here.
@@ -466,7 +471,7 @@ function Invoke-PackagesPhase {
                     Install-DevConfigWingetPackage -Id $Id -AllowCliFallback
                     Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
                 } `
-                -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'])
+                -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'], [string]$package['Command'])
             if ($package['PythonVersion']) {
                 New-DevConfigStep -Name 'PythonRuntime' -Description "pymanager install $($package.PythonVersion)" -BestEffort `
                     -Check { param($Version) Test-DevConfigPythonRuntime -Version $Version } `
