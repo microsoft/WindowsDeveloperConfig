@@ -358,7 +358,7 @@ Every experience, workload, and AI scenario runs from that same line:
 | Full experience (default) | nothing |
 | Standard experience | `-Action Partial` |
 | Uninstall | `-Action Uninstall` |
-| One workload | `-Workload mage` (or `devconfig`, `typescript`, `php`, `dotnet`, `go`, `java`, `rust`, `python`, `powershell`, `sql`, `winforms`, `winui`, `winappcli`, `drivers`, `lighting`) |
+| One workload | `-Workload mago` (or `devconfig`, `typescript`, `php`, `dotnet`, `go`, `java`, `rust`, `python`, `powershell`, `sql`, `winforms`, `winui`, `winappcli`, `drivers`, `lighting`) |
 | An AI scenario | `-Scenario cuda` (or `rocm`, `intel-ai`, `foundry`, `pytorch`, `llama.cpp`, `llama-app`, `ollama`, `local-ai`) |
 | Pick an AI backend/runtime | `-Scenario local-ai -AiBackend CUDA -AiRuntime LlamaCpp` |
 | Require Triton (PyTorch) | `-Scenario pytorch -RequireTriton` |
@@ -368,10 +368,10 @@ Every experience, workload, and AI scenario runs from that same line:
 | Choose where it installs | `-InstallRoot 'D:\tools\devconfig'` |
 | Pin a branch, tag, or commit | `-Ref 'v1.2.3'` (or a full 40-character SHA) |
 
-For example, the complete MAGE setup:
+For example, the complete MAGO setup:
 
 ```powershell
-& ([scriptblock]::Create((irm $url))) -Repository '<owner>/<repo>' -Ref 'main' -AllowUnsigned -Workload mage
+& ([scriptblock]::Create((irm $url))) -Repository '<owner>/<repo>' -Ref 'main' -AllowUnsigned -Workload mago
 ```
 
 ### bootstrap arguments
