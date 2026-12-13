@@ -33,6 +33,8 @@ $packages = @(
     'GitHubCLI'
     'AzureCLI'
     'GitHubCopilot'
+    'OpenCode'
+    'OhMyPi'
     'VSCode'
     'DotnetSdk'
     'Python'
@@ -97,6 +99,11 @@ $languagePhases = @(
         File     = 'powershell-analyzer.ps1'
         Function = 'Invoke-PowerShellAnalyzerPhase'
         Title    = 'PSScriptAnalyzer settings'
+    }
+    @{
+        File     = 'opencode.ps1'
+        Function = 'Invoke-OpencodePhase'
+        Title    = 'OpenCode MCP servers'
     }
 )
 

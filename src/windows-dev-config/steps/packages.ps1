@@ -217,6 +217,16 @@ function Get-DevConfigPackageCatalog {
             AdditionalUninstallIds = @('XPDC8MMRVCF73P', 'GitHub Copilot CLI')
         }
         @{
+            Name           = 'OpenCode'
+            Id             = 'Anomaly.OpenCode'
+            UninstallOrder = 22
+        }
+        @{
+            Name           = 'OhMyPi'
+            Id             = 'can1357.oh-my-pi'
+            UninstallOrder = 23
+        }
+        @{
             Name           = 'VSCode'
             Id             = 'Microsoft.VisualStudioCode'
             Large          = $true

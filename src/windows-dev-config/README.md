@@ -61,6 +61,7 @@ irm https://aka.ms/devconfig/full/setup.ps1 | iex
 
 - **Everything from standard**
 - **Language stacks:** Go, Java, Rust (+ its Visual Studio C++ workload), PHP, TypeScript, SQL command-line tools, SQL Server Developer, SSMS, and Visual Studio Community with the native, managed desktop, and WinUI workloads
+- **AI coding tools:** the OpenCode CLI and oh-my-pi (`omp`), with OpenCode's MCP servers configured
 - **Windows settings:** Developer Mode, Sudo, widgets off, and Edge policies, additional Start/Search/System Tray settings
 - **Remote Desktop:** Enabled and firewall settings set
 </details>
@@ -273,6 +274,11 @@ These are **best-effort**: they need the network and a PATH that has just been u
 
 - The **WinUI templates** for `dotnet new` (`Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`).
 - The **`microsoft/win-dev-skills`** marketplace and its **WinUI plugin**, registered with the GitHub Copilot CLI.
+
+### OpenCode and oh-my-pi
+
+- The **OpenCode CLI** (`Anomaly.OpenCode`) and **oh-my-pi** (`can1357.oh-my-pi`, command `omp`) are installed.
+- OpenCode's global `opencode.json` gets the standard MCP servers: `context7`, `memory`, `sequential-thinking`, `git`, `github`, `vercel`, `opencode`, `desktop-commander`, `filesystem`, `fetch`, `browse`, and `nvidia-app`. Missing servers are added, existing entries are never replaced, and the file is backed up before any rewrite.
 
 ### Windows features
 
