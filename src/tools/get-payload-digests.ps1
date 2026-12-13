@@ -6,6 +6,8 @@
   Downloads what bootstrap.ps1 downloads for -Ref <Commit> (bootstrap.ps1 and steps/_security.ps1 from
   raw.githubusercontent.com, and the commit's archive from github.com) and hashes it the way bootstrap does, using
   bootstrap's own functions from this checkout. Pass -AllowUnsigned for the src/ copy that -AllowUnsigned runs.
+  Pass -Scenario for the value a -Scenario run needs, which adds the Workloads folder's digest (workloads=). Leave it out for other runs:
+  bootstraps before -Scenario support refuse that entry.
 
 .EXAMPLE
   .\src\tools\get-payload-digests.ps1 -Ref 0123456789abcdef0123456789abcdef01234567 -AllowUnsigned
@@ -13,7 +15,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[a-fA-F0-9]{40}$')] [string] $Ref,
-    [switch] $AllowUnsigned
+    [switch] $AllowUnsigned,
+    [switch] $Scenario
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,11 +49,16 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $tree 'steps\_security.ps1') -PathType Leaf)) {
         throw "'$Ref' has no setup under $flow."
     }
+    $workloads = Join-Path $top.FullName $(if ($AllowUnsigned) { 'src\Workloads' } else { 'Workloads' })
+    if ($Scenario -and -not (Test-Path -LiteralPath (Join-Path $workloads '_common\content-hashes.ps1') -PathType Leaf)) {
+        throw "'$Ref' has no Workloads folder next to $flow."
+    }
 
     @(
         "bootstrap.ps1=$((Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash.ToLowerInvariant())"
         "steps/_security.ps1=$(Get-CalmOsSha256 -Bytes $security.RawContentStream.ToArray())"
         "tree=$(Get-CalmOsTreeSha256 -Directory $tree)"
+        if ($Scenario) { "workloads=$(Get-CalmOsTreeSha256 -Directory $workloads)" }
     ) -join ','
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
