@@ -29,6 +29,15 @@ Run this in Windows PowerShell 5.1 or PowerShell 7. Bootstrap requests elevation
 > ⚠️ **Possible restart** WSL needs virtualization enabled, so save your work first; the script resumes right where it left off.
 > ⚠️ **Up to 2 UAC prompts** (once to elevate, once after the WSL reboot)
 
+### Fresh Windows install (Home → Pro)
+
+Windows Home runs everything except Windows Sandbox and Hyper-V. On a brand-new machine:
+
+1. Install Windows and finish setup. Home is what a default installation gives you.
+2. Upgrade to Pro first: **Settings > System > Activation > Upgrade edition** (Microsoft Store). Windows Sandbox needs Pro; Home also has no Hyper-V.
+3. Run one of the commands below. Setup still works on Home: it prints a note about the Pro-only Windows Sandbox feature instead of failing, and WSL works on Home too.
+4. Restart when setup asks. WSL and newly enabled Windows features need it, and setup resumes itself after you sign in.
+
 ### Standard experience
 ```powershell
 irm https://aka.ms/devconfig/standard/setup.ps1 | iex
@@ -263,6 +272,10 @@ These are **best-effort**: they need the network and a PATH that has just been u
 
 - The **WinUI templates** for `dotnet new` (`Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`).
 - The **`microsoft/win-dev-skills`** marketplace and its **WinUI plugin**, registered with the GitHub Copilot CLI.
+
+### Windows features
+
+- **Windows Sandbox** (`Containers-DisposableClientVM`) is turned on when the edition supports it. Windows Sandbox ships with Windows Pro and later; on Windows Home setup leaves the feature alone, prints a note pointing at the Pro upgrade, and continues with everything else instead of failing.
 
 ### WSL
 

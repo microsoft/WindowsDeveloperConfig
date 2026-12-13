@@ -100,6 +100,11 @@ $phases = @(
         Uninstall = $true
     }
     @{
+        File     = 'windows-features.ps1'
+        Function = 'Invoke-WindowsFeaturesPhase'
+        Title    = 'Windows features'
+    }
+    @{
         File      = 'wsl.ps1'
         Function  = 'Invoke-WslPhase'
         Title     = 'WSL + Ubuntu'
