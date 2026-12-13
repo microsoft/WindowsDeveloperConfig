@@ -535,48 +535,58 @@ function Test-DevConfigWingetUpgradeAvailable {
 }
 
 # A package a user installed without administrator rights, such as uv's portable zip, is registered to that user,
-# and WinGet refuses to install or upgrade it from an administrator context. For packages marked UserScopeOk a
-# per-user copy counts: setup upgrades it as the user and installs machine-wide only when there is none.
-# Listing reads the elevated account's own registrations, which are the signed-in user's under admin approval.
+# and WinGet refuses to install or upgrade it from an administrator context (0x8A15007D). For packages marked UserScopeOk
+# a per-user copy counts: setup upgrades it as the user and installs machine-wide only when there is none.
+# WinGet records what it installs for a user in that user's uninstall list, with the package id. Reading it directly
+# needs neither winget.exe nor its localized output, which the earlier per-user listing depended on.
+$Script:DevConfigUserUninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+# The registered version, or $null when there is no per-user copy.
+function Get-DevConfigWingetUserRegistration {
+    param(
+        [Parameter(Mandatory)] [string] $Id
+    )
+    if (-not (Test-Path -LiteralPath $Script:DevConfigUserUninstallKey)) {
+        return $null
+    }
+    foreach ($key in @(Get-ChildItem -LiteralPath $Script:DevConfigUserUninstallKey -ErrorAction Stop)) {
+        # Portable packages are keyed "<id>_<source>"; the value names the id either way.
+        if ($key.PSChildName.StartsWith("${Id}_", [StringComparison]::OrdinalIgnoreCase) -or
+            [string]$key.GetValue('WinGetPackageIdentifier') -eq $Id) {
+            return [string]$key.GetValue('DisplayVersion')
+        }
+    }
+    return $null
+}
+
 function Get-DevConfigWingetUserScopeState {
     param(
         [Parameter(Mandatory)] [string] $Id
     )
-    # Only when the per-user upgrade would run with the signed-in user's limited token: for SYSTEM, another
-    # administrator's approval or UAC off, these registrations aren't the user's and WinGet would refuse the upgrade.
+    $userVersion = Get-DevConfigWingetUserRegistration -Id $Id
+    if ($null -eq $userVersion) {
+        return 'Absent'
+    }
+    # Elevated for another account (SYSTEM, another administrator, UAC off), this list is that account's, and WinGet
+    # would refuse both the machine install and the user's upgrade; say so instead of failing with an error code.
     if ((Test-DevConfigIsAdmin) -and -not (Test-DevConfigRunsForSignedInUser)) {
-        return 'Absent'
+        throw "$Id is installed for $([Security.Principal.WindowsIdentity]::GetCurrent().Name) only, and WinGet won't change that copy from an administrator context. Run setup signed in as that account, or uninstall $Id there first."
     }
-    # The scope filter needs winget.exe; setup may be using the module because winget.exe can't run here.
-    if ($Script:DevConfigWinGetMode -ne 'Cli' -and -not (Test-DevConfigWingetCliUsable)) {
-        return 'Absent'
+    # The package query sees the user's copy too. If it can't, the user still has the package, so it counts.
+    $state = Get-DevConfigWingetPackageState -Id $Id
+    if ($state.State -eq 'UpgradeAvailable') {
+        return 'UpgradeAvailable'
     }
-    $query = {
-        param([string[]] $Extra)
-        Invoke-DevConfigWingetSourceOperation -Name "winget list $Id (per-user)" -ScriptBlock {
-            $result = Invoke-DevConfigWingetCli -Arguments (@('list', '--id', $Id, '--exact', '--source', 'winget', '--scope', 'user', '--accept-source-agreements') + $Extra)
-            if ($result.ExitCode -ne 0 -and $result.ExitCode -ne $Script:DevConfigWingetNotFound) {
-                throw [Runtime.InteropServices.COMException]::new("winget list $Id (per-user) failed with exit code $($result.ExitCode)", $result.ExitCode)
-            }
-            return $result
-        }
+    # With a machine-wide copy as well, the query reports the newest installed version; an older user copy still needs
+    # its upgrade.
+    $userParsed = ConvertTo-DevConfigWinGetVersion -Text $userVersion
+    $installedParsed = if ($state.Package -and $state.Package.PSObject.Properties['InstalledVersion']) {
+        ConvertTo-DevConfigWinGetVersion -Text ([string]$state.Package.InstalledVersion)
     }
-    if ((& $query @()).ExitCode -eq $Script:DevConfigWingetNotFound) {
-        return 'Absent'
-    }
-    $upgrade = & $query @('--upgrade-available')
-    # Removed between the two queries.
-    if ($upgrade.ExitCode -eq $Script:DevConfigWingetNotFound -and (& $query @()).ExitCode -eq $Script:DevConfigWingetNotFound) {
-        return 'Absent'
-    }
-    # The id is the one token in winget's localized output that is never translated.
-    if ($upgrade.ExitCode -eq 0 -and
-        @($upgrade.Output -split '\r?\n' | Where-Object { $_ -match ('(^|\s)' + [regex]::Escape($Id) + '(\s|$)') }).Count -gt 0) {
+    if ($userParsed -and $installedParsed -and $userParsed -lt $installedParsed) {
         return 'UpgradeAvailable'
     }
     return 'Current'
 }
-
 # Runs as the signed-in user, the way they installed it; the elevated account can't change a per-user registration.
 function Update-DevConfigWingetUserPackage {
     param(
