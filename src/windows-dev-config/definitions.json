@@ -91,6 +91,9 @@
       },
       "NoRestart": {
         "type": "switch"
+      },
+      "PayloadSha256": {
+        "type": "string[]"
       }
     }
   },
