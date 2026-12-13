@@ -14,6 +14,8 @@ param(
     [switch] $Resumed,
     [switch] $AllowUnsigned,
     [switch] $ApplyTerminalFont,
+    [switch] $SkipLargePackages,
+    [string[]] $SkipPackage = @(),
     [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
     [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig'
 )
@@ -62,6 +64,9 @@ try {
 . (Join-Path $stepsDir '_workload.ps1')
 
 $Script:DevConfigAllowUnsigned = [bool]$AllowUnsigned
+# Package skips are script-scoped so phase files and every relaunch see the same request.
+$Script:DevConfigSkipLargePackages = [bool]$SkipLargePackages
+$Script:DevConfigSkipPackage = @($SkipPackage)
 if ($ApplyTerminalFont) {
     . (Join-Path $stepsDir 'fonts.ps1')
     $pendingPath = Get-DevConfigPendingTerminalFontPath
@@ -104,13 +109,13 @@ $workloadName = $definition['Name']
 # TLS is configured before any download step runs.
 Enable-DevConfigModernTls
 
-Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -SkipLargePackages:$SkipLargePackages -SkipPackage $SkipPackage -Action $Action -Workload $Workload
 
 if ($Action -eq 'Uninstall') {
     Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -Workload $Workload
 } else {
     # WinGet module behavior is more consistent in PowerShell 7 than in Windows PowerShell 5.1.
-    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -SkipLargePackages:$SkipLargePackages -SkipPackage $SkipPackage -Action $Action -Workload $Workload
 }
 
 # The lock starts after relaunches so the worker process owns the log file.

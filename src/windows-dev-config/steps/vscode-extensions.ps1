@@ -59,8 +59,18 @@ function Invoke-VSCodeExtensionsPhase {
 
     $steps = @(
         New-DevConfigStep -Name 'VSCodeExtensions' -Description 'Install or verify requested VS Code extensions.' `
-            -Check { Test-DevConfigVSCodeExtensions -Extensions $Extensions } `
-            -Apply { Set-DevConfigVSCodeExtensions -Extensions $Extensions }
+            -Check {
+                # A missing VS Code is reported by Apply instead of failing the whole workload.
+                if (-not (Get-Command code -ErrorAction SilentlyContinue)) { return $false }
+                Test-DevConfigVSCodeExtensions -Extensions $Extensions
+            } `
+            -Apply {
+                if (-not (Get-Command code -ErrorAction SilentlyContinue)) {
+                    Set-DevConfigStepUnverified -Reason 'VS Code is not installed, so its extensions were skipped. Install VS Code and run this again.'
+                    return
+                }
+                Set-DevConfigVSCodeExtensions -Extensions $Extensions
+            }
     )
     Invoke-DevConfigSteps -Steps $steps
 }

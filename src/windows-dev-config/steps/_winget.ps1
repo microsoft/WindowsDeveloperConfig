@@ -343,6 +343,13 @@ function Get-DevConfigWinGetVersion {
         return $null
     }
 
+    # With no App Installer at all (a fresh Windows Sandbox), the module's native call
+    # fail-fasts the process instead of throwing, so report "no version" and let the
+    # update path install the pinned release first.
+    if (-not (Get-AppxPackage -Name Microsoft.DesktopAppInstaller -ErrorAction SilentlyContinue)) {
+        return $null
+    }
+
     try {
         return ConvertTo-DevConfigWinGetVersion -Text ([string](Get-WinGetVersion -ErrorAction Stop))
     } catch {

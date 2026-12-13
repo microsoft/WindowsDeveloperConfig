@@ -334,6 +334,8 @@ $url = 'https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/
 
 **Already elevated and want it to stay that way:** `dev-config.ps1 -NoElevate` fails fast instead of prompting.
 
+**Skip large downloads:** `-SkipLargePackages` skips the catalog entries marked large (Visual Studio, SQL Server, SSMS, .NET SDK, PowerToys, VS Code), and `-SkipPackage 'Microsoft.VisualStudio.Community','Microsoft.SQLServer.2025.Developer'` skips exact WinGet ids. Nothing else is skipped: later phases still run, so a dependency on a skipped tool surfaces as a normal step failure. Skipped packages are listed in the final summary. Both flags survive elevation, PowerShell 7 relaunches, and reboot resume.
+
 ## Security
 
 <details>

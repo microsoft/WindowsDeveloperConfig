@@ -153,6 +153,8 @@ function Get-DevConfigRelaunchArguments {
         [switch] $AllowUnsigned,
         [switch] $RequestElevation,
         [switch] $ApplyTerminalFont,
+        [switch] $SkipLargePackages,
+        [string[]] $SkipPackage = @(),
         [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig'
     )
@@ -175,6 +177,13 @@ function Get-DevConfigRelaunchArguments {
         if ($Resumed) {
             $arguments += '-Resumed'
         }
+        if ($SkipLargePackages) {
+            $arguments += '-SkipLargePackages'
+        }
+        if ($SkipPackage.Count) {
+            # Comma-separated ids bind back to a string array when -File is parsed.
+            $arguments += '-SkipPackage', ($SkipPackage -join ',')
+        }
     }
     if ($AllowUnsigned) {
         $arguments += '-AllowUnsigned'
@@ -188,6 +197,8 @@ function Invoke-DevConfigElevate {
         [switch] $NoElevate,
         [switch] $Resumed,
         [switch] $AllowUnsigned,
+        [switch] $SkipLargePackages,
+        [string[]] $SkipPackage = @(),
         [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig'
     )
@@ -208,7 +219,7 @@ function Invoke-DevConfigElevate {
         Get-DevConfigShellExe
     }
     # Preserve -Resumed so the elevated process continues after the WSL reboot.
-    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload
+    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -SkipLargePackages:$SkipLargePackages -SkipPackage $SkipPackage -Action $Action -Workload $Workload
     try {
         $proc = Start-Process -FilePath $shell -ArgumentList $relaunchArgs -Verb RunAs -Wait -PassThru
     } catch {

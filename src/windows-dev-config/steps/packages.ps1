@@ -432,15 +432,23 @@ function Invoke-PackagesPhase {
 
     # ArgumentList binds each package's Id at call time instead of relying on closure capture.
     # BestEffort lets independent packages continue; dependent phases verify packages before use.
+    $skipped = @()
     $steps = @(
         foreach ($package in $selected) {
+            $skipReason = $null
+            if ($Script:DevConfigSkipLargePackages -and $package['Large']) { $skipReason = 'large package' }
+            if ($Script:DevConfigSkipPackage -contains $package.Id) { $skipReason = 'requested' }
+            if ($skipReason) {
+                $skipped += "$($package.Name) ($($package.Id), $skipReason)"
+                continue
+            }
             New-DevConfigStep -Name $package.Name -Description "winget install $($package.Id)" -BestEffort `
                 -Check { param($Id, $Large, $AnyVersion) Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion } `
                 -Apply {
                     param($Id, $Large, $AnyVersion)
                     # Large packages can have several quiet download minutes because WinGet reports no progress here.
                     if ($Large) { Write-Host '  (Large download -- several quiet minutes here are normal.)' -ForegroundColor DarkGray }
-                    Install-DevConfigWingetPackage -Id $Id
+                    Install-DevConfigWingetPackage -Id $Id -AllowCliFallback
                     Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
                 } `
                 -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'])
@@ -457,4 +465,7 @@ function Invoke-PackagesPhase {
     )
 
     Invoke-DevConfigSteps -Steps $steps
+    if ($skipped.Count) {
+        Add-DevConfigNote -Message "Skipped by request: $($skipped -join ', ')" -Warning
+    }
 }

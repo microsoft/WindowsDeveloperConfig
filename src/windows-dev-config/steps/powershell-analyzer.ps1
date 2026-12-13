@@ -196,6 +196,74 @@ function Get-DevConfigJsoncObjectLayout {
     }
 }
 
+# Windows PowerShell 5.1 has neither -AsHashtable nor JSONC support, so strip
+# comments and trailing commas and convert the object graph by hand there.
+function ConvertTo-DevConfigJsonText {
+    param([string]$Text)
+    $builder = [System.Text.StringBuilder]::new()
+    $index = 0
+    while ($index -lt $Text.Length) {
+        $char = $Text[$index]
+        if ($char -eq '"') {
+            $end = Get-DevConfigJsoncStringEnd -Text $Text -Index $index
+            [void]$builder.Append($Text.Substring($index, $end - $index))
+            $index = $end
+            continue
+        }
+        $next = if ($index + 1 -lt $Text.Length) { $Text[$index + 1] } else { [char]0 }
+        if ($char -eq '/' -and $next -eq '/') {
+            $end = $Text.IndexOfAny([char[]]"`r`n", $index)
+            $index = if ($end -lt 0) { $Text.Length } else { $end }
+            continue
+        }
+        if ($char -eq '/' -and $next -eq '*') {
+            $end = $Text.IndexOf('*/', $index + 2, [StringComparison]::Ordinal)
+            if ($end -lt 0) {
+                throw 'VS Code settings contain an unterminated block comment.'
+            }
+            $index = $end + 2
+            continue
+        }
+        if ($char -eq ',') {
+            $after = Skip-DevConfigJsoncTrivia -Text $Text -Index ($index + 1)
+            if ($after -lt $Text.Length -and ($Text[$after] -eq '}' -or $Text[$after] -eq ']')) {
+                $index++
+                continue
+            }
+        }
+        [void]$builder.Append($char)
+        $index++
+    }
+    $builder.ToString()
+}
+
+function ConvertTo-DevConfigHashtable {
+    param($Value)
+    if ($null -eq $Value) {
+        return $null
+    }
+    if ($Value -is [System.Management.Automation.PSCustomObject]) {
+        $table = [ordered]@{}
+        foreach ($property in $Value.PSObject.Properties) {
+            $table[$property.Name] = ConvertTo-DevConfigHashtable -Value $property.Value
+        }
+        return $table
+    }
+    if ($Value -is [System.Collections.IList]) {
+        return @($Value | ForEach-Object { ConvertTo-DevConfigHashtable -Value $_ })
+    }
+    return $Value
+}
+
+function ConvertFrom-DevConfigJsonText {
+    param([string]$Text)
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('AsHashtable')) {
+        return ConvertFrom-Json -InputObject $Text -AsHashtable -ErrorAction Stop
+    }
+    $plain = ConvertTo-DevConfigJsonText -Text $Text
+    return ConvertTo-DevConfigHashtable -Value (ConvertFrom-Json -InputObject $plain -ErrorAction Stop)
+}
+
 function Read-DevConfigVSCodeSettings {
     $path = Get-DevConfigVSCodeSettingsPath
     if (-not (Test-Path -LiteralPath $path)) {
@@ -205,8 +273,8 @@ function Read-DevConfigVSCodeSettings {
     if ($null -eq (Get-DevConfigJsoncObjectLayout -Text $content)) {
         return [ordered]@{}
     }
-    # PowerShell 7 accepts the comments and trailing commas VS Code allows in settings.json.
-    ConvertFrom-Json -InputObject $content -AsHashtable -ErrorAction Stop
+    # Handles the comments and trailing commas VS Code allows in settings.json on every host version.
+    ConvertFrom-DevConfigJsonText -Text $content
 }
 
 # Edits only the requested top-level values in place so comments and formatting elsewhere survive.
@@ -294,7 +362,7 @@ function Set-DevConfigVSCodeSettingValues {
         return
     }
     $null = Get-DevConfigJsoncObjectLayout -Text $newText
-    $null = ConvertFrom-Json -InputObject $newText -AsHashtable -ErrorAction Stop
+    $null = ConvertFrom-DevConfigJsonText -Text $newText
     Set-Content -LiteralPath $path -Value $newText -NoNewline -Encoding utf8 -ErrorAction Stop
 }
 

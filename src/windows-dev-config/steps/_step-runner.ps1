@@ -13,6 +13,9 @@ $Script:DevConfigCheckMark = [char]0x2713
 $Script:DevConfigResumed     = $false
 $Script:DevConfigAction      = 'Full'
 $Script:DevConfigWorkload    = 'devconfig'
+# Package skips requested on the command line; the orchestrator overrides these from its parameters.
+$Script:DevConfigSkipLargePackages = $false
+$Script:DevConfigSkipPackage       = @()
 $Script:DevConfigTally       = @{ Done = 0; AlreadyOk = 0; Warned = 0 }
 $Script:DevConfigTalliedSteps = @{}
 # Persist flagged names so a blocked step is counted once across the reboot.
