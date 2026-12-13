@@ -37,6 +37,12 @@
   To run a standalone AI installer with its verified dependencies:
 
       & ([scriptblock]::Create((irm <url>))) -Scenario cuda
+
+  Tools that run the unsigned source copy can pin what it downloads instead. -PayloadSha256 takes the SHA-256 of
+  bootstrap.ps1 and steps/_security.ps1 as fetched, and a digest of the setup tree in the -Ref archive; setup stops
+  before running anything that doesn't match. src/tools/get-payload-digests.ps1 prints the value for a commit:
+
+      & ([scriptblock]::Create($pinnedBootstrap)) -Ref <commit> -AllowUnsigned -PayloadSha256 'bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>'
 #>
 
 [CmdletBinding()]
@@ -57,7 +63,8 @@ param(
     [switch] $NoWait,
     [string[]] $Skip,
     [switch] $RestartWhenNeeded,
-    [switch] $NoRestart
+    [switch] $NoRestart,
+    [string[]] $PayloadSha256
 )
 
 function Invoke-CalmOsBootstrap {
@@ -79,7 +86,8 @@ function Invoke-CalmOsBootstrap {
         [switch] $NoWait,
         [string[]] $Skip,
         [switch] $RestartWhenNeeded,
-        [switch] $NoRestart
+        [switch] $NoRestart,
+        [string[]] $PayloadSha256
     )
 
     $ErrorActionPreference = 'Stop'
@@ -226,6 +234,83 @@ function Invoke-CalmOsBootstrap {
         return $null
     }
 
+    # -PayloadSha256 pins every download that runs, for callers that can't rely on Microsoft signatures (-AllowUnsigned):
+    # bootstrap.ps1 and steps/_security.ps1 as fetched, and the setup tree in the -Ref archive. src/tools/get-payload-digests.ps1
+    # prints the value for a commit. The UAC launcher gets copies of these helpers.
+    function ConvertFrom-CalmOsPayloadSha256 {
+        param(
+            [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Value
+        )
+
+        $digests = @{}
+        $entries = @($Value | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() })
+        if (@($entries | Where-Object { $_ }).Count -eq 0) { $entries = @() }
+        foreach ($entry in $entries) {
+            if ($entry -cnotmatch '^(bootstrap\.ps1|steps/_security\.ps1|tree)=([0-9a-fA-F]{64})$') {
+                throw "'$entry' is not a -PayloadSha256 entry. Use bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>."
+            }
+            if ($digests.ContainsKey($Matches[1])) {
+                throw "-PayloadSha256 names $($Matches[1]) twice."
+            }
+            $digests[$Matches[1]] = $Matches[2].ToLowerInvariant()
+        }
+        foreach ($name in @('bootstrap.ps1', 'steps/_security.ps1', 'tree')) {
+            if (-not $digests.ContainsKey($name)) {
+                throw "-PayloadSha256 has no digest for $name. Pass bootstrap.ps1, steps/_security.ps1 and tree."
+            }
+        }
+        return $digests
+    }
+
+    function Get-CalmOsSha256 {
+        param(
+            [Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]] $Bytes
+        )
+
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        try {
+            return [BitConverter]::ToString($sha256.ComputeHash($Bytes)).Replace('-', '').ToLowerInvariant()
+        } finally {
+            $sha256.Dispose()
+        }
+    }
+
+    function Assert-CalmOsPayloadSha256 {
+        param(
+            [Parameter(Mandatory)] [hashtable] $Digests,
+            [Parameter(Mandatory)] [string] $Name,
+            [Parameter(Mandatory)] [string] $Actual
+        )
+
+        if ($Actual -cne $Digests[$Name]) {
+            throw "The downloaded $Name doesn't match -PayloadSha256 (expected $($Digests[$Name]), got $Actual). Setup was not started."
+        }
+    }
+
+    # The tree digest is sha256sum's format: one "<sha256>  <path>`n" line per file, with lowercase hex, paths relative to
+    # the tree with / separators, sorted ordinally; the digest is the SHA-256 of those lines as UTF-8.
+    function Get-CalmOsTreeSha256 {
+        param(
+            [Parameter(Mandatory)] [string] $Directory
+        )
+
+        $root = (Get-Item -LiteralPath $Directory -Force).FullName.TrimEnd('\') + '\'
+        # One record per file: a hashtable would merge paths its comparer treats as equal, leaving a file unhashed.
+        $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)
+        $paths = [string[]]@($files | ForEach-Object { $_.FullName.Substring($root.Length).Replace('\', '/') })
+        $fullNames = [string[]]@($files | ForEach-Object { $_.FullName })
+        [Array]::Sort($paths, $fullNames, [StringComparer]::Ordinal)
+        $lines = [Text.StringBuilder]::new()
+        for ($i = 0; $i -lt $paths.Count; $i++) {
+            if ($i -gt 0 -and $paths[$i] -ceq $paths[$i - 1]) {
+                throw "The setup folder lists $($paths[$i]) twice. Setup was not started."
+            }
+            $hash = (Get-FileHash -LiteralPath $fullNames[$i] -Algorithm SHA256).Hash.ToLowerInvariant()
+            $null = $lines.Append("$hash  $($paths[$i])`n")
+        }
+        return Get-CalmOsSha256 -Bytes ([Text.UTF8Encoding]::new($false).GetBytes($lines.ToString()))
+    }
+
     $repo = 'microsoft/WindowsDeveloperConfig'
     $microsoftSignerSubject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
     $Workload = $Workload.ToLowerInvariant()
@@ -269,6 +354,17 @@ function Invoke-CalmOsBootstrap {
         }
     }
     $skipSuffix = if ($Skip.Count -gt 0) { " -Skip $($Skip -join ',')" } else { '' }
+
+    # Checked whenever it is passed, even empty, so a blank value can't switch the checks off.
+    $payloadDigests = $null
+    $payloadArgument = ''
+    if ($PSBoundParameters.ContainsKey('PayloadSha256')) {
+        if ($Scenario) {
+            throw '-PayloadSha256 pins workstation setup downloads and cannot be combined with -Scenario.'
+        }
+        $payloadDigests = ConvertFrom-CalmOsPayloadSha256 -Value $PayloadSha256
+        $payloadArgument = (@('bootstrap.ps1', 'steps/_security.ps1', 'tree') | ForEach-Object { "$_=$($payloadDigests[$_])" }) -join ','
+    }
 
     if ($Scenario -and $RestartWhenNeeded) {
         throw '-RestartWhenNeeded applies to workstation setup and cannot be combined with -Scenario.'
@@ -344,7 +440,8 @@ function Invoke-CalmOsBootstrap {
             [string] $ElevationErrorPath,
             [string[]] $Skip,
             [switch] $RestartWhenNeeded,
-            [switch] $NoRestart
+            [switch] $NoRestart,
+            [string] $PayloadSha256
         )
 
         $launcher = {
@@ -366,7 +463,8 @@ function Invoke-CalmOsBootstrap {
                 [string] $ElevationErrorPath,
                 [string[]] $Skip,
                 [switch] $RestartWhenNeeded,
-                [switch] $NoRestart
+                [switch] $NoRestart,
+                [string] $PayloadSha256
             )
 
             $ErrorActionPreference = 'Stop'
@@ -396,9 +494,18 @@ function Invoke-CalmOsBootstrap {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $flow = if ($AllowUnsigned) { 'src/windows-dev-config' } else { 'windows-dev-config' }
             $baseUri = "https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/$Ref/$flow"
-            $securityCode = (Invoke-DevConfigWebRequest -Parameters @{
+            $payloadDigests = if ($PayloadSha256) { ConvertFrom-CalmOsPayloadSha256 -Value $PayloadSha256 } else { $null }
+            $securityResponse = Invoke-DevConfigWebRequest -Parameters @{
                 Uri = "$baseUri/steps/_security.ps1"; TimeoutSec = 60
-            }).Content.TrimStart([char]0xFEFF)
+            }
+            # Pinned runs execute exactly the bytes they checked, whatever content type the server reports.
+            $securityCode = if ($payloadDigests) {
+                $securityBytes = $securityResponse.RawContentStream.ToArray()
+                Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
+                [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
+            } else {
+                $securityResponse.Content.TrimStart([char]0xFEFF)
+            }
             if (-not $AllowUnsigned) {
                 $signature = Get-AuthenticodeSignature -Content ([Text.Encoding]::Unicode.GetBytes($securityCode)) -SourcePathOrExtension '.ps1'
                 if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or
@@ -415,6 +522,10 @@ function Invoke-CalmOsBootstrap {
                     Uri = "$baseUri/bootstrap.ps1"; OutFile = $bootstrap; TimeoutSec = 60
                 }
                 Assert-DevConfigProtectedTree -Directory $work
+                if ($payloadDigests) {
+                    Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'bootstrap.ps1' `
+                        -Actual (Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash.ToLowerInvariant()
+                }
                 if (-not $AllowUnsigned) {
                     Assert-DevConfigMicrosoftSigned -Directory $work
                 }
@@ -452,6 +563,7 @@ function Invoke-CalmOsBootstrap {
             if ($NoLaunch) { $arguments += '-NoLaunch' }
             if ($Progress) { $arguments += '-Progress' }
             if ($NoWait) { $arguments += '-NoWait' }
+            if ($PayloadSha256) { $arguments += '-PayloadSha256', $PayloadSha256 }
             & (Join-Path $PSHOME $shellName) @arguments
             # 3010 means setup worked but Windows needs a restart; pass it on instead of reporting a failure.
             if ($LASTEXITCODE -eq 3010 -and -not $Scenario) {
@@ -491,6 +603,12 @@ function Invoke-CalmOsBootstrap {
         if ($NoLaunch) { $command += ' -NoLaunch' }
         if ($Progress) { $command += ' -Progress' }
         if ($NoWait) { $command += ' -NoWait' }
+        if ($PayloadSha256) {
+            $command = "function ConvertFrom-CalmOsPayloadSha256 {`n${function:ConvertFrom-CalmOsPayloadSha256}`n}`n" +
+                "function Get-CalmOsSha256 {`n${function:Get-CalmOsSha256}`n}`n" +
+                "function Assert-CalmOsPayloadSha256 {`n${function:Assert-CalmOsPayloadSha256}`n}`n" + $command +
+                " -PayloadSha256 '$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($PayloadSha256))'"
+        }
         # Start-Process joins arguments; Windows quoting keeps the command intact.
         return '"' + [regex]::Replace($command, '(\\*)"', '$1$1\"') + '"'
     }
@@ -575,7 +693,8 @@ function Invoke-CalmOsBootstrap {
         $command = Get-CalmOsElevationCommand -Ref $Ref -InstallRoot $InstallRoot -AllowUnsigned:$AllowUnsigned -NoLaunch:$NoLaunch `
             -Action $Action -Workload $Workload -Scenario $Scenario -AiBackend $AiBackend -AiRuntime $AiRuntime `
             -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot -Progress:$Progress -NoWait:$NoWait `
-            -ElevationErrorPath $elevationErrorPath -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+            -ElevationErrorPath $elevationErrorPath -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart `
+            -PayloadSha256 $payloadArgument
         Write-Host 'Setup needs Administrator rights (a UAC prompt will appear)...' -ForegroundColor Yellow
         # AI runtimes can outlive setup; workstation actions still wait for the process tree.
         $proc = Start-Process -FilePath $shell -ArgumentList ($arguments + @('-Command', $command)) -Verb RunAs -Wait:(-not $Scenario) -PassThru
@@ -642,9 +761,17 @@ function Invoke-CalmOsBootstrap {
     }
     Write-Host "  Fetching '$Ref' from $repo..." -ForegroundColor DarkGray
 
-    $securityCode = (Invoke-DevConfigWebRequest -Parameters @{
+    $securityResponse = Invoke-DevConfigWebRequest -Parameters @{
         Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/steps/_security.ps1"; TimeoutSec = 60
-    }).Content.TrimStart([char]0xFEFF)
+    }
+    # Pinned runs execute exactly the bytes they checked, whatever content type the server reports.
+    $securityCode = if ($payloadDigests) {
+        $securityBytes = $securityResponse.RawContentStream.ToArray()
+        Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
+        [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
+    } else {
+        $securityResponse.Content.TrimStart([char]0xFEFF)
+    }
     if (-not $AllowUnsigned) {
         # Windows PowerShell requires UTF-16LE for in-memory signature verification.
         $signature = Get-AuthenticodeSignature -Content ([Text.Encoding]::Unicode.GetBytes($securityCode)) -SourcePathOrExtension '.ps1'
@@ -679,6 +806,9 @@ function Invoke-CalmOsBootstrap {
             throw "'$Ref' doesn't contain the '$Workload' workload under $flow. Check the workload name, or pick a newer -Ref."
         }
         Assert-DevConfigProtectedTree -Directory $setupDir
+        if ($payloadDigests) {
+            Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'tree' -Actual (Get-CalmOsTreeSha256 -Directory $setupDir)
+        }
         if ($AllowUnsigned) {
             Write-Host '  Using the unsigned source copy because -AllowUnsigned was passed.' -ForegroundColor Yellow
         } else {

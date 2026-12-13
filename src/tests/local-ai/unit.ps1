@@ -319,6 +319,7 @@ $invokeElevation = [scriptblock]::Create($elevationBody.Substring(1, $elevationB
     $PlanOnly = $true
     $Progress = $false
     $NoWait = $false
+    $payloadArgument = ''
     $ReportRoot = "C:\AI reports\O'Brien"
     foreach ($case in @(
         @{ Action = 'Full'; Workload = 'devconfig'; Scenario = '' }
