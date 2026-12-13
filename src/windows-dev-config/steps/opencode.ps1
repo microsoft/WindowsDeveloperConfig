@@ -39,6 +39,25 @@ function Get-DevConfigOpencodeMcpServers {
     }
 }
 
+# The model providers a terminal-first setup expects: local servers plus cloud APIs.
+# Entries reference environment variables and never contain keys.
+function Get-DevConfigOpencodeProviders {
+    return [ordered]@{
+        'llama-app'  = [ordered]@{ name = 'Llama App (local)'; env = @(); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'http://127.0.0.1:9931/v1' } }
+        'local-gpu'  = [ordered]@{ name = 'Local GPU (llama.cpp)'; env = @(); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'http://127.0.0.1:9999/v1' } }
+        'local-npu'  = [ordered]@{ name = 'Local NPU (OpenVINO)'; env = @(); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'http://127.0.0.1:9999/v1' } }
+        'openai'     = [ordered]@{ name = 'OpenAI'; env = @('OPENAI_API_KEY'); package = '@ai-sdk/openai' }
+        'anthropic'  = [ordered]@{ name = 'Anthropic'; env = @('ANTHROPIC_API_KEY'); package = '@ai-sdk/anthropic' }
+        'google'     = [ordered]@{ name = 'Google'; env = @('GEMINI_API_KEY'); package = '@ai-sdk/google' }
+        'deepseek'   = [ordered]@{ name = 'DeepSeek'; env = @('DEEPSEEK_API_KEY'); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'https://api.deepseek.com' } }
+        'moonshotai' = [ordered]@{ name = 'Moonshot AI'; env = @('MOONSHOT_API_KEY'); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'https://api.moonshot.ai/v1' } }
+        'nvidia'     = [ordered]@{ name = 'NVIDIA'; env = @('NVIDIA_API_KEY'); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'https://integrate.api.nvidia.com/v1' } }
+        'openrouter' = [ordered]@{ name = 'OpenRouter'; env = @('OPENROUTER_API_KEY'); package = '@openrouter/ai-sdk-provider'; settings = [ordered]@{ baseURL = 'https://openrouter.ai/api/v1' } }
+        'mistral'    = [ordered]@{ name = 'Mistral'; env = @('MISTRAL_API_KEY'); package = '@ai-sdk/mistral' }
+        'zai'        = [ordered]@{ name = 'Z.AI'; env = @('ZAI_API_KEY'); package = '@ai-sdk/openai-compatible'; settings = [ordered]@{ baseURL = 'https://api.z.ai/api/paas/v4' } }
+    }
+}
+
 # Recursively turns dictionaries into objects so ConvertTo-Json and property lookups agree.
 function ConvertTo-DevConfigJsonObject {
     param($Value)
@@ -81,8 +100,30 @@ function Merge-DevConfigOpencodeMcp {
     return $Config
 }
 
-function Test-DevConfigOpencodeMcpServers {
-    param([string] $Path = (Get-DevConfigOpencodeConfigPath))
+# Adds only the providers that are missing so a customized entry is never replaced.
+function Merge-DevConfigOpencodeProviders {
+    param(
+        [Parameter(Mandatory)] $Config,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Providers
+    )
+    if (-not $Config.PSObject.Properties['providers']) {
+        $Config | Add-Member -NotePropertyName providers -NotePropertyValue ([pscustomobject]@{})
+    }
+    $target = $Config.providers
+    foreach ($name in $Providers.Keys) {
+        if ($target.PSObject.Properties[$name]) {
+            continue
+        }
+        $target | Add-Member -NotePropertyName $name -NotePropertyValue (ConvertTo-DevConfigJsonObject -Value $Providers[$name])
+    }
+    return $Config
+}
+
+function Test-DevConfigOpencodeConfig {
+    param(
+        [string] $Path = (Get-DevConfigOpencodeConfigPath),
+        [switch] $IncludeProviders
+    )
     if (-not (Test-Path -LiteralPath $Path)) {
         return $false
     }
@@ -100,11 +141,24 @@ function Test-DevConfigOpencodeMcpServers {
             return $false
         }
     }
+    if ($IncludeProviders) {
+        if (-not $config.PSObject.Properties['providers']) {
+            return $false
+        }
+        foreach ($name in (Get-DevConfigOpencodeProviders).Keys) {
+            if (-not $config.providers.PSObject.Properties[$name]) {
+                return $false
+            }
+        }
+    }
     return $true
 }
 
-function Set-DevConfigOpencodeMcpServers {
-    param([string] $Path = (Get-DevConfigOpencodeConfigPath))
+function Set-DevConfigOpencodeConfig {
+    param(
+        [string] $Path = (Get-DevConfigOpencodeConfigPath),
+        [switch] $IncludeProviders
+    )
     New-Item -ItemType Directory -Path (Split-Path -Parent $Path) -Force | Out-Null
 
     $config = $null
@@ -123,16 +177,21 @@ function Set-DevConfigOpencodeMcpServers {
     }
 
     $merged = Merge-DevConfigOpencodeMcp -Config $config -Servers (Get-DevConfigOpencodeMcpServers)
+    if ($IncludeProviders) {
+        $merged = Merge-DevConfigOpencodeProviders -Config $merged -Providers (Get-DevConfigOpencodeProviders)
+    }
     $json = $merged | ConvertTo-Json -Depth 20
     [IO.File]::WriteAllText($Path, $json, [Text.UTF8Encoding]::new($false))
 }
 
 function Invoke-OpencodePhase {
+    param([switch] $IncludeProviders)
     Show-DevConfigPhaseHeader
     $steps = @(
-        New-DevConfigStep -Name 'OpencodeMcpServers' -Description 'Configure OpenCode MCP servers.' `
-            -Check { Test-DevConfigOpencodeMcpServers } `
-            -Apply { Set-DevConfigOpencodeMcpServers }
+        New-DevConfigStep -Name 'OpencodeConfig' -Description 'Configure OpenCode MCP servers and model providers.' `
+            -Check { param($WithProviders) Test-DevConfigOpencodeConfig -IncludeProviders:$WithProviders } `
+            -Apply { param($WithProviders) Set-DevConfigOpencodeConfig -IncludeProviders:$WithProviders } `
+            -ArgumentList @([bool]$IncludeProviders)
     )
     Invoke-DevConfigSteps -Steps $steps
 }

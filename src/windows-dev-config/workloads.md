@@ -25,6 +25,7 @@ Run from any PowerShell window. Each one elevates, verifies signatures, and inst
 | Drivers | Device inventory, Windows Update driver updates in dependency order, and verification | `irm https://aka.ms/devconfig/drivers/setup.ps1 \| iex` |
 | Lenovo Lighting | Hands Lenovo lighting panels to Windows Dynamic Lighting (no Legion Space) | `irm https://aka.ms/devconfig/lighting/setup.ps1 \| iex` |
 | MAGO | The terminal-first complete setup for this PC: full dev config without IDE-only apps, driver updates, Lenovo lighting, agent tooling, and WSL | `irm https://aka.ms/devconfig/mago/setup.ps1 \| iex` |
+| TERMINAL | Command-line-only complete setup: all toolchains, OpenCode/oh-my-pi with local and cloud model providers, driver updates, Lenovo lighting, and WSL | `irm https://aka.ms/devconfig/terminal/setup.ps1 \| iex` |
 
 These use the same engine as [Windows Dev Config](./README.md#single-workloads): same elevation, signature checks, logging, and summary. Close Visual Studio before running WinUI, WinForms, or Rust — if the VS Installer wants a restart, the summary will say so.
 

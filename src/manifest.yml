@@ -527,6 +527,22 @@ flows:
       run: pwsh -NoProfile -File src/tests/mago/probe.ps1
       expected: src/tests/mago/expected.txt
 
+  - id: terminal
+    name: TERMINAL
+    description: Command-line-only setup for this PC - every toolchain, agent CLIs, local and cloud model providers, drivers, lighting, and WSL
+    category: scenarios
+    tags: [profile, personal, full-setup, terminal, cli, models, drivers, lighting, agents]
+    icon: ⌨️
+    onboardingUrl: https://dev.windows.com
+    # A personal all-in-one profile; it changes machine state heavily and may restart.
+    manual_test: true
+    os: [windows]
+    windows:
+      install: Workloads/terminal/setup.ps1
+      build: ""
+      run: pwsh -NoProfile -File src/tests/terminal/probe.ps1
+      expected: src/tests/terminal/expected.txt
+
   - id: calm-os
     name: Calm OS
     description: Distraction-free dev workstation — apps + OS settings + WSL, in one PowerShell run

@@ -358,7 +358,7 @@ Every experience, workload, and AI scenario runs from that same line:
 | Full experience (default) | nothing |
 | Standard experience | `-Action Partial` |
 | Uninstall | `-Action Uninstall` |
-| One workload | `-Workload mago` (or `devconfig`, `typescript`, `php`, `dotnet`, `go`, `java`, `rust`, `python`, `powershell`, `sql`, `winforms`, `winui`, `winappcli`, `drivers`, `lighting`) |
+| One workload | `-Workload mago` (or `devconfig`, `typescript`, `php`, `dotnet`, `go`, `java`, `rust`, `python`, `powershell`, `sql`, `winforms`, `winui`, `winappcli`, `drivers`, `lighting`, `terminal`) |
 | An AI scenario | `-Scenario cuda` (or `rocm`, `intel-ai`, `foundry`, `pytorch`, `llama.cpp`, `llama-app`, `ollama`, `local-ai`) |
 | Pick an AI backend/runtime | `-Scenario local-ai -AiBackend CUDA -AiRuntime LlamaCpp` |
 | Require Triton (PyTorch) | `-Scenario pytorch -RequireTriton` |
