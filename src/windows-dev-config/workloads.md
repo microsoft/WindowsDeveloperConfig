@@ -23,6 +23,7 @@ Run from any PowerShell window. Each one elevates, verifies signatures, and inst
 | Rust | PowerShell 7, rustup, the stable toolchain, and Visual Studio Community 2026 with the C++ workload, MSVC build tools, and Windows 11 SDK (for the MSVC linker) | `irm https://aka.ms/devconfig/rust/setup.ps1 \| iex` |
 | PHP | PowerShell 7, the Visual C++ Redistributable, and PHP | `irm https://aka.ms/devconfig/php/setup.ps1 \| iex` |
 | Drivers | Device inventory, Windows Update driver updates in dependency order, and verification | `irm https://aka.ms/devconfig/drivers/setup.ps1 \| iex` |
+| Lenovo Lighting | Hands Lenovo lighting panels to Windows Dynamic Lighting (no Legion Space) | `irm https://aka.ms/devconfig/lighting/setup.ps1 \| iex` |
 
 These use the same engine as [Windows Dev Config](./README.md#single-workloads): same elevation, signature checks, logging, and summary. Close Visual Studio before running WinUI, WinForms, or Rust — if the VS Installer wants a restart, the summary will say so.
 
