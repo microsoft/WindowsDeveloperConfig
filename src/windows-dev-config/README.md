@@ -344,12 +344,65 @@ $url = 'https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/
 & ([scriptblock]::Create((irm $url))) -Ref 'my-branch' -AllowUnsigned
 ```
 
-**Run from a fork.** `-Repository owner/name` points bootstrap at another GitHub repository, so a fork can host its own payload and workloads:
+**Run from a fork.** `-Repository owner/name` points bootstrap at another GitHub repository, so a fork can host its own payload and workloads. Fork payloads are never Microsoft-signed, so keep `-AllowUnsigned`:
 
 ```powershell
-$url = 'https://raw.githubusercontent.com/my-org/WindowsDeveloperConfig/main/src/windows-dev-config/bootstrap.ps1'
-& ([scriptblock]::Create((irm $url))) -Repository 'my-org/WindowsDeveloperConfig' -Ref 'main' -AllowUnsigned -Workload mage
+$url = 'https://raw.githubusercontent.com/<owner>/<repo>/main/src/windows-dev-config/bootstrap.ps1'
+& ([scriptblock]::Create((irm $url))) -Repository '<owner>/<repo>' -Ref 'main' -AllowUnsigned
 ```
+
+Every experience, workload, and AI scenario runs from that same line:
+
+| You want | Add |
+| --- | --- |
+| Full experience (default) | nothing |
+| Standard experience | `-Action Partial` |
+| Uninstall | `-Action Uninstall` |
+| One workload | `-Workload mage` (or `devconfig`, `typescript`, `php`, `dotnet`, `go`, `java`, `rust`, `python`, `powershell`, `sql`, `winforms`, `winui`, `winappcli`, `drivers`, `lighting`) |
+| An AI scenario | `-Scenario cuda` (or `rocm`, `intel-ai`, `foundry`, `pytorch`, `llama.cpp`, `llama-app`, `ollama`, `local-ai`) |
+| Pick an AI backend/runtime | `-Scenario local-ai -AiBackend CUDA -AiRuntime LlamaCpp` |
+| Require Triton (PyTorch) | `-Scenario pytorch -RequireTriton` |
+| Plan without installing (AI scenarios) | `-PlanOnly` |
+| Choose the report folder | `-ReportRoot 'D:\reports'` |
+| Install the payload only | `-NoLaunch` |
+| Choose where it installs | `-InstallRoot 'D:\tools\devconfig'` |
+| Pin a branch, tag, or commit | `-Ref 'v1.2.3'` (or a full 40-character SHA) |
+
+For example, the complete MAGE setup:
+
+```powershell
+& ([scriptblock]::Create((irm $url))) -Repository '<owner>/<repo>' -Ref 'main' -AllowUnsigned -Workload mage
+```
+
+### bootstrap arguments
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `-Ref` | `main` | Branch, tag, or full 40-character commit SHA to install. |
+| `-Repository` | `microsoft/WindowsDeveloperConfig` | GitHub `owner/name` that hosts the payload. |
+| `-InstallRoot` | `%ProgramData%\CalmOS` | Administrator/SYSTEM-owned install directory that survives reboot. |
+| `-AllowUnsigned` | off | Use `src/windows-dev-config/` instead of the signed release copy, and skip signature checks. |
+| `-NoLaunch` | off | Install the payload without running the configuration. |
+| `-Action` | `Full` | `Full`, `Partial`, or `Uninstall`. |
+| `-Workload` | `devconfig` | Workload definition from `workloads/`. |
+| `-Scenario` | empty | AI scenario: `cuda`, `rocm`, `intel-ai`, `foundry`, `pytorch`, `llama.cpp`, `llama-app`, `ollama`, or `local-ai`. |
+| `-AiBackend` | `Auto` | `Auto`, `CPU`, `CUDA`, `ROCm`, or `XPU` (with `-Scenario`). |
+| `-AiRuntime` | `None` | `None`, `LlamaCpp`, `Ollama`, or `Foundry` (`local-ai` only). |
+| `-RequireTriton` | off | Require the Triton provider for PyTorch. |
+| `-PlanOnly` | off | Plan AI scenarios without installing. |
+| `-ReportRoot` | per flow | Folder for the JSON reports. |
+
+### dev-config arguments
+
+`dev-config.ps1` accepts the same setup options plus these engine controls:
+
+| Argument | Meaning |
+| --- | --- |
+| `-NoElevate` | Fail fast instead of prompting when not elevated. |
+| `-SkipLargePackages` | Skip catalog entries marked large (Visual Studio, SQL Server, SSMS, .NET SDK, PowerToys, VS Code). |
+| `-SkipPackage '<id>','<id>'` | Skip exact WinGet ids. |
+| `-Resumed` | Internal: continue a run after its restart. |
+| `-ApplyTerminalFont` | Internal: apply a pending Terminal font update. |
 
 **Install without running the configuration.** Protecting the files still requires Administrator rights:
 

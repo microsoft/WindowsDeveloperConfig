@@ -68,6 +68,8 @@ irm https://aka.ms/devconfig/full/setup.ps1 | iex
 
 Every tool and setting, how to undo them, and troubleshooting: [Windows Dev Config README](./src/windows-dev-config/README.md).
 
+> 🍴 **Running from a fork?** The `aka.ms` links above point at the upstream Microsoft repository. Pass `-Repository owner/name` (plus `-AllowUnsigned`) to install your fork's payload; every fork one-liner and optional argument is listed in the [Windows Dev Config README](./src/windows-dev-config/README.md#running-it-other-ways).
+
 <br/>
 
 ## 🐧 WSL Comfort
