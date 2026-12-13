@@ -44,6 +44,10 @@
   src/tools/get-payload-digests.ps1 prints the value for a commit:
 
       & ([scriptblock]::Create($pinnedBootstrap)) -Ref <commit> -AllowUnsigned -PayloadSha256 'bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>,workloads=<sha256>'
+
+  To run from a copy already on the machine (an admin-only folder laid out like the commit's archive root) with no download:
+
+      .\bootstrap.ps1 -PayloadPath 'C:\ProgramData\MyApp\payload' -Ref <commit> -AllowUnsigned -PayloadSha256 '<value>'
 #>
 
 [CmdletBinding()]
@@ -65,7 +69,8 @@ param(
     [string[]] $Skip,
     [switch] $RestartWhenNeeded,
     [switch] $NoRestart,
-    [string[]] $PayloadSha256
+    [string[]] $PayloadSha256,
+    [string] $PayloadPath
 )
 
 function Invoke-CalmOsBootstrap {
@@ -88,7 +93,8 @@ function Invoke-CalmOsBootstrap {
         [string[]] $Skip,
         [switch] $RestartWhenNeeded,
         [switch] $NoRestart,
-        [string[]] $PayloadSha256
+        [string[]] $PayloadSha256,
+        [string] $PayloadPath
     )
 
     $ErrorActionPreference = 'Stop'
@@ -312,6 +318,75 @@ function Invoke-CalmOsBootstrap {
         return Get-CalmOsSha256 -Bytes ([Text.UTF8Encoding]::new($false).GetBytes($lines.ToString()))
     }
 
+    # -PayloadPath runs setup from files already on the machine. Bootstrap must trust that folder before it loads
+    # steps/_security.ps1 from it, so this check can't come from that file. Keep it in step with
+    # Assert-DevConfigProtectedPath there; TrustedInstaller may also own items, as it does under Program Files\WindowsApps.
+    # A template ACE (inherit-only) grants nothing on the item itself, so only the folder's own rules are checked.
+    function Assert-CalmOsAdminOnlyTree {
+        param(
+            [Parameter(Mandatory)] [string] $Directory
+        )
+
+        $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+        $check = {
+            param([string] $Path, [bool] $Ancestor)
+            $item = Get-Item -LiteralPath $Path -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "The payload can't contain or sit under a junction or symbolic link: $Path. Setup was not started."
+            }
+            $acl = Get-Acl -LiteralPath $item.FullName
+            if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $trusted) {
+                throw "The payload must be owned by Administrators, SYSTEM or TrustedInstaller: $Path. Setup was not started."
+            }
+            $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
+            if ($null -eq $descriptor.DiscretionaryAcl) {
+                throw "The payload has no access restrictions: $Path. Setup was not started."
+            }
+            # Generic access masks are not named by FileSystemRights.
+            $unsafe = [int][Security.AccessControl.FileSystemRights]'Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership' -bor 0x10000000
+            if (-not $Ancestor) {
+                $unsafe = $unsafe -bor [int][Security.AccessControl.FileSystemRights]::Write -bor 0x40000000
+            }
+            foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+                if ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+                if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and
+                    ([int]$rule.FileSystemRights -band $unsafe)) {
+                    throw "The payload is writable or replaceable by non-administrators: $Path. Setup was not started."
+                }
+            }
+        }
+
+        $root = [IO.Path]::GetFullPath($Directory).TrimEnd('\')
+        # A mapped drive's server decides both the files and the ownership and ACLs reported for them.
+        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
+        if ($drive.DriveType -ne [IO.DriveType]::Fixed) {
+            throw "-PayloadPath must be on a fixed local drive, not $($drive.DriveType): $Directory. Setup was not started."
+        }
+        # From the drive root down, so nothing is opened through a folder that hasn't been checked.
+        $parts = $root.Substring(3).Split('\')
+        $path = $root.Substring(0, 2)
+        for ($i = 0; $i -lt $parts.Count - 1; $i++) {
+            $path = "$path\$($parts[$i])"
+            & $check $path $true
+        }
+        & $check $root $false
+        if (-not (Get-Item -LiteralPath $root -Force).PSIsContainer) {
+            throw "-PayloadPath must be a folder: $Directory"
+        }
+        # Checked before it is listed, so a junction stops the walk instead of being followed.
+        $pending = [Collections.Generic.Stack[string]]::new()
+        $pending.Push($root)
+        while ($pending.Count -gt 0) {
+            $path = $pending.Pop()
+            if ($path -ne $root) { & $check $path $false }
+            if ((Get-Item -LiteralPath $path -Force).PSIsContainer) {
+                foreach ($child in @(Get-ChildItem -LiteralPath $path -Force)) {
+                    $pending.Push($child.FullName)
+                }
+            }
+        }
+    }
+
     $repo = 'microsoft/WindowsDeveloperConfig'
     $microsoftSignerSubject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
     $Workload = $Workload.ToLowerInvariant()
@@ -404,6 +479,32 @@ function Invoke-CalmOsBootstrap {
     if ($ReportRoot) {
         $ReportRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportRoot)
     }
+    # -PayloadPath is laid out like the root of the commit's GitHub archive, so the same -PayloadSha256 values apply.
+    $payloadSetupDir = ''
+    if ($PSBoundParameters.ContainsKey('PayloadPath')) {
+        # Only "X:\...": IsPathRooted also accepts "\dir" and "X:dir", which resolve against changing state.
+        if ($PayloadPath -notmatch '^[A-Za-z]:\\[^:]+$') {
+            throw '-PayloadPath must be the full path of a local folder, such as C:\ProgramData\MyApp\payload; not a drive root or network path.'
+        }
+        $PayloadPath = [IO.Path]::GetFullPath($PayloadPath).TrimEnd('\')
+        # Short names (PAYLOA~1) would let two spellings of one folder pass the overlap check below.
+        foreach ($path in @($PayloadPath, $InstallRoot)) {
+            if ($path -match '~\d') {
+                throw "Use the full folder names, not short names, with -PayloadPath: $path"
+            }
+        }
+        # Unsigned code from a local folder runs only when the caller pinned its bytes; signed code is checked by signature.
+        if ($AllowUnsigned -and -not $PSBoundParameters.ContainsKey('PayloadSha256')) {
+            throw '-PayloadPath with -AllowUnsigned needs -PayloadSha256, so only the exact files you pinned run.'
+        }
+        $payloadFlow = if ($AllowUnsigned) { 'src\windows-dev-config' } else { 'windows-dev-config' }
+        $payloadSetupDir = Join-Path $PayloadPath $payloadFlow
+        foreach ($pair in @(@($PayloadPath, $InstallRoot), @($InstallRoot, $PayloadPath))) {
+            if (($pair[0] + '\').StartsWith($pair[1].TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw '-PayloadPath and -InstallRoot must be separate folders.'
+            }
+        }
+    }
 
     foreach ($scope in @('MachinePolicy', 'UserPolicy')) {
         $policy = Get-ExecutionPolicy -Scope $scope
@@ -444,7 +545,8 @@ function Invoke-CalmOsBootstrap {
             [string[]] $Skip,
             [switch] $RestartWhenNeeded,
             [switch] $NoRestart,
-            [string] $PayloadSha256
+            [string] $PayloadSha256,
+            [string] $PayloadPath
         )
 
         $launcher = {
@@ -467,7 +569,8 @@ function Invoke-CalmOsBootstrap {
                 [string[]] $Skip,
                 [switch] $RestartWhenNeeded,
                 [switch] $NoRestart,
-                [string] $PayloadSha256
+                [string] $PayloadSha256,
+                [string] $PayloadPath
             )
 
             $ErrorActionPreference = 'Stop'
@@ -496,18 +599,29 @@ function Invoke-CalmOsBootstrap {
             }
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $flow = if ($AllowUnsigned) { 'src/windows-dev-config' } else { 'windows-dev-config' }
-            $baseUri = "https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/$Ref/$flow"
             $payloadDigests = if ($PayloadSha256) { ConvertFrom-CalmOsPayloadSha256 -Value $PayloadSha256 } else { $null }
-            $securityResponse = Invoke-DevConfigWebRequest -Parameters @{
-                Uri = "$baseUri/steps/_security.ps1"; TimeoutSec = 60
-            }
-            # Pinned runs execute exactly the bytes they checked, whatever content type the server reports.
-            $securityCode = if ($payloadDigests) {
-                $securityBytes = $securityResponse.RawContentStream.ToArray()
-                Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
-                [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
+            if ($PayloadPath) {
+                # Nothing from a local payload runs, not even the security helper, until the folder is known to be admin-only.
+                Assert-CalmOsAdminOnlyTree -Directory $PayloadPath
+                $localSetup = Join-Path $PayloadPath $flow.Replace('/', '\')
+                $securityBytes = [IO.File]::ReadAllBytes((Join-Path $localSetup 'steps\_security.ps1'))
+                if ($payloadDigests) {
+                    Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
+                }
+                $securityCode = [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
             } else {
-                $securityResponse.Content.TrimStart([char]0xFEFF)
+                $baseUri = "https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/$Ref/$flow"
+                $securityResponse = Invoke-DevConfigWebRequest -Parameters @{
+                    Uri = "$baseUri/steps/_security.ps1"; TimeoutSec = 60
+                }
+                # Pinned runs execute exactly the bytes they checked, whatever content type the server reports.
+                $securityCode = if ($payloadDigests) {
+                    $securityBytes = $securityResponse.RawContentStream.ToArray()
+                    Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
+                    [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
+                } else {
+                    $securityResponse.Content.TrimStart([char]0xFEFF)
+                }
             }
             if (-not $AllowUnsigned) {
                 $signature = Get-AuthenticodeSignature -Content ([Text.Encoding]::Unicode.GetBytes($securityCode)) -SourcePathOrExtension '.ps1'
@@ -521,8 +635,12 @@ function Invoke-CalmOsBootstrap {
             $work = New-DevConfigProtectedDirectory -Path (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) ("CalmOS-bootstrap-" + [guid]::NewGuid().ToString('N')))
             try {
                 $bootstrap = Join-Path $work 'bootstrap.ps1'
-                Invoke-DevConfigWebRequest -Parameters @{
-                    Uri = "$baseUri/bootstrap.ps1"; OutFile = $bootstrap; TimeoutSec = 60
+                if ($PayloadPath) {
+                    Copy-Item -LiteralPath (Join-Path $localSetup 'bootstrap.ps1') -Destination $bootstrap
+                } else {
+                    Invoke-DevConfigWebRequest -Parameters @{
+                        Uri = "$baseUri/bootstrap.ps1"; OutFile = $bootstrap; TimeoutSec = 60
+                    }
                 }
                 Assert-DevConfigProtectedTree -Directory $work
                 if ($payloadDigests) {
@@ -531,6 +649,14 @@ function Invoke-CalmOsBootstrap {
                 }
                 if (-not $AllowUnsigned) {
                     Assert-DevConfigMicrosoftSigned -Directory $work
+                }
+                # A payload whose bootstrap predates -PayloadPath would reject it only after UAC, mid-way.
+                if ($PayloadPath) {
+                    $childBlock = [Management.Automation.Language.Parser]::ParseFile($bootstrap, [ref]$null, [ref]$null).ParamBlock
+                    $childParameters = if ($childBlock) { @($childBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) } else { @() }
+                    if ($childParameters -notcontains 'PayloadPath') {
+                        throw "The bootstrap.ps1 in -PayloadPath predates -PayloadPath$(if (-not $AllowUnsigned) { '; its signed release copy needs a newer release' }). Setup was not started."
+                    }
                 }
                 $InstallRoot = New-DevConfigProtectedDirectory -Path $InstallRoot
                 $target = Join-Path $InstallRoot 'bootstrap.ps1'
@@ -567,6 +693,7 @@ function Invoke-CalmOsBootstrap {
             if ($Progress) { $arguments += '-Progress' }
             if ($NoWait) { $arguments += '-NoWait' }
             if ($PayloadSha256) { $arguments += '-PayloadSha256', $PayloadSha256 }
+            if ($PayloadPath) { $arguments += '-PayloadPath', $PayloadPath }
             & (Join-Path $PSHOME $shellName) @arguments
             # 3010 means setup worked but Windows needs a restart; pass it on instead of reporting a failure.
             if ($LASTEXITCODE -eq 3010 -and -not $Scenario) {
@@ -611,6 +738,10 @@ function Invoke-CalmOsBootstrap {
                 "function Get-CalmOsSha256 {`n${function:Get-CalmOsSha256}`n}`n" +
                 "function Assert-CalmOsPayloadSha256 {`n${function:Assert-CalmOsPayloadSha256}`n}`n" + $command +
                 " -PayloadSha256 '$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($PayloadSha256))'"
+        }
+        if ($PayloadPath) {
+            $command = "function Assert-CalmOsAdminOnlyTree {`n${function:Assert-CalmOsAdminOnlyTree}`n}`n" + $command +
+                " -PayloadPath '$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($PayloadPath))'"
         }
         # Start-Process joins arguments; Windows quoting keeps the command intact.
         return '"' + [regex]::Replace($command, '(\\*)"', '$1$1\"') + '"'
@@ -669,14 +800,18 @@ function Invoke-CalmOsBootstrap {
     }
 
     $refName = $Ref
-    $Ref = Resolve-CalmOsRef -Ref $Ref
+    # A local payload names its commit only for logs; nothing is fetched.
+    if (-not $PayloadPath) {
+        $Ref = Resolve-CalmOsRef -Ref $Ref
+    }
     $flow = if ($AllowUnsigned) { 'src/windows-dev-config' } else { 'windows-dev-config' }
 
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        # The elevated window closes on errors, so a ref without the workload is reported here, before UAC.
-        if (-not $Scenario -and $Workload -ne 'devconfig') {
+        # The elevated window closes on errors, so a ref without the workload is reported here, before UAC. A local payload
+        # isn't opened until the elevated side has checked it, so its workloads are checked there.
+        if (-not $Scenario -and $Workload -ne 'devconfig' -and -not $PayloadPath) {
             try {
                 $null = Invoke-DevConfigWebRequest -Parameters @{
                     Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/workloads/$Workload.ps1"
@@ -697,7 +832,7 @@ function Invoke-CalmOsBootstrap {
             -Action $Action -Workload $Workload -Scenario $Scenario -AiBackend $AiBackend -AiRuntime $AiRuntime `
             -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot -Progress:$Progress -NoWait:$NoWait `
             -ElevationErrorPath $elevationErrorPath -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart `
-            -PayloadSha256 $payloadArgument
+            -PayloadSha256 $payloadArgument -PayloadPath $PayloadPath
         Write-Host 'Setup needs Administrator rights (a UAC prompt will appear)...' -ForegroundColor Yellow
         # AI runtimes can outlive setup; workstation actions still wait for the process tree.
         $proc = Start-Process -FilePath $shell -ArgumentList ($arguments + @('-Command', $command)) -Verb RunAs -Wait:(-not $Scenario) -PassThru
@@ -762,18 +897,28 @@ function Invoke-CalmOsBootstrap {
     } else {
         Write-Host "Windows Developer Config: $Workload workload" -ForegroundColor Cyan
     }
-    Write-Host "  Fetching '$Ref' from $repo..." -ForegroundColor DarkGray
-
-    $securityResponse = Invoke-DevConfigWebRequest -Parameters @{
-        Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/steps/_security.ps1"; TimeoutSec = 60
-    }
-    # Pinned runs execute exactly the bytes they checked, whatever content type the server reports.
-    $securityCode = if ($payloadDigests) {
-        $securityBytes = $securityResponse.RawContentStream.ToArray()
-        Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
-        [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
+    if ($PayloadPath) {
+        Write-Host "  Using the local payload in $PayloadPath$(if ($Ref -ne 'main') { " ($Ref)" })" -ForegroundColor DarkGray
+        # Nothing from a local payload runs, not even the security helper, until the folder is known to be admin-only.
+        Assert-CalmOsAdminOnlyTree -Directory $PayloadPath
+        $securityBytes = [IO.File]::ReadAllBytes((Join-Path $payloadSetupDir 'steps\_security.ps1'))
+        if ($payloadDigests) {
+            Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
+        }
+        $securityCode = [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
     } else {
-        $securityResponse.Content.TrimStart([char]0xFEFF)
+        Write-Host "  Fetching '$Ref' from $repo..." -ForegroundColor DarkGray
+        $securityResponse = Invoke-DevConfigWebRequest -Parameters @{
+            Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/steps/_security.ps1"; TimeoutSec = 60
+        }
+        # Pinned runs execute exactly the bytes they checked, whatever content type the server reports.
+        $securityCode = if ($payloadDigests) {
+            $securityBytes = $securityResponse.RawContentStream.ToArray()
+            Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'steps/_security.ps1' -Actual (Get-CalmOsSha256 -Bytes $securityBytes)
+            [Text.UTF8Encoding]::new($false).GetString($securityBytes).TrimStart([char]0xFEFF)
+        } else {
+            $securityResponse.Content.TrimStart([char]0xFEFF)
+        }
     }
     if (-not $AllowUnsigned) {
         # Windows PowerShell requires UTF-16LE for in-memory signature verification.
@@ -787,14 +932,27 @@ function Invoke-CalmOsBootstrap {
 
     $work = New-DevConfigProtectedDirectory -Path (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) ("CalmOS-download-" + [guid]::NewGuid().ToString('N')))
     try {
-        $zip = Join-Path $work 'source.zip'
-        Save-CalmOsArchive -Destination $zip
-        $expanded = Join-Path $work 'expanded'
-        Expand-Archive -LiteralPath $zip -DestinationPath $expanded -Force
+        if ($PayloadPath) {
+            # Copied into this run's protected folder, then checked there exactly like an extracted archive.
+            $top = New-Item -ItemType Directory -Path (Join-Path $work 'payload')
+            $parts = if ($AllowUnsigned) { @('src\windows-dev-config', 'src\Workloads') } else { @('windows-dev-config', 'Workloads') }
+            foreach ($part in $parts) {
+                $from = Join-Path $PayloadPath $part
+                if (-not (Test-Path -LiteralPath $from -PathType Container)) { continue }
+                $parent = Split-Path -Path $part -Parent
+                $destination = if ($parent) { (New-Item -ItemType Directory -Path (Join-Path $top.FullName $parent) -Force).FullName } else { $top.FullName }
+                Copy-Item -LiteralPath $from -Destination $destination -Recurse
+            }
+        } else {
+            $zip = Join-Path $work 'source.zip'
+            Save-CalmOsArchive -Destination $zip
+            $expanded = Join-Path $work 'expanded'
+            Expand-Archive -LiteralPath $zip -DestinationPath $expanded -Force
 
-        $top = Get-ChildItem -LiteralPath $expanded -Directory | Select-Object -First 1
-        if (-not $top) {
-            throw "The download from '$Ref' was empty. Check that the branch or tag name is right."
+            $top = Get-ChildItem -LiteralPath $expanded -Directory | Select-Object -First 1
+            if (-not $top) {
+                throw "The download from '$Ref' was empty. Check that the branch or tag name is right."
+            }
         }
 
         $signed = Join-Path $top.FullName 'windows-dev-config'
