@@ -511,6 +511,22 @@ flows:
       run: pwsh -NoProfile -File src/tests/lighting/probe.ps1
       expected: src/tests/lighting/expected.txt
 
+  - id: mage
+    name: MAGE
+    description: The complete setup for this PC - full dev config, driver updates, Lenovo lighting, and agent tooling
+    category: scenarios
+    tags: [profile, personal, full-setup, drivers, lighting, agents]
+    icon: 🧙
+    onboardingUrl: https://dev.windows.com
+    # A personal all-in-one profile; it changes machine state heavily and may restart.
+    manual_test: true
+    os: [windows]
+    windows:
+      install: Workloads/mage/setup.ps1
+      build: ""
+      run: pwsh -NoProfile -File src/tests/mage/probe.ps1
+      expected: src/tests/mage/expected.txt
+
   - id: calm-os
     name: Calm OS
     description: Distraction-free dev workstation — apps + OS settings + WSL, in one PowerShell run
