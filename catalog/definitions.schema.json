@@ -121,7 +121,8 @@
           "required": ["method", "intent"],
           "properties": {
             "method": { "const": "winget" },
-            "intent": { "description": "install-or-upgrade: installed and current counts as done. install-if-missing: any installed version counts as done, because the package updates itself.", "enum": ["install-or-upgrade", "install-if-missing"] }
+            "intent": { "description": "install-or-upgrade: installed and current counts as done. install-if-missing: any installed version counts as done, because the package updates itself.", "enum": ["install-or-upgrade", "install-if-missing"] },
+            "userScopeOk": { "type": "boolean", "description": "A copy the user installed for themselves counts instead of a machine-wide install, and is upgraded as that user." }
           }
         },
         "operations": {

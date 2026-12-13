@@ -534,6 +534,73 @@ function Test-DevConfigWingetUpgradeAvailable {
     return @($upgrade.Output -split '\r?\n' | Where-Object { $_ -match ('(^|\s)' + [regex]::Escape($Id) + '(\s|$)') }).Count -gt 0
 }
 
+# A package a user installed without administrator rights, such as uv's portable zip, is registered to that user,
+# and WinGet refuses to install or upgrade it from an administrator context. For packages marked UserScopeOk a
+# per-user copy counts: setup upgrades it as the user and installs machine-wide only when there is none.
+# Listing reads the elevated account's own registrations, which are the signed-in user's under admin approval.
+function Get-DevConfigWingetUserScopeState {
+    param(
+        [Parameter(Mandatory)] [string] $Id
+    )
+    # Only when the per-user upgrade would run with the signed-in user's limited token: for SYSTEM, another
+    # administrator's approval or UAC off, these registrations aren't the user's and WinGet would refuse the upgrade.
+    if ((Test-DevConfigIsAdmin) -and -not (Test-DevConfigRunsForSignedInUser)) {
+        return 'Absent'
+    }
+    # The scope filter needs winget.exe; setup may be using the module because winget.exe can't run here.
+    if ($Script:DevConfigWinGetMode -ne 'Cli' -and -not (Test-DevConfigWingetCliUsable)) {
+        return 'Absent'
+    }
+    $query = {
+        param([string[]] $Extra)
+        Invoke-DevConfigWingetSourceOperation -Name "winget list $Id (per-user)" -ScriptBlock {
+            $result = Invoke-DevConfigWingetCli -Arguments (@('list', '--id', $Id, '--exact', '--source', 'winget', '--scope', 'user', '--accept-source-agreements') + $Extra)
+            if ($result.ExitCode -ne 0 -and $result.ExitCode -ne $Script:DevConfigWingetNotFound) {
+                throw [Runtime.InteropServices.COMException]::new("winget list $Id (per-user) failed with exit code $($result.ExitCode)", $result.ExitCode)
+            }
+            return $result
+        }
+    }
+    if ((& $query @()).ExitCode -eq $Script:DevConfigWingetNotFound) {
+        return 'Absent'
+    }
+    $upgrade = & $query @('--upgrade-available')
+    # Removed between the two queries.
+    if ($upgrade.ExitCode -eq $Script:DevConfigWingetNotFound -and (& $query @()).ExitCode -eq $Script:DevConfigWingetNotFound) {
+        return 'Absent'
+    }
+    # The id is the one token in winget's localized output that is never translated.
+    if ($upgrade.ExitCode -eq 0 -and
+        @($upgrade.Output -split '\r?\n' | Where-Object { $_ -match ('(^|\s)' + [regex]::Escape($Id) + '(\s|$)') }).Count -gt 0) {
+        return 'UpgradeAvailable'
+    }
+    return 'Current'
+}
+
+# Runs as the signed-in user, the way they installed it; the elevated account can't change a per-user registration.
+function Update-DevConfigWingetUserPackage {
+    param(
+        [Parameter(Mandatory)] [string] $Id
+    )
+    $arguments = @('upgrade', '--id', $Id, '--exact', '--source', 'winget', '--scope', 'user', '--silent',
+        '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    Invoke-DevConfigWingetSourceOperation -Name "winget upgrade $Id (per-user)" -ScriptBlock {
+        $result = Invoke-DevConfigUserTool -Name 'winget.exe' -Arguments $arguments
+        # A COMException with winget's code lets a source failure retry like every other winget call.
+        if ($null -eq $result.ExitCode -or $result.ExitCode -notin @(0, $Script:DevConfigWingetNoUpgrade)) {
+            throw [Runtime.InteropServices.COMException]::new(
+                "winget upgrade $Id (per-user) failed with exit code $($result.ExitCode)", [int]$result.ExitCode)
+        }
+    }
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        if ((Get-DevConfigWingetUserScopeState -Id $Id) -eq 'Current') {
+            return
+        }
+        Start-Sleep -Seconds 3
+    }
+    Set-DevConfigStepUnverified -Reason "WinGet upgraded the per-user $Id, but its catalog still doesn't list it as current 15s later. Re-run to confirm."
+}
+
 function Get-DevConfigWingetInstallArguments {
     param(
         [Parameter(Mandatory)] [string] $Id,

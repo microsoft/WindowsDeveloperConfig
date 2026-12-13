@@ -451,7 +451,8 @@
       ],
       "install": {
         "method": "winget",
-        "intent": "install-or-upgrade"
+        "intent": "install-or-upgrade",
+        "userScopeOk": true
       },
       "uninstall": {
         "order": 1,
