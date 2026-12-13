@@ -213,7 +213,7 @@ function Restart-DevConfigWindows {
     param(
         [Parameter(Mandatory)] [string] $RefusedMessage
     )
-    $shutdown = Join-Path $env:SystemRoot 'System32\shutdown.exe'
+    $shutdown = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe'
     $result = Invoke-DevConfigNativeCommand -FilePath $shutdown -Arguments @('/r', '/t', '0')
 
     # 1115 means a restart is already under way, which is the outcome this wants either way.

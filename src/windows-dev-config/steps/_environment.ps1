@@ -88,6 +88,17 @@ public static class DevConfigEnvironmentBroadcast
     [void][DevConfigEnvironmentBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result)
 }
 
+# PowerShell 7 puts the user's Documents module folder back on PSModulePath whenever a runspace opens (PackageManagement,
+# [PowerShell]::Create()), so elevated setup resets it after each and before every phase. .NET calls only.
+function Reset-DevConfigModulePath {
+    $env:PSModulePath = [string]::Join(';', [string[]]@(
+        [IO.Path]::Combine($PSHOME, 'Modules')
+        if ($PSVersionTable.PSEdition -eq 'Core') { [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell', 'Modules') }
+        [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell', 'Modules')
+        [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules')
+    ))
+}
+
 # Normalize native failures to exit codes so callers are not tied to shell-specific error behavior.
 function Invoke-DevConfigNativeCommand {
     param(
@@ -97,6 +108,13 @@ function Invoke-DevConfigNativeCommand {
     )
     $invoke = {
         param($FilePath, $Arguments)
+        # A new runspace starts with the user's module folder again; reset it before any cmdlet runs.
+        $env:PSModulePath = [string]::Join(';', [string[]]@(
+            [IO.Path]::Combine($PSHOME, 'Modules')
+            if ($PSVersionTable.PSEdition -eq 'Core') { [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'PowerShell', 'Modules') }
+            [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'WindowsPowerShell', 'Modules')
+            [IO.Path]::Combine([Environment]::GetFolderPath('System'), 'WindowsPowerShell', 'v1.0', 'Modules')
+        ))
         $ErrorActionPreference = 'Continue'
         $PSNativeCommandUseErrorActionPreference = $false
         $previousExitCode = if (Test-Path Variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { $null }
@@ -142,6 +160,7 @@ function Invoke-DevConfigNativeCommand {
         }
         return $result
     } finally {
+        Reset-DevConfigModulePath
         $pipeline.Dispose()
     }
 }

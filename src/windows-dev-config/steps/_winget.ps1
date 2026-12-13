@@ -21,20 +21,57 @@ $Script:DevConfigWinGetAssets = [ordered]@{
     'DesktopAppInstaller_Dependencies.zip' = 'BA875AFE9D190F61218985AC0292A99D1DB710BF93E13C68944CA9D89F0D82D1'
 }
 
+# PowerShell 7's PackageManagement puts the user's Documents module folder back on PSModulePath, so the module is
+# imported by its full path from the admin-owned folders, never by name.
+function Get-DevConfigWinGetModuleManifest {
+    param([string] $ProgramFiles = [Environment]::GetFolderPath('ProgramFiles'))
+    $roots = @(
+        (Join-Path $PSHOME 'Modules')
+        if ($PSVersionTable.PSEdition -eq 'Core') { Join-Path $ProgramFiles 'PowerShell\Modules' }
+        (Join-Path $ProgramFiles 'WindowsPowerShell\Modules')
+    )
+    $manifests = @(foreach ($root in $roots) {
+        $folder = Join-Path $root 'Microsoft.WinGet.Client'
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+        foreach ($version in @(Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue)) {
+            $parsed = $null
+            $manifest = Join-Path $version.FullName 'Microsoft.WinGet.Client.psd1'
+            if ([version]::TryParse($version.Name, [ref]$parsed) -and (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+                [pscustomobject]@{ Version = $parsed; Path = $manifest }
+            }
+        }
+    })
+    if ($manifests.Count -eq 0) { return $null }
+    return ($manifests | Sort-Object Version -Descending | Select-Object -First 1).Path
+}
+
+function Import-DevConfigWinGetModule {
+    $manifest = Get-DevConfigWinGetModuleManifest
+    if (-not $manifest) {
+        throw 'The WinGet module is not installed for all users.'
+    }
+    Import-Module -Name $manifest -ErrorAction Stop
+}
+
 function Install-DevConfigWinGetModule {
     Enable-DevConfigModernTls
 
-    # A fresh machine can prompt to install the NuGet provider on first use; bootstrap it non-interactively first.
-    if (-not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue)) {
-        Install-PackageProvider -Name NuGet -Force -ErrorAction Stop | Out-Null
-    }
-    if (-not (Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue)) {
-        Register-PSRepository -Default -ErrorAction Stop
-    }
+    try {
+        # A fresh machine can prompt to install the NuGet provider on first use; bootstrap it non-interactively first.
+        if (-not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -Force -ErrorAction Stop | Out-Null
+        }
+        if (-not (Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue)) {
+            Register-PSRepository -Default -ErrorAction Stop
+        }
 
-    # Retry module download because it is the most network-dependent call in the run.
-    Invoke-DevConfigRetry -Name 'WinGet module download' -MaxAttempts 4 -InitialDelaySeconds 10 -ScriptBlock {
-        Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop | Out-Null
+        # Retry module download because it is the most network-dependent call in the run.
+        Invoke-DevConfigRetry -Name 'WinGet module download' -MaxAttempts 4 -InitialDelaySeconds 10 -ScriptBlock {
+            Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope AllUsers -Force -AllowClobber -ErrorAction Stop | Out-Null
+        }
+    } finally {
+        # PackageManagement opens runspaces, which put the user's module folder back on the path.
+        Reset-DevConfigModulePath
     }
 }
 
@@ -47,9 +84,9 @@ function Initialize-DevConfigWinGet {
         return
     }
 
-    if (Get-Module -ListAvailable -Name Microsoft.WinGet.Client) {
+    if (Get-DevConfigWinGetModuleManifest) {
         try {
-            Import-Module -Name Microsoft.WinGet.Client -ErrorAction Stop
+            Import-DevConfigWinGetModule
             $Script:DevConfigWinGetMode = 'Module'
             return
         } catch {
@@ -63,7 +100,7 @@ function Initialize-DevConfigWinGet {
     Write-Host '  (First time only. This can take a few minutes.)' -ForegroundColor DarkGray
     try {
         Install-DevConfigWinGetModule
-        Import-Module -Name Microsoft.WinGet.Client -ErrorAction Stop
+        Import-DevConfigWinGetModule
         $Script:DevConfigWinGetMode = 'Module'
         return
     } catch {
@@ -158,7 +195,7 @@ function Invoke-DevConfigWinGetDeployment {
     $command = "& { $deployment } '$escapedDirectory'"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $systemDirectory = if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { 'Sysnative' } else { 'System32' }
-    $shell = Join-Path $env:SystemRoot "$systemDirectory\WindowsPowerShell\v1.0\powershell.exe"
+    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) "$systemDirectory\WindowsPowerShell\v1.0\powershell.exe"
     $result = Invoke-DevConfigNativeCommand -FilePath $shell `
         -Arguments @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) -TimeoutSeconds 600
     if ($null -eq $result.ExitCode -or $result.ExitCode -ne 0) {

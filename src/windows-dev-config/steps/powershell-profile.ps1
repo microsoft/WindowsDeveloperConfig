@@ -36,12 +36,13 @@ if ($usePosh) {
 }
 
 function Get-DevConfigPwshProfilePath {
-    $pwsh = Get-Command 'pwsh.exe' -ErrorAction SilentlyContinue
+    # Only an admin-owned PowerShell 7 runs here, since this step runs elevated.
+    $pwsh = Get-DevConfigPwshExe
     if (-not $pwsh) {
         return $null
     }
     # Ask pwsh for $PROFILE so the path follows the installed shell.
-    return & $pwsh.Source -NoProfile -Command '$PROFILE'
+    return & $pwsh -NoProfile -Command '$PROFILE'
 }
 
 function Get-DevConfigProfileAst {
