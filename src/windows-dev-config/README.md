@@ -46,7 +46,7 @@ irm https://aka.ms/devconfig/standard/setup.ps1 | iex
 <summary><strong>Details on standard experience</strong></summary>
 
 - **Dev tools:** Windows Terminal, PowerShell 7, Git, GitHub CLI, GitHub Copilot CLI, VS Code, .NET SDK 10, Python 3.14 + uv, Node.js LTS + nvm, Coreutils for Windows, Windows App CLI, Oh My Posh, and PowerToys.
-- **Terminal:** PowerShell 7 as the default profile, Oh My Posh in your prompt, Cascadia Mono NF as the default font, and a GitHub Copilot profile in the dropdown.
+- **Terminal:** PowerShell 7 as the default profile, Starship in your prompt, Cascadia Mono NF as the default font, and a GitHub Copilot profile in the dropdown.
 - **Windows settings:** Dark theme, long paths, File Explorer defaults, Start/Search settings, and Do Not Disturb
 - **WSL:** WSL platform + Ubuntu, including the restart and the automatic resume afterwards.
 </details>
@@ -193,6 +193,7 @@ Setup checks the WinGet module's connection first — a failure triggers a repai
 | nvm for Windows | `CoreyButler.NVMforWindows` |
 | Coreutils for Windows | `Microsoft.Coreutils` |
 | Oh My Posh | `JanDeDobbeleer.OhMyPosh` |
+| Starship | `Starship.Starship` |
 | Windows App CLI | `Microsoft.WinAppCli` |
 | PowerToys | `Microsoft.PowerToys` |
 
@@ -265,7 +266,7 @@ Widgets are turned off through OS policy. If Windows protects that policy, the s
 - **Cascadia Code NF** and **Cascadia Mono NF** are downloaded from the pinned [`microsoft/cascadia-code`](https://github.com/microsoft/cascadia-code/releases) release `2407.24`, verified against a known SHA-256, and installed **for all users** under `%SystemRoot%\Fonts`. An earlier per-user copy left by a previous run is removed.
 - **Windows Terminal** gets PowerShell 7 as its default profile. After font installation verifies, a one-time, per-user `RunOnce` update selects Cascadia Mono NF at the next sign-in, without elevation or another setup run. Until then, the current font stays selected so an open Terminal does not warn about a newly installed font. This also works when WSL needs no reboot. If font installation fails, setup flags it and keeps the current font, or uses Cascadia Mono if the missing NF font was already selected.
 - **Terminal backups:** `settings.json.bak` preserves the original settings across setup, reboot/resume, and the next-sign-in font update. A font choice changed manually after setup is left alone.
-- **Oh My Posh** runs only in Windows Terminal or non-elevated PowerShell 7 sessions, in both modes. Setup updates its block in `$PROFILE`. If other initialization is present, it leaves the profile unchanged and flags it for manual adjustment.
+- **Starship** runs only in Windows Terminal or non-elevated PowerShell 7 sessions, in both modes. Setup writes its managed block in `$PROFILE` and a managed `starship.toml` (a user-owned config is kept). Oh My Posh stays installed, but its managed profile block is retired. If other prompt initialization is present, the profile is left unchanged and flagged for manual adjustment.
 - A **GitHub Copilot** profile is added to Windows Terminal as a settings fragment in `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\DevConfig`, so it appears in the dropdown without editing your settings file.
 
 ### Developer extras
@@ -534,8 +535,8 @@ Use the [uninstall command](#quick-start) from Quick start (from source, add `-A
 
 - **Settings:** disable Sudo, Developer Mode, and Remote Desktop; reset Explorer, Start, search, notification, Bluetooth tray, taskbar End Task, Widgets, Edge policies, long-path, and WSL first-run settings; select the unrestricted QuietHours profile and switch app/system themes to light.
 - **Terminal:** cancel any pending next-sign-in font update; remove `defaultProfile`, `profiles.defaults`, PowerShell/Copilot/Ubuntu profile entries (including dynamically generated PowerShell entries), and the Copilot fragment.
-- **Integrations:** remove the managed Oh My Posh profile block, WinUI template package, and win-dev-skills marketplace. Custom profile code and unrelated plugins are preserved.
-- **Tools:** uv, NVM, the WinUI Copilot plugin, Node.js, Copilot, Python (runtimes installed by the Python install manager via `pymanager uninstall --purge`, reinstalling the manager first if it was removed on its own, then the manager, `Python.Python.3.14`, and the legacy `py` launcher), Git, GitHub CLI, Oh My Posh, Azure CLI, Coreutils, .NET SDK 10, Intelligent Terminal, PowerToys, Visual Studio Code, Windows App CLI, and PowerShell 7.
+- **Integrations:** remove the managed Oh My Posh and Starship profile blocks, WinUI template package, and win-dev-skills marketplace. Custom profile code and unrelated plugins are preserved.
+- **Tools:** uv, NVM, the WinUI Copilot plugin, Node.js, Copilot, Python (runtimes installed by the Python install manager via `pymanager uninstall --purge`, reinstalling the manager first if it was removed on its own, then the manager, `Python.Python.3.14`, and the legacy `py` launcher), Git, GitHub CLI, Oh My Posh, Starship, Azure CLI, Coreutils, .NET SDK 10, Intelligent Terminal, PowerToys, Visual Studio Code, Windows App CLI, and PowerShell 7.
 - **Not removed:** fonts, the Visual C++ runtime, WinGet, Windows optional features, and setup files/logs under `%ProgramData%\CalmOS`.
 
 </details>

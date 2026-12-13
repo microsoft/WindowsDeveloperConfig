@@ -285,6 +285,11 @@ function Get-DevConfigPackageCatalog {
             UninstallOrder = 8
         }
         @{
+            Name           = 'Starship'
+            Id             = 'Starship.Starship'
+            UninstallOrder = 24
+        }
+        @{
             Name           = 'Php'
             Id             = 'PHP.PHP.8.5'
             UninstallOrder = 18

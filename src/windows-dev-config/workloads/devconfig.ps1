@@ -44,6 +44,7 @@ $packages = @(
     'nvmForNode'
     'Coreutils'
     'OhMyPosh'
+    'Starship'
     'winappCli'
     'PowerToys'
 )
