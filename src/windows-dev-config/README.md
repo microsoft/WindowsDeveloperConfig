@@ -344,6 +344,13 @@ $url = 'https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/
 & ([scriptblock]::Create((irm $url))) -Ref 'my-branch' -AllowUnsigned
 ```
 
+**Run from a fork.** `-Repository owner/name` points bootstrap at another GitHub repository, so a fork can host its own payload and workloads:
+
+```powershell
+$url = 'https://raw.githubusercontent.com/my-org/WindowsDeveloperConfig/main/src/windows-dev-config/bootstrap.ps1'
+& ([scriptblock]::Create((irm $url))) -Repository 'my-org/WindowsDeveloperConfig' -Ref 'main' -AllowUnsigned -Workload mage
+```
+
 **Install without running the configuration.** Protecting the files still requires Administrator rights:
 
 ```powershell

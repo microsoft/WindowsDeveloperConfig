@@ -29,6 +29,7 @@
 [CmdletBinding()]
 param(
     [string] $Ref = 'main',
+    [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository = 'microsoft/WindowsDeveloperConfig',
     [string] $InstallRoot,
     [switch] $AllowUnsigned,
     [switch] $NoLaunch,
@@ -46,6 +47,7 @@ function Invoke-CalmOsBootstrap {
     [CmdletBinding()]
     param(
         [string] $Ref = 'main',
+        [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository = 'microsoft/WindowsDeveloperConfig',
         [string] $InstallRoot,
         [switch] $AllowUnsigned,
         [switch] $NoLaunch,
@@ -171,7 +173,8 @@ function Invoke-CalmOsBootstrap {
         return $null
     }
 
-    $repo = 'microsoft/WindowsDeveloperConfig'
+    # A fork can host its own payload: pass -Repository owner/name with -Ref.
+    $repo = $Repository
     $microsoftSignerSubject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
     $Workload = $Workload.ToLowerInvariant()
     # The default workload is omitted from command lines so refs that predate workloads still accept them.
