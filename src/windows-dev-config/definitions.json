@@ -94,6 +94,9 @@
       },
       "PayloadSha256": {
         "type": "string[]"
+      },
+      "PayloadPath": {
+        "type": "string"
       }
     }
   },

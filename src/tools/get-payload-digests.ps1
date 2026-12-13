@@ -8,15 +8,22 @@
   bootstrap's own functions from this checkout. Pass -AllowUnsigned for the src/ copy that -AllowUnsigned runs.
   Pass -Scenario for the value a -Scenario run needs, which adds the Workloads folder's digest (workloads=). Leave it out for other runs:
   bootstraps before -Scenario support refuse that entry.
+  Pass -ForPayloadPath for a bootstrap.ps1 -PayloadPath run: it hashes bootstrap.ps1 and steps/_security.ps1 as they are in the
+  archive, which a -PayloadPath folder holds. Those copies have CRLF line endings, while raw.githubusercontent.com serves
+  them with LF, so the two values differ. tree and workloads are the same either way.
 
 .EXAMPLE
   .\src\tools\get-payload-digests.ps1 -Ref 0123456789abcdef0123456789abcdef01234567 -AllowUnsigned
+
+.EXAMPLE
+  .\src\tools\get-payload-digests.ps1 -Ref 0123456789abcdef0123456789abcdef01234567 -AllowUnsigned -ForPayloadPath
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[a-fA-F0-9]{40}$')] [string] $Ref,
     [switch] $AllowUnsigned,
-    [switch] $Scenario
+    [switch] $Scenario,
+    [switch] $ForPayloadPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,8 +62,14 @@ try {
     }
 
     @(
-        "bootstrap.ps1=$((Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash.ToLowerInvariant())"
-        "steps/_security.ps1=$(Get-CalmOsSha256 -Bytes $security.RawContentStream.ToArray())"
+        if ($ForPayloadPath) {
+            # -PayloadPath hashes the files it holds, which are the archive's copies.
+            "bootstrap.ps1=$((Get-FileHash -LiteralPath (Join-Path $tree 'bootstrap.ps1') -Algorithm SHA256).Hash.ToLowerInvariant())"
+            "steps/_security.ps1=$((Get-FileHash -LiteralPath (Join-Path $tree 'steps\_security.ps1') -Algorithm SHA256).Hash.ToLowerInvariant())"
+        } else {
+            "bootstrap.ps1=$((Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash.ToLowerInvariant())"
+            "steps/_security.ps1=$(Get-CalmOsSha256 -Bytes $security.RawContentStream.ToArray())"
+        }
         "tree=$(Get-CalmOsTreeSha256 -Directory $tree)"
         if ($Scenario) { "workloads=$(Get-CalmOsTreeSha256 -Directory $workloads)" }
     ) -join ','
