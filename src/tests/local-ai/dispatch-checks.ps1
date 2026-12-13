@@ -68,6 +68,7 @@ function Assert-DevConfigWorkloadContent {
     $InstallRoot = Join-Path $fixtureRoot 'installed'
     $ReportRoot = Join-Path $fixtureRoot "reports\O'Brien"
     $escapedShell = 'fixture-shell'
+    $payloadDigests = $null
     $shell = {
         $script:childArguments = @($args)
         $global:LASTEXITCODE = $childExitCode
@@ -109,6 +110,32 @@ function Assert-DevConfigWorkloadContent {
         $work = New-DevConfigProtectedDirectory -Path (Join-Path $fixtureRoot 'download')
         Assert-ThrowsLike { & $invokeDispatch 6>$null } '*scenario finished with exit code 7*' 'Installer failures should propagate'
     }
+
+    # -PayloadSha256: the Workloads folder must match before anything in it is loaded or copied.
+    foreach ($name in @('Get-CalmOsSha256', 'Get-CalmOsTreeSha256', 'Assert-CalmOsPayloadSha256')) {
+        $definition = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+    $Scenario = 'cuda'
+    $AiBackend = 'Auto'
+    $AiRuntime = 'None'
+    $RequireTriton = $false
+    $AllowUnsigned = $true
+    $NoLaunch = $true
+    $childExitCode = 0
+    $workloadsDigest = Get-CalmOsTreeSha256 -Directory (Join-Path $top.FullName 'src\Workloads')
+    Remove-Item -LiteralPath (Join-Path $InstallRoot 'Scenarios') -Recurse -Force
+    $payloadDigests = @{ workloads = 'f' * 64 }
+    $script:contentChecks = @()
+    $work = New-DevConfigProtectedDirectory -Path (Join-Path $fixtureRoot 'download')
+    Assert-ThrowsLike { . $invokeDispatch 6>$null } "*workloads doesn't match -PayloadSha256*" 'A pinned scenario should stop on a Workloads folder that does not match'
+    Assert-Equal $script:contentChecks.Count 0 'A mismatched Workloads folder should not be loaded'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'Scenarios'))) 'A mismatched Workloads folder should not be installed'
+    $payloadDigests = @{ workloads = $workloadsDigest }
+    $work = New-DevConfigProtectedDirectory -Path (Join-Path $fixtureRoot 'download')
+    . $invokeDispatch 6>$null
+    Assert-True (Test-Path -LiteralPath (Join-Path $InstallRoot 'Scenarios\cuda\Workloads\cuda\install.ps1')) 'A pinned scenario with a matching Workloads folder should install'
+    $payloadDigests = $null
 } finally {
     if (Test-Path -LiteralPath $fixtureRoot) {
         Remove-Item -LiteralPath $fixtureRoot -Recurse -Force

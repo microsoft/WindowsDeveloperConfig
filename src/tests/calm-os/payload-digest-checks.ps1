@@ -39,6 +39,8 @@ $digests = ConvertFrom-CalmOsPayloadSha256 -Value $valid
 Assert-Check ($digests['bootstrap.ps1'] -ceq $a -and $digests['steps/_security.ps1'] -ceq $b.ToLowerInvariant() -and $digests['tree'] -ceq $c) 'A full value parses, with hex lowercased'
 $digests = ConvertFrom-CalmOsPayloadSha256 -Value @("tree=$c", " bootstrap.ps1=$a ", "steps/_security.ps1=$b")
 Assert-Check ($digests.Count -eq 3) 'An array in any order parses the same'
+$digests = ConvertFrom-CalmOsPayloadSha256 -Value "$valid,workloads=$c"
+Assert-Check ($digests['workloads'] -ceq $c) 'A workloads digest parses'
 foreach ($case in @(
         @{ Value = @("bootstrap.ps1=$a,tree=$c"); Expect = '*no digest for steps/_security.ps1*'; Label = 'A missing digest' },
         @{ Value = @(''); Expect = '*no digest for*'; Label = 'An empty value' },
@@ -58,7 +60,10 @@ $savedModulePath = $env:PSModulePath
 foreach ($case in @(
         @{ Arguments = @{ PayloadSha256 = @('') }; Expect = '*no digest for*'; Label = 'An empty -PayloadSha256' },
         @{ Arguments = @{ PayloadSha256 = @('tree=1') }; Expect = '*is not a -PayloadSha256 entry*'; Label = 'A malformed -PayloadSha256' },
-        @{ Arguments = @{ PayloadSha256 = @($valid); Scenario = 'cuda' }; Expect = '*-PayloadSha256*-Scenario*'; Label = '-PayloadSha256 with -Scenario' }
+        @{ Arguments = @{ PayloadSha256 = @($valid); Scenario = 'cuda' }; Expect = '*no digest for workloads, which -Scenario needs*'; Label = '-Scenario without a workloads digest' },
+        # A bad -Ref is checked after -PayloadSha256, so reaching it shows the value was accepted.
+        @{ Arguments = @{ PayloadSha256 = @("$valid,workloads=$a"); Scenario = 'cuda'; Ref = 'bad..ref' }; Expect = "*'bad..ref' is not a valid branch*"; Label = '-Scenario with a workloads digest passes the check, and' },
+        @{ Arguments = @{ PayloadSha256 = @("$valid,workloads=$a"); Ref = 'bad..ref' }; Expect = "*'bad..ref' is not a valid branch*"; Label = 'A workloads digest without -Scenario passes the check, and' }
     )) {
     $arguments = $case.Arguments
     $message = Get-Failure { Invoke-CalmOsBootstrap @arguments 6>$null }
@@ -159,6 +164,17 @@ function Assert-DevConfigProtectedTree([string] $Directory) { }
     $message = Invoke-Launcher ''
     Assert-Check (-not $message) 'Without -PayloadSha256 the launcher runs as before'
 
+    Remove-Item -LiteralPath $argumentLog -Force -ErrorAction SilentlyContinue
+    $scenarioValue = "$value,workloads=$a"
+    $saved = $env:PSModulePath
+    try {
+        & $launcher -Ref $ref -InstallRoot $installRoot -AllowUnsigned -Scenario cuda -ElevationErrorPath (Join-Path $testRoot 'error.txt') -PayloadSha256 $scenarioValue
+    } finally {
+        $env:PSModulePath = $saved
+    }
+    $childArguments = if (Test-Path -LiteralPath $argumentLog) { (Get-Content -LiteralPath $argumentLog -Raw).Trim() } else { '' }
+    Assert-Check ($childArguments -like '*|-Scenario|cuda|*' -and $childArguments -like "*|-PayloadSha256|$scenarioValue") "A scenario's elevated bootstrap gets the workloads digest too: $childArguments"
+
     # The elevation command carries the value and the helpers the launcher needs; without it the command is unchanged.
     $command = Get-CalmOsElevationCommand -Ref $ref -InstallRoot 'C:\ProgramData\CalmOS' -AllowUnsigned -PayloadSha256 $value
     Assert-Check ($command.Contains("-PayloadSha256 '$value'") -and $command.Contains('function ConvertFrom-CalmOsPayloadSha256 {') -and
@@ -180,6 +196,11 @@ $treeCheck = $main.IndexOf("-Name 'tree' -Actual (Get-CalmOsTreeSha256 -Director
 $firstInstall = $main.IndexOf('$InstallRoot = New-DevConfigProtectedDirectory')
 Assert-Check ($securityCheck -gt 0 -and $securityCheck -lt $securityRun) 'The elevated run checks the security helper before running it'
 Assert-Check ($treeCheck -gt $main.IndexOf('Assert-DevConfigProtectedTree -Directory $setupDir') -and $treeCheck -lt $firstInstall) 'The elevated run checks the extracted setup folder after protecting it and before installing anything'
+$workloadsCheck = $main.IndexOf("-Name 'workloads' -Actual (Get-CalmOsTreeSha256 -Directory `$workloadsDir)")
+$workloadsProtected = $main.IndexOf('Assert-DevConfigProtectedTree -Directory $workloadsDir')
+$workloadsRun = $main.IndexOf(". (Join-Path `$workloadsDir '_common\content-hashes.ps1')")
+$workloadsCopy = $main.IndexOf('Copy-Item -LiteralPath $workloadsDir -Destination $scenarioRoot')
+Assert-Check ($workloadsCheck -gt $workloadsProtected -and $workloadsProtected -gt 0 -and $workloadsCheck -lt $workloadsRun -and $workloadsCheck -lt $workloadsCopy) 'A scenario checks the extracted Workloads folder after protecting it and before running or installing any of it'
 $blocks = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.ParamBlockAst] }, $true) |
     Where-Object { $_.Parameters.Name.VariablePath.UserPath -contains 'PlanOnly' })
 Assert-Check ($blocks.Count -eq 4 -and @($blocks | Where-Object { $_.Parameters.Name.VariablePath.UserPath -notcontains 'PayloadSha256' }).Count -eq 0) 'Every bootstrap parameter block takes -PayloadSha256'
