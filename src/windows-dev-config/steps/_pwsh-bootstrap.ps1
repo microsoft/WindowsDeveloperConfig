@@ -69,6 +69,7 @@ function Invoke-DevConfigEnsurePwsh {
         [Parameter(Mandatory)] [string] $ScriptPath,
         [switch] $Resumed,
         [switch] $AllowUnsigned,
+        [switch] $NoWait,
         [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
         [string[]] $Skip = @(),
@@ -99,7 +100,7 @@ function Invoke-DevConfigEnsurePwsh {
     }
 
     Write-Host 'Switching this setup over to PowerShell 7...' -ForegroundColor DarkCyan
-    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
     $proc = Start-Process -FilePath $pwsh -ArgumentList $relaunchArgs -Wait -NoNewWindow -PassThru
 
     # The relaunch performs the setup work, so this Windows PowerShell process exits with its code.
@@ -110,6 +111,7 @@ function Invoke-DevConfigEnsureCleanupShell {
     param(
         [Parameter(Mandatory)] [string] $ScriptPath,
         [switch] $AllowUnsigned,
+        [switch] $NoWait,
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
         [string[]] $Skip = @(),
         [switch] $RestartWhenNeeded,
@@ -122,7 +124,7 @@ function Invoke-DevConfigEnsureCleanupShell {
     # Cleanup needs the Appx cmdlets and removes PowerShell 7 itself.
     Write-Host 'Switching cleanup to Windows PowerShell...' -ForegroundColor DarkCyan
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -AllowUnsigned:$AllowUnsigned -Action Uninstall -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action Uninstall -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
     $proc = Start-Process -FilePath $shell -ArgumentList $arguments -Wait -PassThru
     exit $proc.ExitCode
 }

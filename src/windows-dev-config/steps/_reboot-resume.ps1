@@ -265,7 +265,7 @@ function Suspend-DevConfigForReboot {
     $shell = Get-DevConfigTaskShellExe
     # The limited task requires fresh UAC consent before any resumed code runs elevated.
     # -Skip is kept so items left out before the reboot stay untouched afterward.
-    $arguments = (Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed -AllowUnsigned:$Script:DevConfigAllowUnsigned -RequestElevation -Action $Script:DevConfigAction -Workload $Script:DevConfigWorkload -Skip $Script:DevConfigSkip -RestartWhenNeeded) -join ' '
+    $arguments = (Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed -AllowUnsigned:$Script:DevConfigAllowUnsigned -NoWait:$Script:DevConfigNoWait -RequestElevation -Action $Script:DevConfigAction -Workload $Script:DevConfigWorkload -Skip $Script:DevConfigSkip -RestartWhenNeeded) -join ' '
     $action = New-ScheduledTaskAction -Execute $shell -Argument $arguments
 
     # Scheduled task logon matching requires the DOMAIN\User or MACHINE\User account name.
