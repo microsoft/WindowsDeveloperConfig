@@ -305,7 +305,8 @@ function Set-DevConfigNvmPathVariables {
 }
 
 # Every package any workload installs; a workload lists the names it wants, in its own install order.
-# KeepOnUninstall, AdditionalUninstallIds, UninstallOrder, and InnoUninstall shape cleanup. Settings are
+# KeepOnUninstall, AdditionalUninstallIds, UninstallOrder, and InnoUninstall shape cleanup. UserScopeOk lets a copy
+# the user installed for themselves count instead of a machine-wide install. Settings are
 # registry values that go with the package: applied after installs and reset first during cleanup.
 # Detect lists display-only hints for apps (ArpDisplayName, ArpDisplayNamePrefix, Commands on PATH, and
 # %VAR%-rooted Paths); setup never reads them and checks WinGet by Id. @{} means no verified hints.
@@ -409,6 +410,8 @@ function Get-DevConfigPackageCatalog {
             Id             = 'astral-sh.uv'
             Detect         = @{ ArpDisplayName = 'uv'; Commands = @('uv.exe') }
             UninstallOrder = 1
+            # uv's portable zip installs per-user when run without administrator rights; that copy counts.
+            UserScopeOk    = $true
         }
         @{
             Name                   = 'NodeJS'
@@ -609,15 +612,29 @@ function Invoke-PackagesPhase {
         foreach ($package in $selected) {
             New-DevConfigStep -Name $package.Name -Description "winget install $($package.Id)" -BestEffort `
                 -SkipIds (Get-DevConfigPackageSkipIds -Package $package) `
-                -Check { param($Id, $Large, $AnyVersion) Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion } `
+                -Check {
+                    param($Id, $Large, $AnyVersion, $UserScopeOk)
+                    if ($UserScopeOk) {
+                        switch (Get-DevConfigWingetUserScopeState -Id $Id) {
+                            'Current' { return $true }
+                            'UpgradeAvailable' { return $false }
+                        }
+                    }
+                    Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion
+                } `
                 -Apply {
-                    param($Id, $Large, $AnyVersion)
+                    param($Id, $Large, $AnyVersion, $UserScopeOk)
+                    # Checked again here: every step's check runs before any step applies.
+                    if ($UserScopeOk -and (Get-DevConfigWingetUserScopeState -Id $Id) -ne 'Absent') {
+                        Update-DevConfigWingetUserPackage -Id $Id
+                        return
+                    }
                     # Large packages can have several quiet download minutes because WinGet reports no progress here.
                     if ($Large) { Write-Host '  (Large download -- several quiet minutes here are normal.)' -ForegroundColor DarkGray }
                     Install-DevConfigWingetPackage -Id $Id
                     Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
                 } `
-                -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'])
+                -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'], [bool]$package['UserScopeOk'])
             if ($package['PythonVersion']) {
                 New-DevConfigStep -Name 'PythonRuntime' -Description "pymanager install $($package.PythonVersion)" -BestEffort `
                     -SkipIds (@(Get-DevConfigSkipId -Name 'PythonRuntime') + (Get-DevConfigPackageSkipIds -Package $package)) `
