@@ -66,6 +66,16 @@ function Get-DevConfigUnelevatedScript {
     return @"
 function Reset-DevConfigModulePath { $resetHelper }
 function Invoke-DevConfigNativeCommand { $nativeHelper }
+# The file already exists and only its contents may change: the user can't create, delete or replace it.
+function Write-DevConfigTaskOutput([string] `$Text) {
+    `$stream = [IO.FileStream]::new('$outputLiteral', [IO.FileMode]::Truncate, [IO.FileAccess]::Write)
+    try {
+        `$bytes = [Text.UTF8Encoding]::new(`$false).GetBytes(`$Text)
+        `$stream.Write(`$bytes, 0, `$bytes.Length)
+    } finally {
+        `$stream.Dispose()
+    }
+}
 try {
     # Task Scheduler ignores the limited run level in some setups; never run the user's tools as administrator.
     `$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -75,15 +85,172 @@ try {
     # An .exe or .cmd, never a .ps1 shim the task's execution policy may block.
     `$command = Get-Command -Name '$fileLiteral' -CommandType Application -ErrorAction Stop | Select-Object -First 1
     `$result = Invoke-DevConfigNativeCommand -FilePath `$command.Source -Arguments @($($argumentLiterals -join ', ')) -TimeoutSeconds $TimeoutSeconds
-    [IO.File]::WriteAllText('$outputLiteral', `$result.Output)
+    Write-DevConfigTaskOutput `$result.Output
     if (`$null -eq `$result.ExitCode) { exit 1 }
     exit `$result.ExitCode
 } catch {
-    [IO.File]::WriteAllText('$outputLiteral', `$_.Exception.Message)
+    Write-DevConfigTaskOutput `$_.Exception.Message
     if (`$_.Exception -is [TimeoutException]) { exit 258 }
     exit 1
 }
 "@
+}
+
+# The limited task returns its output in a file. Reading a file the user could choose, by name, as administrator would
+# let the user point that read at a file only administrators can see. So the elevated side makes a new folder that only
+# administrators and SYSTEM can change, creates the file in it, and lets the user write that one file's contents; it
+# reads the result through a handle that doesn't follow reparse points and refuses anything but a regular file.
+# A new folder under %ProgramData% that only administrators and SYSTEM can change. TraverseUser lets that account pass
+# through it to a file it was given, even where policy takes away Bypass traverse checking; it can't list the folder or
+# create, rename or delete anything in it.
+function New-DevConfigAdminOnlyFolder {
+    param(
+        [Parameter(Mandatory)] [string] $Prefix,
+        [Security.Principal.SecurityIdentifier] $TraverseUser
+    )
+    $parent = [Environment]::GetFolderPath('CommonApplicationData')
+    if ($parent -notmatch '^[A-Za-z]:\\[^:]+$' -or ([IO.DirectoryInfo]::new($parent).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "ProgramData isn't a local folder: '$parent'."
+    }
+    $folder = [IO.Path]::Combine($parent, $Prefix + [guid]::NewGuid().ToString('N'))
+    $owners = @('S-1-5-18', 'S-1-5-32-544')
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in $owners) {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            [Security.Principal.SecurityIdentifier]::new($sid), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+    }
+    if ($TraverseUser) {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($TraverseUser, 'Traverse, Synchronize', 'None', 'None', 'Allow'))
+    }
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($folder), $acl)
+    } else {
+        [IO.Directory]::CreateDirectory($folder, $acl) | Out-Null
+    }
+    # CreateDirectory also succeeds on a folder that someone else made first under the same name.
+    if (([IO.DirectoryInfo]::new($folder).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (Get-Acl -LiteralPath $folder).GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $owners) {
+        throw "A folder setup just created isn't owned by administrators: $folder"
+    }
+    return $folder
+}
+
+# The limited task returns its output in a file. Reading a file the user could choose, by name, as administrator would
+# let the user point that read at a file only administrators can see. So the elevated side makes a new folder that only
+# administrators and SYSTEM can change, creates the file in it, and lets the user write that one file's contents; it
+# reads the result through a handle that doesn't follow reparse points and refuses anything but a regular file.
+function New-DevConfigUserOutputFile {
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $folder = New-DevConfigAdminOnlyFolder -Prefix 'CalmOS-user-command-' -TraverseUser $user
+    try {
+        $path = [IO.Path]::Combine($folder, 'output.txt')
+        $acl = [Security.AccessControl.FileSecurity]::new()
+        $acl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
+        $acl.SetAccessRuleProtection($true, $false)
+        foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                [Security.Principal.SecurityIdentifier]::new($sid), 'FullControl', 'Allow'))
+        }
+        # The task runs as this account with a limited token and opens the file for writing, which Windows also asks
+        # attribute and permission reads for. No read of the contents, delete, rename or permission change.
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            $user, 'Write, ReadAttributes, ReadPermissions, Synchronize', 'Allow'))
+        # CreateNew fails rather than open a file that is already there.
+        if ($PSVersionTable.PSEdition -eq 'Core') {
+            $stream = [IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($path), [IO.FileMode]::CreateNew,
+                [Security.AccessControl.FileSystemRights]::Write, [IO.FileShare]::None, 4096, [IO.FileOptions]::None, $acl)
+        } else {
+            $stream = [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [Security.AccessControl.FileSystemRights]::Write,
+                [IO.FileShare]::None, 4096, [IO.FileOptions]::None, $acl)
+        }
+        $stream.Dispose()
+    } catch {
+        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+        throw
+    }
+    return [pscustomobject]@{ Folder = $folder; Path = $path }
+}
+function Read-DevConfigUserOutputFile {
+    param(
+        [Parameter(Mandatory)] [string] $Path
+    )
+    if (-not ('DevConfigUserOutputFile' -as [type])) {
+        # Windows PowerShell compiles through files in the temp folder, which is the user's own under admin approval; an
+        # admin-only folder keeps the user from swapping the compiled helper before it loads.
+        $compileFolder = if ($PSVersionTable.PSEdition -ne 'Core' -and (Test-DevConfigIsAdmin)) { New-DevConfigAdminOnlyFolder -Prefix 'CalmOS-compile-' }
+        $savedTemp = $env:TEMP
+        $savedTmp = $env:TMP
+        if ($compileFolder) { $env:TEMP = $compileFolder; $env:TMP = $compileFolder }
+        try {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+public static class DevConfigUserOutputFile
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileInformation
+    {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint SizeHigh;
+        public uint SizeLow;
+        public uint NumberOfLinks;
+        public uint IndexHigh;
+        public uint IndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInformation information);
+
+    public static string Read(string path)
+    {
+        // GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT. Without backup semantics a folder
+        // can't be opened at all.
+        using (SafeFileHandle handle = CreateFileW(path, 0x80000000, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero))
+        {
+            if (handle.IsInvalid)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            FileInformation information;
+            if (!GetFileInformationByHandle(handle, out information))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            // FILE_ATTRIBUTE_DIRECTORY or FILE_ATTRIBUTE_REPARSE_POINT, or a second name for the same file.
+            if ((information.Attributes & 0x410) != 0 || information.NumberOfLinks != 1)
+            {
+                throw new IOException("The per-user output is not a regular file: " + path);
+            }
+            using (FileStream stream = new FileStream(handle, FileAccess.Read))
+            using (StreamReader reader = new StreamReader(stream, new UTF8Encoding(false), true))
+            {
+                return reader.ReadToEnd();
+            }
+        }
+    }
+}
+'@
+        } finally {
+            $env:TEMP = $savedTemp
+            $env:TMP = $savedTmp
+            if ($compileFolder) { Remove-Item -LiteralPath $compileFolder -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    return [DevConfigUserOutputFile]::Read($Path)
 }
 
 function Invoke-DevConfigUnelevatedCommand {
@@ -97,10 +264,11 @@ function Invoke-DevConfigUnelevatedCommand {
     }
 
     $taskName = 'WindowsDevConfigUserCommand-' + [guid]::NewGuid().ToString('N')
-    $outputPath = [IO.Path]::GetTempFileName()
     $registered = $false
+    $output = $null
     try {
-        $command = Get-DevConfigUnelevatedScript -FilePath $FilePath -Arguments $Arguments -OutputPath $outputPath -TimeoutSeconds $TimeoutSeconds
+        $output = New-DevConfigUserOutputFile
+        $command = Get-DevConfigUnelevatedScript -FilePath $FilePath -Arguments $Arguments -OutputPath $output.Path -TimeoutSeconds $TimeoutSeconds
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
         $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $action = New-ScheduledTaskAction -Execute $shell -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
@@ -136,7 +304,7 @@ function Invoke-DevConfigUnelevatedCommand {
         if ($exitCode -eq 258) {
             throw "The per-user command timed out: $FilePath $($Arguments -join ' ')."
         }
-        return [pscustomobject]@{ ExitCode = $exitCode; Output = [IO.File]::ReadAllText($outputPath) }
+        return [pscustomobject]@{ ExitCode = $exitCode; Output = Read-DevConfigUserOutputFile -Path $output.Path }
     } finally {
         if ($registered) {
             if ((Get-ScheduledTask -TaskName $taskName).State -in @('Running', 'Queued')) {
@@ -144,7 +312,7 @@ function Invoke-DevConfigUnelevatedCommand {
             }
             Unregister-ScheduledTask -TaskName $taskName -Confirm:$false | Out-Null
         }
-        Remove-Item -LiteralPath $outputPath -Force
+        if ($output) { Remove-Item -LiteralPath $output.Folder -Recurse -Force }
     }
 }
 

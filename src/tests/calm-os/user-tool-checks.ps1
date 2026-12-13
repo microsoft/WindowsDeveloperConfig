@@ -13,7 +13,8 @@ function Import-DevConfigSteps {
        foreach ($name in 'Test-DevConfigAdminOnlyDirectory', 'Test-DevConfigRunsForSignedInUser', 'Invoke-DevConfigUserTool',
         'Test-DevConfigUserTool', 'Get-DevConfigSystemToolPath', 'Get-DevConfigUnelevatedScript', 'Update-DevConfigSessionPath',
         'Invoke-DevConfigCleanupCommand', 'Invoke-DevConfigProcess', 'Get-DevConfigRunsForSignedInUser', 'Test-DevConfigIsLocalBuiltInAdministrator', 'Get-DevConfigSessionId', 'Invoke-DevConfigNativeCommand',
-        'Reset-DevConfigModulePath', 'Get-DevConfigProgramFilesRoots', 'Test-DevConfigIsAdmin', 'Get-DevConfigPathValue') {
+        'Reset-DevConfigModulePath', 'Get-DevConfigProgramFilesRoots', 'Test-DevConfigIsAdmin', 'Get-DevConfigPathValue',
+        'New-DevConfigUserOutputFile', 'Read-DevConfigUserOutputFile', 'New-DevConfigAdminOnlyFolder') {
         Set-Item -Path "Function:\script:$name" -Value (Get-Item "Function:\$name").ScriptBlock
     }
 }
@@ -166,6 +167,8 @@ try {
         [IO.File]::WriteAllText((Join-Path $shims 'devtool.ps1'), 'Write-Output ps1')
         [IO.File]::WriteAllText((Join-Path $shims 'devtool.cmd'), '@echo cmd-ran')
         $output = Join-Path $work 'restricted.txt'
+        # The elevated side creates the file; the task only replaces its contents.
+        [IO.File]::WriteAllText($output, '')
         $script = Get-DevConfigUnelevatedScript -FilePath 'devtool' -OutputPath $output -TimeoutSeconds 60
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
         $env:Path = "$shims;$originalPath"
@@ -179,6 +182,64 @@ try {
         } else {
             Assert ($exit -eq 0) "The task script failed ($exit): $([IO.File]::ReadAllText($output))"
             Assert ([IO.File]::ReadAllText($output) -match 'cmd-ran') "Expected the .cmd output: $([IO.File]::ReadAllText($output))"
+        }
+    }
+
+    Check 'The task never creates or replaces its output file, only rewrites it' {
+        $missing = Join-Path $work 'not-created.txt'
+        $script = Get-DevConfigUnelevatedScript -FilePath 'where.exe' -Arguments @('/q', 'cmd.exe') -OutputPath $missing -TimeoutSeconds 60
+        Assert ($script -notmatch 'WriteAllText|FileMode\]::(Create|OpenOrCreate)') 'The task must not be able to create the output file.'
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+        & (Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -EncodedCommand $encoded | Out-Null
+        Assert (-not (Test-Path -LiteralPath $missing)) 'A missing output file must stay missing.'
+    }
+
+    Check 'The elevated side reads only a regular file, without following reparse points' {
+        $regular = Join-Path $work 'regular-output.txt'
+        [IO.File]::WriteAllText($regular, "line one`r`nline two")
+        Assert ((Read-DevConfigUserOutputFile -Path $regular) -eq "line one`r`nline two") 'A regular file must read back unchanged.'
+        $refused = $null
+        try { Read-DevConfigUserOutputFile -Path $work | Out-Null } catch { $refused = $_ }
+        Assert ($null -ne $refused) 'A folder must be refused.'
+        $linked = Join-Path $work 'hardlink-output.txt'
+        New-Item -ItemType HardLink -Path $linked -Target $regular | Out-Null
+        $refused = $null
+        try { Read-DevConfigUserOutputFile -Path $linked | Out-Null } catch { $refused = $_.Exception.Message }
+        Assert ($refused -like '*not a regular file*') "A file with a second name must be refused: $refused"
+        Remove-Item -LiteralPath $linked -Force
+        $symlink = Join-Path $work 'symlink-output.txt'
+        $created = $false
+        try { New-Item -ItemType SymbolicLink -Path $symlink -Target $regular -ErrorAction Stop | Out-Null; $created = $true } catch { }
+        if ($created) {
+            $refused = $null
+            try { Read-DevConfigUserOutputFile -Path $symlink | Out-Null } catch { $refused = $_.Exception.Message }
+            Assert ($refused -like '*not a regular file*') "A symbolic link must be refused, not followed: $refused"
+        } else {
+            Write-Host '  (symbolic links need Developer Mode or administrator rights here; that case was not run)' -ForegroundColor DarkGray
+        }
+    }
+
+    Check 'Elevated, the output file sits in a new admin-only folder and the user may only write it' {
+        if (-not (Test-DevConfigIsAdmin)) {
+            Write-Host '  (needs an elevated test shell; not run)' -ForegroundColor DarkGray
+            return
+        }
+        $created = New-DevConfigUserOutputFile
+        try {
+            $folderAcl = Get-Acl -LiteralPath $created.Folder
+            Assert ($folderAcl.AreAccessRulesProtected) 'The folder must not inherit permissions.'
+            $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $others = @($folderAcl.Access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin @('S-1-5-18', 'S-1-5-32-544') })
+            # Traverse only, so the task can reach its file even without Bypass traverse checking.
+            Assert ($others.Count -eq 1 -and $others[0].IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $user -and
+                ([int]$others[0].FileSystemRights -band -bnot [int][Security.AccessControl.FileSystemRights]'Traverse, Synchronize') -eq 0) 'Besides administrators and SYSTEM, only the user may pass through the folder.'
+            $userRules = @((Get-Acl -LiteralPath $created.Path).Access | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $user })
+            $forbidden = [int][Security.AccessControl.FileSystemRights]'Delete, ChangePermissions, TakeOwnership, ReadData'
+            Assert ($userRules.Count -eq 1 -and ([int]$userRules[0].FileSystemRights -band $forbidden) -eq 0) 'The user may only write the file.'
+            Assert ((Read-DevConfigUserOutputFile -Path $created.Path) -eq '') 'A new output file is empty.'
+            Assert (([int]$userRules[0].FileSystemRights -band [int][Security.AccessControl.FileSystemRights]'Write, ReadAttributes') -eq [int][Security.AccessControl.FileSystemRights]'Write, ReadAttributes') 'The task must be able to open the file for writing.'
+        } finally {
+            Remove-Item -LiteralPath $created.Folder -Recurse -Force
         }
     }
 
