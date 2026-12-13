@@ -60,6 +60,7 @@ irm https://aka.ms/devconfig/full/setup.ps1 | iex
 <summary><strong>Details on full experience</strong></summary>
 
 - **Everything from standard**
+- **Language stacks:** Go, Java, Rust (+ its Visual Studio C++ workload), PHP, TypeScript, SQL command-line tools, SQL Server Developer, SSMS, and Visual Studio Community with the native, managed desktop, and WinUI workloads
 - **Windows settings:** Developer Mode, Sudo, widgets off, and Edge policies, additional Start/Search/System Tray settings
 - **Remote Desktop:** Enabled and firewall settings set
 </details>
@@ -275,7 +276,7 @@ These are **best-effort**: they need the network and a PATH that has just been u
 
 ### Windows features
 
-- **Windows Sandbox** (`Containers-DisposableClientVM`) is turned on when the edition supports it. Windows Sandbox ships with Windows Pro and later; on Windows Home setup leaves the feature alone, prints a note pointing at the Pro upgrade, and continues with everything else instead of failing.
+- **Windows Sandbox** (`Containers-DisposableClientVM`), **Hyper-V** (`Microsoft-Hyper-V-All`, full experience only), and **Windows Hypervisor Platform** (`HypervisorPlatform`) are turned on when the edition supports them. Windows Sandbox and Hyper-V ship with Windows Pro and later; on Windows Home setup leaves those features alone, prints a note pointing at the Pro upgrade, and continues with everything else instead of failing.
 
 ### WSL
 

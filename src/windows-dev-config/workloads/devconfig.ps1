@@ -16,6 +16,90 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Rust's msvc toolchain needs the C++ tools, which the Visual Studio workload marks as optional.
+$architecture = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name 'PROCESSOR_ARCHITECTURE'
+$msvcTools = switch ($architecture) {
+    'AMD64' { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+    'ARM64' { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' }
+    default { throw "Unsupported Windows architecture: $architecture" }
+}
+
+# Install order; names refer to the package catalog in steps\packages.ps1.
+$packages = @(
+    'Terminal'
+    'IntelligentTerminal'
+    'PowerShell'
+    'Git'
+    'GitHubCLI'
+    'AzureCLI'
+    'GitHubCopilot'
+    'VSCode'
+    'DotnetSdk'
+    'Python'
+    'VCRedist'
+    'UV'
+    'NodeJS'
+    'nvmForNode'
+    'Coreutils'
+    'OhMyPosh'
+    'winappCli'
+    'PowerToys'
+)
+# The full experience adds every language stack; the standard one stays on the everyday tools.
+if ($Action -ne 'Partial') {
+    # Heavy installers go last so the quick installs finish before their long downloads.
+    $packages += @(
+        'Go'
+        'Java'
+        'Rustup'
+        'Php'
+        'Sqlcmd'
+        'VisualStudioCommunity'
+        'SQLServerDeveloper'
+        'SSMS'
+    )
+}
+
+# These phases finish what the language packages above install; they run only in the full experience.
+$languagePhases = @(
+    @{
+        File     = 'typescript.ps1'
+        Function = 'Invoke-TypeScriptPhase'
+        Title    = 'TypeScript'
+    }
+    @{
+        File       = 'visual-studio.ps1'
+        Function   = 'Invoke-VisualStudioPhase'
+        Title      = 'Visual Studio workloads'
+        Parameters = @{
+            Components = @(
+                'Microsoft.VisualStudio.Workload.NativeDesktop'
+                $msvcTools
+                'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+                'Microsoft.VisualStudio.Workload.ManagedDesktop'
+                'Microsoft.VisualStudio.Workload.Universal'
+                'Microsoft.VisualStudio.Component.WindowsAppSdkSupport.CSharp'
+            )
+        }
+    }
+    @{
+        File     = 'rust-toolchain.ps1'
+        Function = 'Invoke-RustToolchainPhase'
+        Title    = 'Rust toolchain'
+    }
+    @{
+        File       = 'vscode-extensions.ps1'
+        Function   = 'Invoke-VSCodeExtensionsPhase'
+        Title      = 'VS Code extensions'
+        Parameters = @{ Extensions = @('ms-vscode.powershell', 'pspester.pester-test', 'ms-mssql.sql-database-projects-vscode') }
+    }
+    @{
+        File     = 'powershell-analyzer.ps1'
+        Function = 'Invoke-PowerShellAnalyzerPhase'
+        Title    = 'PSScriptAnalyzer settings'
+    }
+)
+
 # WSL stays last so its required reboot happens after other phases.
 $phases = @(
     @{
@@ -28,29 +112,10 @@ $phases = @(
         Function   = 'Invoke-PackagesPhase'
         Title      = 'Packages'
         Uninstall  = $true
-        # Install order; names refer to the package catalog in steps\packages.ps1.
-        Parameters = @{
-            Packages = @(
-                'Terminal'
-                'IntelligentTerminal'
-                'PowerShell'
-                'Git'
-                'GitHubCLI'
-                'AzureCLI'
-                'GitHubCopilot'
-                'VSCode'
-                'DotnetSdk'
-                'Python'
-                'VCRedist'
-                'UV'
-                'NodeJS'
-                'nvmForNode'
-                'Coreutils'
-                'OhMyPosh'
-                'winappCli'
-                'PowerToys'
-            )
-        }
+        Parameters = @{ Packages = $packages }
+    }
+    if ($Action -eq 'Full') {
+        $languagePhases
     }
     @{
         File      = 'registry-system.ps1'
