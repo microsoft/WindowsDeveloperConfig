@@ -44,6 +44,7 @@ CPU architecture and GPU vendor are separate axes. Windows ARM64 can have an NVI
 | llama.cpp Vulkan | Official rolling Vulkan | — | Auto fallback when no vendor-native backend is available. |
 | llama.cpp CPU | Official rolling CPU | Official rolling CPU | Benchmark must show no GPU layers. |
 | Ollama | WinGet `Ollama.Ollama` | WinGet `Ollama.Ollama` | Verifies architecture, native exe, package registration, model digest, inference, and actual CPU/GPU allocation. |
+| Llama App | WinGet `HuggingFace.Llama` MSIX | — | X64 only. Tunes `llama-server` arguments (GPU offload, flash attention) and verifies the app's local OpenAI-compatible server starts. Models and their backends are managed by the app. |
 
 ### Vendor setup layers
 

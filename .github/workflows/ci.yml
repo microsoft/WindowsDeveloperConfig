@@ -45,7 +45,7 @@ jobs:
                 $_.FullName, [ref]$tokens, [ref]$errors)
               if ($errors) { throw "$($_.FullName): $($errors -join '; ')" }
             }
-          foreach ($id in 'ai-common','cuda','rocm','intel-ai','foundry','pytorch','local-ai','llama.cpp','ollama') {
+          foreach ($id in 'ai-common','cuda','rocm','intel-ai','foundry','pytorch','local-ai','llama.cpp','llama-app','ollama') {
             & "./src/tests/$id/unit.ps1"
           }
           & "./src/tests/ai-common/all-signed.ps1"
@@ -61,7 +61,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($id in 'ai-common','cuda','rocm','intel-ai','foundry','pytorch','local-ai','llama.cpp','ollama') {
+          foreach ($id in 'ai-common','cuda','rocm','intel-ai','foundry','pytorch','local-ai','llama.cpp','llama-app','ollama') {
             & "./src/tests/$id/unit.ps1"
           }
           & "./src/tests/comfort-shell/unit.ps1"

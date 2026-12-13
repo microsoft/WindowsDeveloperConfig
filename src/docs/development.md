@@ -86,6 +86,7 @@ Command Palette extension.
 | Local AI development | 🙋 manual  | Scenario: hardware inventory + contained PyTorch/Triton + one optional model runtime |
 | llama.cpp         | 🙋 manual     | SHA-256-verified official rolling CUDA/ROCm/SYCL/OpenVINO/Vulkan/OpenCL/CPU assets + pinned GGUF |
 | Ollama            | 🙋 manual     | Architecture-applicable WinGet `Ollama.Ollama` application + model inference |
+| Llama App         | 🙋 manual     | WinGet `HuggingFace.Llama` MSIX tray app + tuned `llama-server` arguments + verified local server |
 | Comfort Shell     | 🙋 manual     | PowerShell-native one-liner: WSL distro + zsh/bash + starship + modern CLI bundle + Cascadia Code Nerd Font + themed Windows Terminal profile (see [`wsl-comfort/readme.md`](../wsl-comfort/readme.md)) |
 
 See [`manifest.yml`](../manifest.yml) for the canonical declarative

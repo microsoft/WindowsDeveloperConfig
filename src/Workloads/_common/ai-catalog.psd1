@@ -73,6 +73,22 @@
                 TrackingStatus = 'awaiting v2 CLI/SDK migration and x64/ARM64 real inference qualification'
             }
         }
+        LlamaApp = @{
+            Component = 'Llama App'
+            Vendor = 'Hugging Face'
+            Architectures = @('X64')
+            Maturity = 'stable'
+            SourceType = 'winget'
+            PackageId = 'HuggingFace.Llama'
+            VersionPolicy = 'latest applicable stable package'
+            Integrity = 'WinGet manifest SHA-256 and MSIX signature'
+            CachePath = 'WinGet managed'
+            InstallPath = 'Per-user MSIX'
+            NormalChannelLimitation = 'None'
+            ExpectedStableSource = 'HuggingFace.Llama'
+            MigrationTrigger = 'WinGet reports a newer applicable stable package'
+            CleanupUpgrade = 'WinGet upgrade; app uninstaller for removal'
+        }
         NvidiaPyTorchArm64 = @{
             Component = 'PyTorch CUDA for Windows ARM64'
             Vendor = 'NVIDIA/PyTorch'

@@ -309,6 +309,22 @@ flows:
       expected: src/tests/foundry/expected.txt
       version: "foundry --version; foundry server status"
 
+  - id: llama-app
+    name: Llama App
+    description: Hugging Face Llama tray app on llama.cpp with tuned GPU serve arguments and a verified local server
+    category: ai
+    tags: [ai, llama, llama.cpp, local-models, inference, tray-app]
+    icon: 🦙
+    onboardingUrl: https://llama.app/
+    manual_test: true
+    os: [windows]
+    windows:
+      install: Workloads/llama-app/install.ps1
+      build: ""
+      run: pwsh -NoProfile -File src/tests/llama-app/probe.ps1
+      expected: src/tests/llama-app/expected.txt
+      version: "winget list --id HuggingFace.Llama --exact"
+
   - id: pytorch
     name: PyTorch
     description: Self-contained PyTorch for CPU, NVIDIA CUDA, AMD ROCm, or Intel XPU

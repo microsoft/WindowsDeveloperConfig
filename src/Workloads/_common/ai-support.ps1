@@ -2484,3 +2484,181 @@ function Wait-JsonEndpoint {
 
     throw "Endpoint '$Uri' did not become ready within $TimeoutSeconds seconds."
 }
+
+# --- Llama App (HuggingFace.Llama) -------------------------------------------------
+
+function Resolve-LlamaAppInstallPlan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [ValidateSet('X64', 'Arm64')] [string] $Architecture,
+        [Parameter(Mandatory)] [int] $WindowsBuild
+    )
+
+    if ($Architecture -ne 'X64') {
+        throw "The Llama App is published as a Windows x64 MSIX package; $Architecture is not supported."
+    }
+    if ($WindowsBuild -lt 22000) {
+        throw "The Llama App requires Windows 11 (build 22000) or later; detected build $WindowsBuild."
+    }
+
+    return [pscustomobject]@{
+        Architecture  = $Architecture
+        PackageId     = 'HuggingFace.Llama'
+        RequiresCuda  = $false
+    }
+}
+
+function Get-LlamaAppSettingsPath {
+    param(
+        [Parameter(Mandatory)] [string] $PackageFamilyName,
+        [string] $LocalAppData = $env:LOCALAPPDATA
+    )
+    if ([string]::IsNullOrWhiteSpace($LocalAppData)) {
+        throw 'LOCALAPPDATA is not set; the Llama App settings cannot be located.'
+    }
+    return (Join-Path $LocalAppData "Packages\$PackageFamilyName\LocalCache\Local\Llama\settings.json")
+}
+
+# Flags the app's llama-server understands, with the values this workload recommends.
+function Get-LlamaAppRecommendedServeArguments {
+    return [ordered]@{
+        '--flash-attn' = 'auto'
+        '--gpu-layers' = 'all'
+        '--fit-ctx'    = '32000'
+    }
+}
+
+# Short forms some llama.cpp builds accept instead of the long flag.
+function Get-LlamaAppServeArgumentAliases {
+    param([Parameter(Mandatory)] [string] $Flag)
+    switch ($Flag) {
+        '--flash-attn' { return @('--flash-attn', '-fa') }
+        '--gpu-layers' { return @('--gpu-layers', '-ngl') }
+        default { return @($Flag) }
+    }
+}
+
+# Keeps every user token and appends only the recommended flags that are missing.
+function Merge-LlamaAppServeArguments {
+    param([string] $Existing = '')
+
+    $tokens = @($Existing -split '\s+' | Where-Object { $_ })
+    $present = @{}
+    foreach ($token in $tokens) {
+        if ($token -match '^-') {
+            $present[$token] = $true
+        }
+    }
+
+    $merged = [System.Collections.Generic.List[string]]::new()
+    foreach ($token in $tokens) {
+        $merged.Add($token)
+    }
+    foreach ($flag in (Get-LlamaAppRecommendedServeArguments).Keys) {
+        $value = (Get-LlamaAppRecommendedServeArguments)[$flag]
+        if (@(Get-LlamaAppServeArgumentAliases -Flag $flag) | Where-Object { $present.ContainsKey($_) }) {
+            continue
+        }
+        $merged.Add($flag)
+        $merged.Add($value)
+    }
+    return ($merged -join ' ')
+}
+
+# The app can bind every interface, but local clients still connect through loopback.
+function Get-LlamaAppLocalEndpoint {
+    param(
+        [int] $ServerPort = 9931,
+        [string] $ListenAddress = '127.0.0.1'
+    )
+    $address = if ([string]::IsNullOrWhiteSpace($ListenAddress) -or $ListenAddress -in @('0.0.0.0', '::', '*')) { '127.0.0.1' } else { $ListenAddress }
+    return "http://${address}:$ServerPort"
+}
+
+# Reads the port and bind address the app actually uses, falling back to its defaults.
+function Get-LlamaAppEndpointFromSettings {
+    param($Settings = $null)
+
+    $port = 9931
+    $address = '127.0.0.1'
+    if ($null -ne $Settings) {
+        if ($Settings.PSObject.Properties['ServerPort'] -and $Settings.ServerPort) { $port = [int]$Settings.ServerPort }
+        if ($Settings.PSObject.Properties['ListenAddress'] -and $Settings.ListenAddress) { $address = [string]$Settings.ListenAddress }
+    }
+    return (Get-LlamaAppLocalEndpoint -ServerPort $port -ListenAddress $address)
+}
+
+function Get-LlamaAppInstalledPackage {
+    return (Get-AppxPackage -Name 'HuggingFaceInc.LlamaApp' -ErrorAction SilentlyContinue |
+        Sort-Object Version -Descending | Select-Object -First 1)
+}
+
+function Get-LlamaAppApplicationId {
+    param(
+        [Parameter(Mandatory)] [string] $ManifestPath
+    )
+    $manifest = [xml](Get-Content -LiteralPath $ManifestPath -Raw -ErrorAction Stop)
+    # Appx manifests declare a default XML namespace, so match element names locally.
+    $application = $manifest.SelectSingleNode("/*[local-name()='Package']/*[local-name()='Applications']/*[local-name()='Application']")
+    if (-not $application -or -not $application.Id) {
+        throw "The Llama App manifest at '$ManifestPath' has no application entry."
+    }
+    return [string]$application.Id
+}
+
+function Get-LlamaAppUserModelId {
+    param(
+        [Parameter(Mandatory)] [string] $PackageFamilyName,
+        [Parameter(Mandatory)] [string] $ApplicationId
+    )
+    return "$PackageFamilyName!$ApplicationId"
+}
+
+function Get-LlamaAppProcesses {
+    return @(Get-Process -Name 'llama', 'LlamaApp' -ErrorAction SilentlyContinue)
+}
+
+function Stop-LlamaAppProcesses {
+    param([int[]] $Id = @())
+
+    $targets = if ($Id.Count) { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -in $Id }) } else { Get-LlamaAppProcesses }
+    foreach ($process in $targets) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Wait-LlamaAppServer {
+    param(
+        [Parameter(Mandatory)] [string] $Endpoint,
+        [int] $TimeoutSeconds = 180
+    )
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        try {
+            return Invoke-RestMethod -Uri "$Endpoint/v1/models" -TimeoutSec 5 -ErrorAction Stop
+        } catch {
+            Start-Sleep -Seconds 2
+        }
+    } while ((Get-Date) -lt $deadline)
+
+    throw "The Llama App server did not answer at $Endpoint within $TimeoutSeconds seconds."
+}
+
+function Set-LlamaAppServeArguments {
+    param(
+        [Parameter(Mandatory)] [string] $Path
+    )
+
+    $settings = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+    $current = [string]$settings.CustomServeArguments
+    $merged = Merge-LlamaAppServeArguments -Existing $current
+    if ($merged -eq $current) {
+        return $null
+    }
+    $settings.CustomServeArguments = $merged
+    $json = $settings | ConvertTo-Json -Depth 20
+    # No BOM: the app parses the settings as plain UTF-8 JSON.
+    [IO.File]::WriteAllText($Path, $json, [Text.UTF8Encoding]::new($false))
+    return [pscustomobject]@{ Before = $current; After = $merged }
+}

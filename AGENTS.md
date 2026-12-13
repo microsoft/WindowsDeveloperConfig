@@ -39,7 +39,7 @@ Optional, from `src/`: `Invoke-ScriptAnalyzer -Recurse -Path ./Workloads, ./test
 From the repo root:
 
 ```powershell
-foreach ($id in 'ai-common','cuda','rocm','intel-ai','foundry','pytorch','llama.cpp','ollama') {
+foreach ($id in 'ai-common','cuda','rocm','intel-ai','foundry','pytorch','llama.cpp','llama-app','ollama') {
   & "./src/tests/$id/unit.ps1"
 }
 & "./src/tests/comfort-shell/unit.ps1"
