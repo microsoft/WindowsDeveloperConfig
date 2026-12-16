@@ -6,11 +6,8 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Script:DevConfigThemeKey = 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-$Script:DevConfigThemeSettings = @(
-    @{ Name = 'AppsTheme'; KeyPath = $Script:DevConfigThemeKey; ValueName = 'AppsUseLightTheme'; Value = 0; ResetValue = 1 }
-    @{ Name = 'SystemTheme'; KeyPath = $Script:DevConfigThemeKey; ValueName = 'SystemUsesLightTheme'; Value = 0; ResetValue = 1 }
-)
+# The theme values DarkTheme sets (and Uninstall resets) are in definitions.json.
+$Script:DevConfigThemeSettings = @(Get-DevConfigStepSettings -Phase 'terminal' -Step 'DarkTheme')
 
 function Test-DevConfigDarkThemeSet {
     param(

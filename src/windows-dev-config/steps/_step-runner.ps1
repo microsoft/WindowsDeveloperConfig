@@ -311,8 +311,13 @@ function Set-DevConfigStepTally {
 
 function Invoke-DevConfigSteps {
     param(
-        [Parameter(Mandatory)] [object[]] $Steps
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps
     )
+
+    # definitions.json decides which steps run for the action; a phase that builds other steps fails here.
+    if (Get-Command -Name 'Select-DevConfigDefinedSteps' -CommandType Function -ErrorAction SilentlyContinue) {
+        $Steps = @(Select-DevConfigDefinedSteps -Steps $Steps)
+    }
 
     if ($Script:DevConfigPhaseSteps) {
         # Every selected name must exist, so a misspelled step fails instead of being skipped.

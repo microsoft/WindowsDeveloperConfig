@@ -227,9 +227,6 @@ function Invoke-CopilotPhase {
             -Apply { Install-DevConfigWinUIPlugin } `
             -BestEffort
     )
-    if ($Script:DevConfigAction -eq 'Partial') {
-        $steps = @($steps | Where-Object { $_.Name -ne 'WinUITemplates' })
-    }
-
+    # definitions.json decides which of these run for each action.
     Invoke-DevConfigSteps -Steps $steps
 }

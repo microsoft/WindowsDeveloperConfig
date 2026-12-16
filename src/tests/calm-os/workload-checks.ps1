@@ -1,13 +1,8 @@
-[CmdletBinding()]
-param(
-    [string] $WorkloadPath
-)
-
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if (-not $WorkloadPath) {
-    $WorkloadPath = Join-Path $PSScriptRoot '..\..\windows-dev-config\workloads\devconfig.ps1'
-}
+$stepsDir = Join-Path $PSScriptRoot '..\..\windows-dev-config\steps'
+. (Join-Path $stepsDir '_definitions.ps1')
+. (Join-Path $stepsDir '_workload.ps1')
 $checks = 0
 
 function Assert-PhaseOrder {
@@ -16,11 +11,14 @@ function Assert-PhaseOrder {
     $script:checks++
 }
 
-$full = & $WorkloadPath -Action Full
-$partial = & $WorkloadPath -Action Partial
-$uninstall = & $WorkloadPath -Action Uninstall
+$full = Get-DevConfigWorkload -Workload devconfig -Action Full
+$partial = Get-DevConfigWorkload -Workload devconfig -Action Partial
+$uninstall = Get-DevConfigWorkload -Workload devconfig -Action Uninstall
 $cleanupFiles = @($uninstall.Phases | ForEach-Object { $_.File })
-$eligible = @($full.Phases | Where-Object { $_['Uninstall'] })
+$record = (Get-DevConfigDefinitions)['workloads'] | Where-Object { $_['id'] -eq 'devconfig' }
+$uninstallFiles = @($record['phases'] | Where-Object { -not $_.Contains('actions') -or @($_['actions']) -contains 'Uninstall' } |
+        ForEach-Object { (Get-DevConfigPhaseDefinition -Id $_['phase'])['file'] })
+$eligible = @($full.Phases | Where-Object { $uninstallFiles -contains $_.File })
 
 Assert-PhaseOrder ($cleanupFiles[-1] -eq 'terminal.ps1') 'Terminal cleanup must run last.'
 Assert-PhaseOrder ($cleanupFiles[-2] -eq 'packages.ps1') 'Package removal must finish before Terminal cleanup.'

@@ -1,0 +1,2358 @@
+{
+  "$schema": "../../catalog/definitions.schema.json",
+  "schemaVersion": "1.0",
+  "repository": "microsoft/WindowsDeveloperConfig",
+  "bootstrap": {
+    "path": "windows-dev-config/bootstrap.ps1",
+    "parameters": {
+      "Ref": {
+        "type": "string",
+        "default": "main"
+      },
+      "InstallRoot": {
+        "type": "string"
+      },
+      "AllowUnsigned": {
+        "type": "switch"
+      },
+      "NoLaunch": {
+        "type": "switch"
+      },
+      "Action": {
+        "type": "string",
+        "default": "Full",
+        "values": [
+          "Full",
+          "Partial",
+          "Uninstall"
+        ]
+      },
+      "Workload": {
+        "type": "string",
+        "default": "devconfig",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "Scenario": {
+        "type": "string",
+        "default": "",
+        "values": [
+          "",
+          "local-ai",
+          "pytorch",
+          "cuda",
+          "rocm",
+          "intel-ai",
+          "llama.cpp",
+          "ollama",
+          "foundry"
+        ]
+      },
+      "AiBackend": {
+        "type": "string",
+        "default": "Auto",
+        "values": [
+          "Auto",
+          "CPU",
+          "CUDA",
+          "ROCm",
+          "XPU"
+        ]
+      },
+      "AiRuntime": {
+        "type": "string",
+        "default": "None",
+        "values": [
+          "None",
+          "LlamaCpp",
+          "Ollama",
+          "Foundry"
+        ]
+      },
+      "RequireTriton": {
+        "type": "switch"
+      },
+      "PlanOnly": {
+        "type": "switch"
+      },
+      "ReportRoot": {
+        "type": "string"
+      },
+      "NoWait": {
+        "type": "switch"
+      },
+      "Skip": {
+        "type": "string[]"
+      },
+      "RestartWhenNeeded": {
+        "type": "switch"
+      },
+      "NoRestart": {
+        "type": "switch"
+      }
+    }
+  },
+  "packages": [
+    {
+      "name": "Terminal",
+      "displayName": "Windows Terminal",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.WindowsTerminal"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "keep": true
+      }
+    },
+    {
+      "name": "IntelligentTerminal",
+      "displayName": "Intelligent Terminal",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.IntelligentTerminal"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 12
+      }
+    },
+    {
+      "name": "PowerShell",
+      "displayName": "PowerShell 7",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.PowerShell"
+        }
+      ],
+      "skipIds": [
+        "prerequisites/PowerShell7"
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 16
+      }
+    },
+    {
+      "name": "Git",
+      "displayName": "Git",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Git.Git"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 6,
+        "innoUninstall": {
+          "displayName": "Git",
+          "publisher": "The Git Development Community"
+        }
+      }
+    },
+    {
+      "name": "GitHubCLI",
+      "displayName": "GitHub CLI",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "GitHub.cli"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 7
+      }
+    },
+    {
+      "name": "AzureCLI",
+      "displayName": "Azure CLI",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.AzureCLI"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 9
+      }
+    },
+    {
+      "name": "GitHubCopilot",
+      "displayName": "GitHub Copilot CLI",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "GitHub.Copilot"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 4,
+        "additionalIds": [
+          "XPDC8MMRVCF73P",
+          "GitHub Copilot CLI"
+        ]
+      }
+    },
+    {
+      "name": "VSCode",
+      "displayName": "Visual Studio Code",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.VisualStudioCode"
+        }
+      ],
+      "large": true,
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 14,
+        "innoUninstall": {
+          "displayName": "Microsoft Visual Studio Code",
+          "publisher": "Microsoft Corporation"
+        }
+      }
+    },
+    {
+      "name": "DotnetSdk",
+      "displayName": ".NET SDK 10",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.DotNet.SDK.10"
+        }
+      ],
+      "large": true,
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 11
+      }
+    },
+    {
+      "name": "Python",
+      "displayName": "Python install manager",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Python.PythonInstallManager"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade",
+        "runtime": {
+          "manager": "pymanager",
+          "version": "3.14"
+        }
+      },
+      "uninstall": {
+        "order": 5,
+        "additionalIds": [
+          "Python.Python.3.14",
+          "Python.Launcher"
+        ],
+        "operation": "python-cleanup"
+      }
+    },
+    {
+      "name": "VCRedist",
+      "displayName": "Visual C++ Redistributable",
+      "ids": [
+        {
+          "when": {
+            "architecture": "AMD64"
+          },
+          "id": "Microsoft.VCRedist.2015+.x64"
+        },
+        {
+          "when": {
+            "architecture": "ARM64"
+          },
+          "id": "Microsoft.VCRedist.2015+.arm64"
+        }
+      ],
+      "skipIds": [
+        "Microsoft.VCRedist.2015+.x64",
+        "Microsoft.VCRedist.2015+.arm64"
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "keep": true
+      }
+    },
+    {
+      "name": "UV",
+      "displayName": "uv",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "astral-sh.uv"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 1,
+        "operation": "uv-cleanup"
+      }
+    },
+    {
+      "name": "NodeJS",
+      "displayName": "Node.js LTS",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "OpenJS.NodeJS.LTS"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 3,
+        "additionalIds": [
+          "OpenJS.NodeJS"
+        ]
+      }
+    },
+    {
+      "name": "nvmForNode",
+      "displayName": "nvm for Windows",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "CoreyButler.NVMforWindows"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade",
+        "operations": [
+          "nvm-path-variables"
+        ]
+      },
+      "uninstall": {
+        "order": 2,
+        "operation": "nvm-cleanup"
+      }
+    },
+    {
+      "name": "Coreutils",
+      "displayName": "Coreutils for Windows",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.Coreutils"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 10
+      }
+    },
+    {
+      "name": "VisualStudioCommunity",
+      "displayName": "Visual Studio Community 2026",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.VisualStudio.Community"
+        }
+      ],
+      "large": true,
+      "install": {
+        "method": "winget",
+        "intent": "install-if-missing"
+      },
+      "uninstall": {}
+    },
+    {
+      "name": "Go",
+      "displayName": "Go",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "GoLang.Go"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 17
+      }
+    },
+    {
+      "name": "OhMyPosh",
+      "displayName": "Oh My Posh",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "JanDeDobbeleer.OhMyPosh"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 8
+      }
+    },
+    {
+      "name": "Php",
+      "displayName": "PHP 8.5",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "PHP.PHP.8.5"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 18
+      }
+    },
+    {
+      "name": "winappCli",
+      "displayName": "Windows App CLI",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.WinAppCli"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 15
+      }
+    },
+    {
+      "name": "Rustup",
+      "displayName": "rustup",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Rustlang.Rustup"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 19
+      }
+    },
+    {
+      "name": "Java",
+      "displayName": "Microsoft Build of OpenJDK 25",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.OpenJDK.25"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 20
+      }
+    },
+    {
+      "name": "Sqlcmd",
+      "displayName": "sqlcmd",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.Sqlcmd"
+        }
+      ],
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 21
+      }
+    },
+    {
+      "name": "SQLServerDeveloper",
+      "displayName": "SQL Server 2025 Developer",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.SQLServer.2025.Developer"
+        }
+      ],
+      "large": true,
+      "install": {
+        "method": "winget",
+        "intent": "install-if-missing"
+      },
+      "uninstall": {
+        "order": 22
+      }
+    },
+    {
+      "name": "SSMS",
+      "displayName": "SQL Server Management Studio 22",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.SQLServerManagementStudio.22"
+        }
+      ],
+      "large": true,
+      "install": {
+        "method": "winget",
+        "intent": "install-if-missing"
+      },
+      "uninstall": {
+        "order": 23
+      }
+    },
+    {
+      "name": "PowerToys",
+      "displayName": "PowerToys",
+      "ids": [
+        {
+          "when": {
+            "default": true
+          },
+          "id": "Microsoft.PowerToys"
+        }
+      ],
+      "large": true,
+      "install": {
+        "method": "winget",
+        "intent": "install-or-upgrade"
+      },
+      "uninstall": {
+        "order": 13
+      },
+      "settings": [
+        {
+          "name": "PowerToysAOT",
+          "kind": "registry",
+          "description": "Turn off PowerToys always-on-top notifications",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\Microsoft.PowerToysWin32",
+            "valueName": "Enabled",
+            "type": "DWord",
+            "value": 0
+          }
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "copilot",
+      "file": "copilot.ps1",
+      "function": "Invoke-CopilotPhase",
+      "items": [
+        {
+          "name": "GitHubCopilotProfile",
+          "kind": "step",
+          "description": "Add a GitHub Copilot profile to Windows Terminal",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinUITemplates",
+          "kind": "step",
+          "description": "Install WinUI dotnet-new templates",
+          "actions": [
+            "Full"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinSkillsMarketplace",
+          "kind": "step",
+          "description": "Add win-dev-skills to the Copilot plugin marketplace",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinUIPlugin",
+          "kind": "step",
+          "description": "Install the WinUI Copilot plugin from win-dev-skills",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "CopilotFragmentCleanup",
+          "kind": "step",
+          "description": "Remove the Copilot Terminal fragment and icon",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinUIPluginCleanup",
+          "kind": "step",
+          "description": "Uninstall the WinUI Copilot plugin",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinSkillsMarketplaceCleanup",
+          "kind": "step",
+          "description": "Remove the win-dev-skills Copilot marketplace",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinUITemplatesCleanup",
+          "kind": "step",
+          "description": "Uninstall the WinUI dotnet-new template package",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        }
+      ]
+    },
+    {
+      "id": "edge",
+      "file": "edge.ps1",
+      "function": "Invoke-EdgePhase",
+      "items": [
+        {
+          "name": "EdgeNewTab",
+          "kind": "registry",
+          "description": "Set Edge new tab to blank",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+            "valueName": "NewTabPageLocation",
+            "type": "String",
+            "value": "about:blank"
+          }
+        },
+        {
+          "name": "EdgeOOBE",
+          "kind": "registry",
+          "description": "Disable Edge first-run experience",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge",
+            "valueName": "HideFirstRunExperience",
+            "type": "DWord",
+            "value": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "fonts",
+      "file": "fonts.ps1",
+      "function": "Invoke-FontsPhase",
+      "items": [
+        {
+          "name": "CascadiaFonts",
+          "kind": "step",
+          "description": "Install Cascadia Code Nerd Fonts",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "CascadiaDefaultFont",
+          "kind": "step",
+          "description": "Configure Cascadia Mono NF for the next sign-in",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        }
+      ]
+    },
+    {
+      "id": "packages",
+      "file": "packages.ps1",
+      "function": "Invoke-PackagesPhase",
+      "parameter": "Packages"
+    },
+    {
+      "id": "powershell-analyzer",
+      "file": "powershell-analyzer.ps1",
+      "function": "Invoke-PowerShellAnalyzerPhase",
+      "items": [
+        {
+          "name": "PowerShellAnalyzerSettings",
+          "kind": "step",
+          "description": "Configure PSScriptAnalyzer in VS Code.",
+          "actions": [
+            "Full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "powershell-profile",
+      "file": "powershell-profile.ps1",
+      "function": "Invoke-PowerShellProfilePhase",
+      "items": [
+        {
+          "name": "OhMyPoshProfile",
+          "kind": "step",
+          "description": "Add Oh My Posh init to the PowerShell 7 profile",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "OhMyPoshProfileCleanup",
+          "kind": "step",
+          "description": "Remove managed Oh My Posh profile initialization",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        }
+      ]
+    },
+    {
+      "id": "prerequisites",
+      "file": "prerequisites.ps1",
+      "function": "Invoke-PrerequisitesPhase",
+      "items": [
+        {
+          "name": "PowerShell7",
+          "kind": "step",
+          "description": "Install PowerShell 7",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WinGet",
+          "kind": "step",
+          "description": "Update WinGet to the pinned release",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        }
+      ]
+    },
+    {
+      "id": "registry-explorer",
+      "file": "registry-explorer.ps1",
+      "function": "Invoke-RegistryExplorerPhase",
+      "items": [
+        {
+          "name": "ShowFileExtensions",
+          "kind": "registry",
+          "description": "Show file extensions in Explorer",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "valueName": "HideFileExt",
+            "type": "DWord",
+            "value": 0,
+            "resetValue": 1
+          }
+        },
+        {
+          "name": "ShowHiddenFiles",
+          "kind": "registry",
+          "description": "Show hidden files in Explorer",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "valueName": "Hidden",
+            "type": "DWord",
+            "value": 1,
+            "resetValue": 2
+          }
+        },
+        {
+          "name": "FullPathTitlebar",
+          "kind": "registry",
+          "description": "Show full path in Explorer titlebar",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState",
+            "valueName": "FullPath",
+            "type": "DWord",
+            "value": 1,
+            "resetValue": 0
+          }
+        },
+        {
+          "name": "OpenThisPC",
+          "kind": "registry",
+          "description": "Open File Explorer to This PC",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "valueName": "LaunchTo",
+            "type": "DWord",
+            "value": 1
+          }
+        },
+        {
+          "name": "FrequentFolders",
+          "kind": "registry",
+          "description": "Disable frequent folders in Quick Access",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+            "valueName": "ShowFrequent",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "FrequentFiles",
+          "kind": "registry",
+          "description": "Disable frequent files in Quick Access",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+            "valueName": "ShowRecent",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "RecommendedFiles",
+          "kind": "registry",
+          "description": "Disable recommended/cloud files in Quick Access",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+            "valueName": "ShowCloudFilesInQuickAccess",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "TipsOff",
+          "kind": "registry",
+          "description": "Disable sync provider notifications (tips)",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "valueName": "ShowSyncProviderNotifications",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "DetailsContainer",
+          "kind": "registry",
+          "description": "Configure Explorer Details pane state",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Modules\\GlobalSettings\\DetailsContainer",
+            "valueName": "DetailsContainer",
+            "type": "Binary",
+            "value": "01 00 00 00 02 00 00 00"
+          }
+        },
+        {
+          "name": "ExplorerDisplayReset",
+          "kind": "step",
+          "description": "Reset hidden files, file extensions, and full-path titles",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        }
+      ]
+    },
+    {
+      "id": "registry-system",
+      "file": "registry-system.ps1",
+      "function": "Invoke-RegistrySystemPhase",
+      "items": [
+        {
+          "name": "Sudo",
+          "kind": "registry",
+          "description": "Enable Sudo in inline mode",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo",
+            "valueName": "Enabled",
+            "type": "DWord",
+            "value": 3,
+            "resetValue": 0
+          }
+        },
+        {
+          "name": "DeveloperMode",
+          "kind": "registry",
+          "description": "Enable Developer Mode (sideload + dev features)",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock",
+            "valueName": "AllowDevelopmentWithoutDevLicense",
+            "type": "DWord",
+            "value": 1,
+            "resetValue": 0
+          }
+        },
+        {
+          "name": "LongPaths",
+          "kind": "registry",
+          "description": "Enable Win32 long path support",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+            "valueName": "LongPathsEnabled",
+            "type": "DWord",
+            "value": 1
+          }
+        },
+        {
+          "name": "RemoteDesktop",
+          "kind": "registry",
+          "description": "Enable Remote Desktop (firewall rule still needs separate enable)",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+            "valueName": "fDenyTSConnections",
+            "type": "DWord",
+            "value": 0,
+            "resetValue": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "registry-taskbar-search",
+      "file": "registry-taskbar-search.ps1",
+      "function": "Invoke-RegistryTaskbarSearchPhase",
+      "items": [
+        {
+          "name": "DoNotDisturb",
+          "kind": "registry",
+          "description": "Enable Do Not Disturb (disable all notifications)",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings",
+            "valueName": "NOC_GLOBAL_SETTING_TOASTS_ENABLED",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "BluetoothOff",
+          "kind": "registry",
+          "description": "Hide Bluetooth icon in taskbar notification area",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\Control Panel\\Bluetooth",
+            "valueName": "Notification Area Icon",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "EndTask",
+          "kind": "registry",
+          "description": "Enable \"End Task\" on right-click of taskbar icons",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings",
+            "valueName": "TaskbarEndTask",
+            "type": "DWord",
+            "value": 1
+          }
+        },
+        {
+          "name": "WebSearchOff",
+          "kind": "registry",
+          "description": "Disable web search in Start/Search",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+            "valueName": "DisableSearchBoxSuggestions",
+            "type": "DWord",
+            "value": 1
+          }
+        },
+        {
+          "name": "SearchHighlightOff",
+          "kind": "registry",
+          "description": "Disable Show search highlights",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "bestEffort": true,
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+            "valueName": "IsDynamicSearchBoxEnabled",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "StartRecommendations",
+          "kind": "registry",
+          "description": "Disable Start menu recommendations",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "valueName": "Start_IrisRecommendations",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "StartAccountNotifications",
+          "kind": "registry",
+          "description": "Disable Start menu account notifications",
+          "actions": [
+            "Full",
+            "Partial",
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "valueName": "Start_AccountNotifications",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "WidgetServiceOff",
+          "kind": "registry",
+          "description": "Disable Widgets",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ],
+          "bestEffort": true,
+          "registry": {
+            "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh",
+            "valueName": "AllowNewsAndInterests",
+            "type": "DWord",
+            "value": 0
+          }
+        },
+        {
+          "name": "QuietHoursProfile",
+          "kind": "registry",
+          "description": "Reset the default Focus profile",
+          "actions": [
+            "Uninstall"
+          ],
+          "registry": {
+            "keyPath": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\QuietHours\\Profiles",
+            "valueName": "DefaultProfile",
+            "type": "String",
+            "resetValue": "Microsoft.QuietHoursProfile.Unrestricted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rust-toolchain",
+      "file": "rust-toolchain.ps1",
+      "function": "Invoke-RustToolchainPhase",
+      "items": [
+        {
+          "name": "RustStableToolchain",
+          "kind": "step",
+          "description": "Install and default the stable Rust toolchain",
+          "actions": [
+            "Full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "terminal",
+      "file": "terminal.ps1",
+      "function": "Invoke-TerminalPhase",
+      "items": [
+        {
+          "name": "DarkTheme",
+          "kind": "step",
+          "description": "Force dark app/system theme",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true,
+          "settings": [
+            {
+              "name": "AppsTheme",
+              "registry": {
+                "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                "valueName": "AppsUseLightTheme",
+                "type": "DWord",
+                "value": 0,
+                "resetValue": 1
+              }
+            },
+            {
+              "name": "SystemTheme",
+              "registry": {
+                "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                "valueName": "SystemUsesLightTheme",
+                "type": "DWord",
+                "value": 0,
+                "resetValue": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ps7DefaultProfile",
+          "kind": "step",
+          "description": "Set PowerShell 7 as the default Windows Terminal profile",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "TerminalReset",
+          "kind": "step",
+          "description": "Remove Terminal defaults and PowerShell, Copilot, and Ubuntu profiles",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        }
+      ]
+    },
+    {
+      "id": "typescript",
+      "file": "typescript.ps1",
+      "function": "Invoke-TypeScriptPhase",
+      "items": [
+        {
+          "name": "TypeScriptCompiler",
+          "kind": "step",
+          "description": "Install the TypeScript compiler globally with npm.",
+          "actions": [
+            "Full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "visual-studio",
+      "file": "visual-studio.ps1",
+      "function": "Invoke-VisualStudioPhase",
+      "parameter": "Components",
+      "effect": "visualstudio.components"
+    },
+    {
+      "id": "vscode-extensions",
+      "file": "vscode-extensions.ps1",
+      "function": "Invoke-VSCodeExtensionsPhase",
+      "parameter": "Extensions",
+      "effect": "vscode.extensions"
+    },
+    {
+      "id": "wsl",
+      "file": "wsl.ps1",
+      "function": "Invoke-WslPhase",
+      "items": [
+        {
+          "name": "WslComponents",
+          "kind": "step",
+          "description": "Install WSL platform components",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true
+        },
+        {
+          "name": "WslUbuntu",
+          "kind": "step",
+          "description": "Install the default Ubuntu distro",
+          "actions": [
+            "Full",
+            "Partial"
+          ],
+          "bestEffort": true,
+          "settings": [
+            {
+              "name": "WslFirstRun",
+              "registry": {
+                "keyPath": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss",
+                "valueName": "OOBEComplete",
+                "type": "DWord",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "WslCleanup",
+          "kind": "step",
+          "description": "Delete Ubuntu and its data, then uninstall WSL",
+          "actions": [
+            "Uninstall"
+          ],
+          "bestEffort": true
+        }
+      ]
+    }
+  ],
+  "workloads": [
+    {
+      "id": "devconfig",
+      "kind": "devconfig",
+      "name": "Calm OS",
+      "title": "Windows Dev Config",
+      "group": "devconfig",
+      "description": "Developer tools, Windows settings, fonts, Terminal, and WSL + Ubuntu.",
+      "actions": [
+        "Full",
+        "Partial",
+        "Uninstall"
+      ],
+      "setupNote": "WSL may ask for one restart",
+      "uninstallWarning": "Ubuntu and its files will be deleted. Targeted tools are removed even if they predate setup.",
+      "notes": [
+        "A few Explorer and taskbar changes appear once you sign out and back in."
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready",
+          "actions": [
+            "Full",
+            "Partial"
+          ]
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "Terminal",
+            "IntelligentTerminal",
+            "PowerShell",
+            "Git",
+            "GitHubCLI",
+            "AzureCLI",
+            "GitHubCopilot",
+            "VSCode",
+            "DotnetSdk",
+            "Python",
+            "VCRedist",
+            "UV",
+            "NodeJS",
+            "nvmForNode",
+            "Coreutils",
+            "OhMyPosh",
+            "winappCli",
+            "PowerToys"
+          ]
+        },
+        {
+          "phase": "registry-system",
+          "title": "System settings"
+        },
+        {
+          "phase": "registry-explorer",
+          "title": "File Explorer tweaks"
+        },
+        {
+          "phase": "registry-taskbar-search",
+          "title": "Taskbar, search & start tweaks",
+          "titles": {
+            "Partial": "Taskbar & Start tweaks"
+          }
+        },
+        {
+          "phase": "edge",
+          "title": "Microsoft Edge tweaks",
+          "actions": [
+            "Full",
+            "Uninstall"
+          ]
+        },
+        {
+          "phase": "fonts",
+          "title": "Fonts",
+          "actions": [
+            "Full",
+            "Partial"
+          ]
+        },
+        {
+          "phase": "terminal",
+          "title": "Windows Terminal"
+        },
+        {
+          "phase": "powershell-profile",
+          "title": "PowerShell profile"
+        },
+        {
+          "phase": "copilot",
+          "title": "GitHub Copilot"
+        },
+        {
+          "phase": "wsl",
+          "title": "WSL + Ubuntu"
+        }
+      ],
+      "uninstallPhaseOrder": [
+        "registry-system",
+        "registry-explorer",
+        "registry-taskbar-search",
+        "edge",
+        "powershell-profile",
+        "copilot",
+        "wsl",
+        "packages",
+        "terminal"
+      ],
+      "launchers": [
+        {
+          "path": "windows-dev-config/setup-standard.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/standard/setup.ps1 | iex",
+          "arguments": {
+            "Action": "Partial"
+          }
+        },
+        {
+          "path": "windows-dev-config/setup-full.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/full/setup.ps1 | iex",
+          "arguments": {
+            "Action": "Full"
+          }
+        },
+        {
+          "path": "windows-dev-config/uninstall.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/standard/uninstall.ps1 | iex",
+          "arguments": {
+            "Action": "Uninstall"
+          }
+        }
+      ]
+    },
+    {
+      "id": "winui",
+      "kind": "devconfig",
+      "name": "WinUI",
+      "title": "WinUI 3",
+      "group": "developer",
+      "description": "Developer Mode, PowerShell 7, .NET SDK 10, Windows App CLI, Visual Studio Community 2026 with the .NET desktop and WinUI workloads, and the WinUI dotnet new templates",
+      "actions": [
+        "Full"
+      ],
+      "minimumOSVersion": {
+        "oneOf": [
+          {
+            "when": {
+              "edition": "client"
+            },
+            "value": "10.0.22000"
+          },
+          {
+            "when": {
+              "default": true
+            },
+            "value": "10.0.17763"
+          }
+        ]
+      },
+      "setupNote": "Visual Studio is a multi-GB download",
+      "notes": [
+        "Open a new terminal so dotnet and winapp are on PATH.",
+        "Create an app with: dotnet new winui -n MyApp, or the WinUI Blank App (Packaged) template in Visual Studio."
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "registry-system",
+          "title": "Developer Mode",
+          "steps": [
+            "DeveloperMode"
+          ]
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "DotnetSdk",
+            "winappCli",
+            "VisualStudioCommunity"
+          ]
+        },
+        {
+          "phase": "visual-studio",
+          "title": "Visual Studio workloads",
+          "components": [
+            "Microsoft.VisualStudio.Workload.ManagedDesktop",
+            "Microsoft.VisualStudio.Workload.Universal",
+            "Microsoft.VisualStudio.Component.WindowsAppSdkSupport.CSharp"
+          ]
+        },
+        {
+          "phase": "copilot",
+          "title": "WinUI templates",
+          "steps": [
+            "WinUITemplates"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/winui/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/winui/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "winui",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "winforms",
+      "kind": "devconfig",
+      "name": "WinForms",
+      "title": "WinForms",
+      "group": "developer",
+      "description": "Developer Mode, PowerShell 7, .NET SDK 10, and Visual Studio Community 2026 with the .NET desktop workload",
+      "actions": [
+        "Full"
+      ],
+      "minimumOSVersion": {
+        "oneOf": [
+          {
+            "when": {
+              "edition": "client"
+            },
+            "value": "10.0.22000"
+          },
+          {
+            "when": {
+              "default": true
+            },
+            "value": "10.0.17763"
+          }
+        ]
+      },
+      "setupNote": "Visual Studio is a multi-GB download",
+      "notes": [
+        "Open a new terminal so dotnet is on PATH.",
+        "Create an app with: dotnet new winforms -n MyApp, or the Windows Forms App template in Visual Studio."
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "registry-system",
+          "title": "Developer Mode",
+          "steps": [
+            "DeveloperMode"
+          ]
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "DotnetSdk",
+            "VisualStudioCommunity"
+          ]
+        },
+        {
+          "phase": "visual-studio",
+          "title": "Visual Studio workloads",
+          "components": [
+            "Microsoft.VisualStudio.Workload.ManagedDesktop"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/winforms/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/winforms/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "winforms",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "winappcli",
+      "kind": "devconfig",
+      "name": "Windows App Development CLI",
+      "title": "WinAppCLI",
+      "group": "developer",
+      "description": "Developer Mode, PowerShell 7, .NET SDK 10, and the Windows App Development CLI",
+      "actions": [
+        "Full"
+      ],
+      "minimumOSVersion": "10.0.17763",
+      "notes": [
+        "Open a new terminal so dotnet and winapp are on PATH."
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "registry-system",
+          "title": "Developer Mode",
+          "steps": [
+            "DeveloperMode"
+          ]
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "DotnetSdk",
+            "winappCli"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/winappcli/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/winappcli/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "winappcli",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dotnet",
+      "kind": "devconfig",
+      "name": ".NET SDK",
+      "title": ".NET",
+      "group": "developer",
+      "description": "Developer Mode, PowerShell 7, and .NET SDK 10",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so dotnet is on PATH.",
+        "Create an app with: dotnet new console -n MyApp, or any other dotnet new template."
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "registry-system",
+          "title": "Developer Mode",
+          "steps": [
+            "DeveloperMode"
+          ]
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "DotnetSdk"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/dotnet/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/dotnet/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "dotnet",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "go",
+      "kind": "devconfig",
+      "name": "Go",
+      "title": "Go",
+      "group": "developer",
+      "description": "PowerShell 7 and Go",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so go is on PATH.",
+        "Create a module with: go mod init example.com/myapp"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "Go"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/go/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/go/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "go",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "kind": "devconfig",
+      "name": "Java",
+      "title": "Java",
+      "group": "developer",
+      "description": "PowerShell 7 and Microsoft Build of OpenJDK 25 LTS",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so java and javac are on PATH.",
+        "Run a source file with: java Hello.java"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "Java"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/java/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/java/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "java",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "php",
+      "kind": "devconfig",
+      "name": "PHP",
+      "title": "PHP",
+      "group": "developer",
+      "description": "PowerShell 7, the Visual C++ Redistributable, and PHP",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so php is on PATH.",
+        "Run a script with: php -S localhost:8000, or php yourscript.php"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "VCRedist",
+            "Php"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/php/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/php/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "php",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "powershell",
+      "kind": "devconfig",
+      "name": "PowerShell",
+      "title": "PowerShell",
+      "group": "developer",
+      "description": "PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so pwsh is on PATH.",
+        "Start PowerShell with: pwsh"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "VSCode"
+          ]
+        },
+        {
+          "phase": "vscode-extensions",
+          "title": "VS Code extensions",
+          "extensions": [
+            "ms-vscode.powershell",
+            "pspester.pester-test"
+          ]
+        },
+        {
+          "phase": "powershell-analyzer",
+          "title": "PSScriptAnalyzer settings"
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/powershell/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/powershell/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "powershell",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "python",
+      "kind": "devconfig",
+      "name": "Python",
+      "title": "Python",
+      "group": "developer",
+      "description": "PowerShell 7, Python 3.14, and uv",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so python, pip, and uv are on PATH.",
+        "Create a project with: uv init"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "Python",
+            "UV"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/python/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/python/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "python",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rust",
+      "kind": "devconfig",
+      "name": "Rust",
+      "title": "Rust",
+      "group": "developer",
+      "description": "PowerShell 7, rustup, the stable toolchain, and Visual Studio Community 2026 with the C++ workload, MSVC build tools, and Windows 11 SDK (for the MSVC linker)",
+      "actions": [
+        "Full"
+      ],
+      "setupNote": "Visual Studio is a multi-GB download",
+      "notes": [
+        "Open a new terminal so rustc and cargo are on PATH.",
+        "Create a project with: cargo new myapp"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "Rustup",
+            "VisualStudioCommunity"
+          ]
+        },
+        {
+          "phase": "visual-studio",
+          "title": "Visual Studio workloads",
+          "components": [
+            "Microsoft.VisualStudio.Workload.NativeDesktop",
+            {
+              "oneOf": [
+                {
+                  "when": {
+                    "architecture": "AMD64"
+                  },
+                  "value": "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+                },
+                {
+                  "when": {
+                    "architecture": "ARM64"
+                  },
+                  "value": "Microsoft.VisualStudio.Component.VC.Tools.ARM64"
+                }
+              ]
+            },
+            "Microsoft.VisualStudio.Component.Windows11SDK.26100"
+          ]
+        },
+        {
+          "phase": "rust-toolchain",
+          "title": "Rust toolchain"
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/rust/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/rust/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "rust",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sql",
+      "kind": "devconfig",
+      "name": "SQL Developer",
+      "title": "SQL Developer",
+      "group": "developer",
+      "description": "PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so sqlcmd is on PATH.",
+        "Connect to a local server with: sqlcmd -S localhost -E"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "PowerShell",
+            "VSCode",
+            "Sqlcmd",
+            "SQLServerDeveloper",
+            "SSMS"
+          ]
+        },
+        {
+          "phase": "vscode-extensions",
+          "title": "VS Code extensions",
+          "extensions": [
+            "ms-mssql.sql-database-projects-vscode"
+          ]
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/sql/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/sql/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "sql",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "typescript",
+      "kind": "devconfig",
+      "name": "TypeScript",
+      "title": "TypeScript",
+      "group": "developer",
+      "description": "PowerShell 7, Node.js LTS, and the global TypeScript compiler",
+      "actions": [
+        "Full"
+      ],
+      "notes": [
+        "Open a new terminal so node, npm, and tsc are on PATH.",
+        "Compile a file with: tsc hello.ts"
+      ],
+      "phases": [
+        {
+          "phase": "prerequisites",
+          "title": "Getting ready"
+        },
+        {
+          "phase": "packages",
+          "title": "Packages",
+          "packages": [
+            "NodeJS"
+          ]
+        },
+        {
+          "phase": "typescript",
+          "title": "TypeScript"
+        }
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/typescript/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/typescript/setup.ps1 | iex",
+          "arguments": {
+            "Workload": "typescript",
+            "Action": "Full"
+          }
+        }
+      ]
+    },
+    {
+      "id": "local-ai",
+      "kind": "ai-scenario",
+      "name": "Local AI",
+      "title": "Local AI",
+      "group": "ai",
+      "description": "PyTorch for your hardware, plus Triton where it's supported",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/local-ai/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/local-ai/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "local-ai"
+          }
+        }
+      ],
+      "runtimes": [
+        {
+          "id": "ollama",
+          "title": "Local AI + Ollama",
+          "description": "Local AI + Ollama and a small test model",
+          "launchers": [
+            {
+              "path": "Workloads/local-ai/ollama/setup.ps1",
+              "oneLiner": "irm https://aka.ms/devconfig/local-ai/ollama/setup.ps1 | iex",
+              "arguments": {
+                "Scenario": "local-ai",
+                "AiRuntime": "Ollama"
+              }
+            }
+          ]
+        },
+        {
+          "id": "llama.cpp",
+          "title": "Local AI + llama.cpp",
+          "description": "Local AI + the right llama.cpp build and a small test model",
+          "launchers": [
+            {
+              "path": "Workloads/local-ai/llama.cpp/setup.ps1",
+              "oneLiner": "irm https://aka.ms/devconfig/local-ai/llama.cpp/setup.ps1 | iex",
+              "arguments": {
+                "Scenario": "local-ai",
+                "AiRuntime": "LlamaCpp"
+              }
+            }
+          ]
+        },
+        {
+          "id": "foundry",
+          "title": "Local AI + Foundry Local",
+          "description": "Local AI + Foundry Local and a small test model",
+          "launchers": [
+            {
+              "path": "Workloads/local-ai/foundry/setup.ps1",
+              "oneLiner": "irm https://aka.ms/devconfig/local-ai/foundry/setup.ps1 | iex",
+              "arguments": {
+                "Scenario": "local-ai",
+                "AiRuntime": "Foundry"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pytorch",
+      "kind": "ai-scenario",
+      "name": "PyTorch",
+      "title": "PyTorch",
+      "group": "ai",
+      "description": "PyTorch for CPU, CUDA, ROCm, or Intel XPU in its own venv",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/pytorch/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/pytorch/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "pytorch"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cuda",
+      "kind": "ai-scenario",
+      "name": "NVIDIA CUDA",
+      "title": "NVIDIA CUDA",
+      "group": "ai",
+      "description": "CUDA Toolkit + MSVC; compiles and runs a test kernel",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/cuda/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/cuda/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "cuda"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rocm",
+      "kind": "ai-scenario",
+      "name": "AMD ROCm / HIP",
+      "title": "AMD ROCm / HIP",
+      "group": "ai",
+      "description": "ROCm SDK for supported AMD GPUs; compiles and runs a HIP kernel",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/rocm/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/rocm/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "rocm"
+          }
+        }
+      ]
+    },
+    {
+      "id": "intel-ai",
+      "kind": "ai-scenario",
+      "name": "Intel AI",
+      "title": "Intel AI",
+      "group": "ai",
+      "description": "OpenVINO, with optional oneAPI/SYCL",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/intel-ai/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/intel-ai/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "intel-ai"
+          }
+        }
+      ]
+    },
+    {
+      "id": "llama.cpp",
+      "kind": "ai-scenario",
+      "name": "llama.cpp",
+      "title": "llama.cpp",
+      "group": "ai",
+      "description": "The right llama.cpp build for your GPU + a small test model",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/llama.cpp/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/llama.cpp/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "llama.cpp"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "kind": "ai-scenario",
+      "name": "Ollama",
+      "title": "Ollama",
+      "group": "ai",
+      "description": "Ollama + a small test model",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/ollama/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/ollama/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "ollama"
+          }
+        }
+      ]
+    },
+    {
+      "id": "foundry",
+      "kind": "ai-scenario",
+      "name": "Foundry Local",
+      "title": "Foundry Local",
+      "group": "ai",
+      "description": "Foundry Local + a small test model",
+      "actions": [
+        "Full"
+      ],
+      "launchers": [
+        {
+          "path": "Workloads/foundry/setup.ps1",
+          "oneLiner": "irm https://aka.ms/devconfig/foundry/setup.ps1 | iex",
+          "arguments": {
+            "Scenario": "foundry"
+          }
+        }
+      ]
+    }
+  ]
+}

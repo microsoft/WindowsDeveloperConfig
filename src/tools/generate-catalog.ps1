@@ -1,1042 +1,279 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    Generates catalog/windows-dev-config.catalog.json: the presets, settings, packages, and workloads that the signed
-    Windows Dev Config scripts at this commit apply.
+    Checks src/windows-dev-config/definitions.json and writes what's derived from it: the digest the scripts
+    pin, and the generated tables in the docs.
 
 .DESCRIPTION
-    Reads the signed release tree (windows-dev-config/ and Workloads/), which is what
-    `bootstrap.ps1 -Ref <commit>` runs. The output never names its own commit: URLs carry a {commit}
-    placeholder, so the catalog committed at any SHA describes the scripts at that SHA.
+    definitions.json is the source of truth for the packages, settings, steps, and workloads the setup scripts
+    apply. The scripts read it at run time, and its signed release copy (windows-dev-config/definitions.json) is
+    the published catalog. Nothing here reads the scripts' control flow or the docs' formatting.
 
-    NOTHING IS EXECUTED. A small interpreter walks the PowerShell AST and understands only data:
-      - literals: strings, numbers, $true/$false/$null, arrays, hashtables, [byte[]] casts;
-      - variables assigned from literals (resolved lazily, so unrelated assignments are never read);
-      - `switch` and `if` used as values (for example a workload's MinimumOSVersion or the per-architecture
-        VC++ package id). They become alternatives whose `when` maps the condition through a fixed table of
-        machine facts (architecture, edition) or is the default; the condition never runs, and one with no
-        mapping fails generation;
-      - the -Action logic the scripts use: `if ($Action -eq 'Partial') { ... }`, `$x = @($x | Where-Object { ... })`,
-        `+`/`+=` on lists, `($phases | Where-Object { ... }).Title = '...'`, `foreach` over known lists, and the
-        New-DevConfigStep / New-DevConfigRegistryStep calls that build step lists (read as records, not called).
-    Anything else fails generation (fail closed) instead of being guessed. Workloads/_common/ai-catalog.psd1 is a
-    data file, read with Import-PowerShellDataFile.
+    The check validates definitions.json against catalog/definitions.schema.json (with unknown properties
+    rejected), and fails when:
+      - a workload names a phase, package, or step that isn't defined, or a step for an action it doesn't run;
+      - a launcher passes bootstrap arguments other than the ones its workload lists, a workload id that isn't
+        its own, an action the workload doesn't support, or a value bootstrap.ps1 rejects;
+      - a launcher script exists that no workload lists, or bootstrap.ps1's parameters differ from
+        bootstrap.parameters;
+      - a phase file is missing or branches on the action itself, which definitions.json decides;
+      - the digest in steps/_definitions.ps1 or a generated docs table is stale.
 
-    The result is validated against catalog/catalog.schema.json before it is written, along with a
-    <catalog>.sha256 file (sha256sum format) for integrity checks. With -Check, nothing is written: the command
-    fails if the committed catalog or its .sha256 differs from a fresh generation.
+    Without -Check it rewrites the digest and the generated docs tables. With -Check nothing is written.
 
 .PARAMETER RepoRoot
-    Repository root to read. Defaults to the root of this checkout.
-
-.PARAMETER OutFile
-    Catalog to write (or compare with -Check). Defaults to catalog/windows-dev-config.catalog.json under RepoRoot.
-    The checksum goes to OutFile + '.sha256'.
-
-.PARAMETER SchemaPath
-    JSON schema to validate against. Defaults to catalog/catalog.schema.json next to this script's repository.
+    Repository root. Defaults to the root of this checkout.
 
 .PARAMETER Check
-    Regenerate in memory and fail if OutFile is missing, invalid, or out of date.
-
-.EXAMPLE
-    pwsh -NoProfile -File .\src\tools\generate-catalog.ps1
-
-.EXAMPLE
-    pwsh -NoProfile -File .\src\tools\generate-catalog.ps1 -Check
+    Fail instead of writing when the digest or a generated docs table is stale.
 #>
-using namespace System.Management.Automation.Language
 [CmdletBinding()]
 param(
-    [string] $RepoRoot = (Join-Path $PSScriptRoot '..\..'),
-    [string] $OutFile,
-    [string] $SchemaPath = (Join-Path $PSScriptRoot '..\..\catalog\catalog.schema.json'),
+    [string] $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [switch] $Check
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
-if (-not $OutFile) { $OutFile = Join-Path $RepoRoot 'catalog\windows-dev-config.catalog.json' }
-$SchemaPath = (Resolve-Path -LiteralPath $SchemaPath).Path
+$engine = Join-Path $RepoRoot 'src\windows-dev-config'
+$definitionsPath = Join-Path $engine 'definitions.json'
+$pinPath = Join-Path $engine 'steps\_definitions.ps1'
+$schemaPath = Join-Path $RepoRoot 'catalog\definitions.schema.json'
+$problems = [System.Collections.Generic.List[string]]::new()
 
-$SchemaVersion = 1
-$Repo = 'microsoft/WindowsDeveloperConfig'
-$CommitPlaceholder = '{commit}'
-$EngineDir = 'windows-dev-config'
-$WorkloadsDir = 'Workloads'
-$Generator = 'src/tools/generate-catalog.ps1'
-$Unparsed = [System.Collections.Generic.List[string]]::new()
-$MissingDisplayNames = [System.Collections.Generic.List[string]]::new()
-
-# ---------------------------------------------------------------- source access (read-only)
-
-function Get-SourceText([string] $Path) {
-    $full = Join-Path $RepoRoot $Path
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "$Path doesn't exist under $RepoRoot." }
-    return [IO.File]::ReadAllText($full).Replace("`r`n", "`n")
-}
-function Test-SourcePath([string] $Path) { Test-Path -LiteralPath (Join-Path $RepoRoot $Path) -PathType Leaf }
-function Get-SourceUrl([string] $Path, [int] $From = 0, [int] $To = 0) {
-    $url = "https://github.com/$Repo/blob/$CommitPlaceholder/$Path"
-    if ($From -gt 0) { $url += if ($To -gt $From) { "#L$From-L$To" } else { "#L$From" } }
-    return $url
-}
-
-$ParsedFiles = @{}
-function Get-SourceAst([string] $Path) {
-    if (-not $ParsedFiles.ContainsKey($Path)) {
-        $tokens = $null; $errors = $null
-        $ast = [Parser]::ParseInput((Get-SourceText $Path), [ref]$tokens, [ref]$errors)
-        if ($errors) { throw "$Path doesn't parse: $($errors[0].Message)" }
-        $ParsedFiles[$Path] = $ast
+# ---- schema (strict copy: every object with declared properties rejects others)
+function Set-StrictSchema($node) {
+    if ($node -is [System.Collections.IDictionary]) {
+        if ($node.Contains('properties') -and -not $node.Contains('additionalProperties')) { $node['additionalProperties'] = $false }
+        foreach ($key in @($node.Keys)) { Set-StrictSchema $node[$key] }
+    } elseif ($node -is [System.Collections.IList]) {
+        foreach ($item in $node) { Set-StrictSchema $item }
     }
-    return $ParsedFiles[$Path]
+}
+$text = [IO.File]::ReadAllText($definitionsPath)
+$schema = [IO.File]::ReadAllText($schemaPath) | ConvertFrom-Json -AsHashtable
+Set-StrictSchema $schema
+$schemaErrors = $null
+$valid = Test-Json -Json $text -Schema ($schema | ConvertTo-Json -Depth 64) -ErrorVariable schemaErrors -ErrorAction SilentlyContinue
+if (-not $valid) {
+    foreach ($e in @($schemaErrors)) { $problems.Add("definitions.json doesn't match the schema: $($e.Exception.Message)") }
+    throw "Definitions check failed:`n - $($problems -join "`n - ")"
+}
+$d = $text | ConvertFrom-Json -AsHashtable
+
+# ---- references between sections
+$packageNames = @($d.packages | ForEach-Object { $_.name })
+$phaseById = @{}
+foreach ($p in $d.phases) { $phaseById[$p.id] = $p }
+foreach ($dup in @($packageNames | Group-Object | Where-Object Count -gt 1)) { $problems.Add("package $($dup.Name) is defined more than once") }
+foreach ($dup in @($d.phases.id | Group-Object | Where-Object Count -gt 1)) { $problems.Add("phase $($dup.Name) is defined more than once") }
+foreach ($dup in @($d.workloads.id | Group-Object | Where-Object Count -gt 1)) { $problems.Add("workload $($dup.Name) is defined more than once") }
+foreach ($p in $d.phases) {
+    if (-not $p.Contains('items')) { continue }
+    foreach ($dup in @($p.items.name | Group-Object | Where-Object Count -gt 1)) { $problems.Add("phase $($p.id) defines $($dup.Name) more than once") }
 }
 
-# ---------------------------------------------------------------- the data interpreter
-
-# A value that depends on something we refuse to evaluate (a registry read, the CPU architecture).
-class Alternatives {
-    [object[]] $Values
-    [string[]] $When
-    [object[]] $Condition
-}
-
-# A scope: lazily-resolved variable definitions (ASTs), concrete values, and a parent scope.
-function New-Scope($Parent, [string] $File) {
-    [pscustomobject]@{ Parent = $Parent; File = $File; Defs = @{}; Values = @{} }
-}
-
-function Get-VarName([VariableExpressionAst] $v) {
-    $n = $v.VariablePath.UserPath
-    if ($n -match '^(?i)script:') { $n = $n.Substring(7) }
-    return $n.ToLowerInvariant()
-}
-
-# Records every top-level `$x = <expr>` in a statement list as a lazy definition.
-function Add-Definitions($Scope, $Statements) {
-    foreach ($s in $Statements) {
-        if ($s -is [AssignmentStatementAst] -and $s.Left -is [VariableExpressionAst] -and $s.Operator -eq [TokenKind]::Equals) {
-            $Scope.Defs[(Get-VarName $s.Left)] = $s.Right
+foreach ($w in $d.workloads | Where-Object { $_.kind -eq 'devconfig' }) {
+    $actions = @($w.actions)
+    foreach ($entry in $w.phases) {
+        $label = "workload $($w.id), phase $($entry.phase)"
+        if (-not $phaseById.ContainsKey($entry.phase)) { $problems.Add("$label isn't a defined phase"); continue }
+        $phase = $phaseById[$entry.phase]
+        $entryActions = if ($entry.Contains('actions')) { @($entry.actions) } else { $actions }
+        foreach ($a in $entryActions) { if ($actions -notcontains $a) { $problems.Add("$label runs for $a, which the workload doesn't support") } }
+        if ($phase.Contains('parameter')) {
+            $field = $phase.parameter.ToLowerInvariant()
+            if (-not $entry.Contains($field)) { $problems.Add("$label lists no $field") }
+        }
+        foreach ($field in 'packages', 'components', 'extensions') {
+            if ($entry.Contains($field) -and (-not $phase.Contains('parameter') -or $phase.parameter.ToLowerInvariant() -ne $field)) { $problems.Add("$label lists $field, which that phase doesn't take") }
+        }
+        foreach ($name in @($(if ($entry.Contains('packages')) { $entry.packages }))) {
+            if ($packageNames -notcontains $name) { $problems.Add("$label installs package $name, which isn't defined") }
+        }
+        if ($entry.Contains('steps')) {
+            foreach ($name in $entry.steps) {
+                $item = @($(if ($phase.Contains('items')) { $phase.items | Where-Object { $_.name -eq $name } }))
+                if ($item.Count -eq 0) { $problems.Add("$label selects $name, which that phase doesn't define"); continue }
+                foreach ($a in @($entryActions | Where-Object { $_ -ne 'Uninstall' })) {
+                    if (@($item[0].actions) -notcontains $a) { $problems.Add("$label selects $name, which doesn't run for $a") }
+                }
+            }
         }
     }
-}
-
-function Find-Variable($Scope, [string] $Name) {
-    for ($sc = $Scope; $sc; $sc = $sc.Parent) {
-        if ($sc.Values.ContainsKey($Name)) { return [pscustomobject]@{ Found = $true; Value = $sc.Values[$Name] } }
-        if ($sc.Defs.ContainsKey($Name)) {
-            $value = Get-Value $sc.Defs[$Name] $sc
-            $sc.Values[$Name] = $value
-            return [pscustomobject]@{ Found = $true; Value = $value }
+    $uninstallPhases = @($w.phases | Where-Object { -not $_.Contains('actions') -or @($_.actions) -contains 'Uninstall' } | ForEach-Object { $_.phase })
+    if ($actions -contains 'Uninstall') {
+        $order = @($(if ($w.Contains('uninstallPhaseOrder')) { $w.uninstallPhaseOrder }))
+        if ($order.Count -and (@($order | Sort-Object) -join ',') -ne (@($uninstallPhases | Sort-Object) -join ',')) {
+            $problems.Add("workload $($w.id) uninstallPhaseOrder must list exactly its Uninstall phases ($($uninstallPhases -join ', '))")
         }
+    } elseif ($w.Contains('uninstallPhaseOrder')) {
+        $problems.Add("workload $($w.id) has an uninstallPhaseOrder but doesn't support Uninstall")
     }
-    return [pscustomobject]@{ Found = $false; Value = $null }
 }
 
-function Add-Unparsed($Ast, $Scope, [string] $Why) {
-    $line = ($Ast.Extent.Text -split "`n")[0].Trim()
-    if ($line.Length -gt 90) { $line = $line.Substring(0, 90) + '...' }
-    $Unparsed.Add("$($Scope.File):$($Ast.Extent.StartLineNumber): $Why ($line)")
+# ---- phase files: they exist, define their function, and leave the action to definitions.json
+foreach ($p in $d.phases) {
+    $path = Join-Path $engine "steps\$($p.file)"
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $problems.Add("phase $($p.id) file steps/$($p.file) doesn't exist"); continue }
+    $source = [IO.File]::ReadAllText($path)
+    if ($source -notmatch "(?m)^function $([regex]::Escape($p.function)) \{") { $problems.Add("steps/$($p.file) doesn't define $($p.function)") }
+    if ($p.Contains('parameter') -and $p.parameter -ne 'Packages' -and -not $p.Contains('effect')) { $problems.Add("phase $($p.id) takes $($p.parameter) but names no effect") }
+    if ($source -match "DevConfigAction -(eq|ne) '(Full|Partial)'") { $problems.Add("steps/$($p.file) decides by action itself; list the actions in definitions.json instead") }
 }
 
-class Unknown { [string] $Text; [string] $At }
-function New-Unknown($Ast, $Scope) { [Unknown]@{ Text = $Ast.Extent.Text; At = "$($Scope.File):$($Ast.Extent.StartLineNumber)" } }
-
-function Get-Statements($Statements, $Scope) {
-    $out = [System.Collections.Generic.List[object]]::new()
-    foreach ($s in $Statements) {
-        if ($s -is [ThrowStatementAst]) { continue }
-        $v = Get-Value $s $Scope
-        if ($v -is [array]) { foreach ($x in $v) { $out.Add($x) } }
-        elseif ($null -ne $v) { $out.Add($v) }
-    }
-    return , $out.ToArray()
+# ---- bootstrap parameters, from bootstrap.ps1's param block
+$bootstrapAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $engine 'bootstrap.ps1'), [ref]$null, [ref]$null)
+$parameters = [ordered]@{}
+foreach ($p in $bootstrapAst.ParamBlock.Parameters) {
+    $type = switch ($p.StaticType) { ([switch]) { 'switch' } ([string[]]) { 'string[]' } default { 'string' } }
+    $set = $p.Attributes | Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidateSet' }
+    $pattern = $p.Attributes | Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidatePattern' }
+    $entry = [ordered]@{ type = $type }
+    if ($p.DefaultValue -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $entry.default = $p.DefaultValue.Value }
+    if ($set) { $entry.values = @($set.PositionalArguments | ForEach-Object { $_.Value }) }
+    if ($pattern) { $entry.pattern = [string]$pattern.PositionalArguments[0].Value }
+    $parameters[$p.Name.VariablePath.UserPath] = $entry
+}
+if (($parameters | ConvertTo-Json -Depth 5 -Compress) -cne ($d.bootstrap.parameters | ConvertTo-Json -Depth 5 -Compress)) {
+    $problems.Add("bootstrap.parameters differs from bootstrap.ps1's param block; expected $($parameters | ConvertTo-Json -Depth 5 -Compress)")
 }
 
-# Get-Value returns arrays with a leading comma; this always gives a flat array.
-function Get-Items($Ast, $Scope) { $v = Get-Value $Ast $Scope; if ($null -eq $v) { return , @() }; return , @($v) }
-
-function Test-Truthy($v) { if ($v -is [array]) { return $v.Count -gt 0 } return [bool]$v }
-
-# Named parameters of a command call: name -> value AST (or $true for a bare switch).
-function Get-CommandParameters([CommandAst] $Command) {
-    $params = [ordered]@{}
-    $elements = $Command.CommandElements
+# ---- launchers: their arguments are their workload's, and bootstrap.ps1 accepts them
+function Get-LauncherArguments([string] $Path) {
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
+    $calls = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Ampersand -and $n.CommandElements[0].Extent.Text -eq '([scriptblock]::Create($bootstrap))' }, $true))
+    if ($calls.Count -ne 1) { return $null }
+    $arguments = [ordered]@{}
+    $elements = $calls[0].CommandElements
     for ($i = 1; $i -lt $elements.Count; $i++) {
         $e = $elements[$i]
-        if ($e -isnot [CommandParameterAst]) { continue }
-        if ($e.Argument) { $params[$e.ParameterName] = $e.Argument; continue }
-        if ($i + 1 -lt $elements.Count -and $elements[$i + 1] -isnot [CommandParameterAst]) {
-            $params[$e.ParameterName] = $elements[$i + 1]; $i++
-        } else {
-            $params[$e.ParameterName] = $true
-        }
+        if ($e -isnot [System.Management.Automation.Language.CommandParameterAst]) { return $null }
+        $next = if ($i + 1 -lt $elements.Count -and $elements[$i + 1] -isnot [System.Management.Automation.Language.CommandParameterAst]) { $elements[++$i] } else { $null }
+        if ($e.ParameterName -eq 'Ref') { continue }
+        $arguments[$e.ParameterName] = if ($null -eq $next) { $true } elseif ($next -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $next.Value } else { $null }
     }
-    return $params
+    return $arguments
 }
-
-# The machine facts a condition may test, keyed by the registry value the scripts read them from. Conditions
-# are published as these names, so renaming a script variable doesn't change the catalog, and a condition on
-# anything else fails generation.
-$ConditionFacts = @{
-    'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment|PROCESSOR_ARCHITECTURE' = @{
-        Name = 'architecture'; Values = @{ AMD64 = 'AMD64'; ARM64 = 'ARM64' }
-    }
-    'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion|InstallationType' = @{
-        Name = 'edition'; Values = @{ Client = 'client'; Server = 'server' }
-    }
-}
-
-# Unwraps parentheses, one-element pipelines, and variables (to their definitions) down to the expression.
-function Resolve-ConditionAst($Ast, $Scope) {
-    for ($depth = 0; $depth -lt 16; $depth++) {
-        if ($Ast -is [ParenExpressionAst]) { $Ast = $Ast.Pipeline; continue }
-        if ($Ast -is [PipelineAst] -and $Ast.PipelineElements.Count -eq 1) { $Ast = $Ast.PipelineElements[0]; continue }
-        if ($Ast -is [CommandExpressionAst]) { $Ast = $Ast.Expression; continue }
-        if ($Ast -is [VariableExpressionAst]) {
-            $name = Get-VarName $Ast
-            $def = $null
-            for ($sc = $Scope; $sc -and -not $def; $sc = $sc.Parent) { if ($sc.Defs.ContainsKey($name)) { $def = $sc.Defs[$name] } }
-            if ($def) { $Ast = $def; continue }
+$listed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$devconfigIds = @($d.workloads | Where-Object { $_.kind -eq 'devconfig' } | ForEach-Object { $_.id })
+$scenarioIds = @($d.workloads | Where-Object { $_.kind -eq 'ai-scenario' } | ForEach-Object { $_.id })
+foreach ($w in $d.workloads) {
+    $launchers = @($(if ($w.Contains('launchers')) { $w.launchers }))
+    foreach ($r in @($(if ($w.Contains('runtimes')) { $w.runtimes }))) { $launchers += @($r.launchers) }
+    foreach ($l in $launchers) {
+        $label = "workload $($w.id) launcher $($l.path)"
+        [void]$listed.Add($l.path)
+        $path = Join-Path $RepoRoot "src\$($l.path)"
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $problems.Add("$label doesn't exist"); continue }
+        $actual = Get-LauncherArguments $path
+        if ($null -eq $actual) { $problems.Add("$label doesn't call the bootstrap with literal arguments"); continue }
+        if (($actual | ConvertTo-Json -Compress) -cne ($l.arguments | ConvertTo-Json -Compress)) {
+            $problems.Add("$label passes $($actual | ConvertTo-Json -Compress), not the $($l.arguments | ConvertTo-Json -Compress) definitions.json lists")
         }
-        break
-    }
-    return $Ast
-}
-
-# The machine fact an expression reads (an entry of $ConditionFacts), or $null.
-function Get-ConditionFact($Ast, $Scope) {
-    $Ast = Resolve-ConditionAst $Ast $Scope
-    if ($Ast -isnot [CommandAst] -or $Ast.GetCommandName() -ne 'Get-ItemPropertyValue') { return $null }
-    $p = Get-CommandParameters $Ast
-    $path = if ($p.Contains('LiteralPath')) { $p['LiteralPath'] } else { $p['Path'] }
-    if ($path -isnot [StringConstantExpressionAst] -or $p['Name'] -isnot [StringConstantExpressionAst]) { return $null }
-    return $ConditionFacts["$($path.Value)|$($p['Name'].Value)"]
-}
-
-# A structured condition, { <fact> = <value> }, when $Fact maps $Value; otherwise unreadable.
-function New-Condition($Fact, [string] $Value, $Ast, $Scope) {
-    if ($Fact -and $Fact.Values.ContainsKey($Value)) { return [ordered]@{ $Fact.Name = $Fact.Values[$Value] } }
-    return (New-Unknown $Ast $Scope)
-}
-
-# The condition of an `if` clause that compares a machine fact with a string.
-function Get-IfCondition($Ast, $Scope) {
-    $test = Resolve-ConditionAst $Ast $Scope
-    if ($test -is [BinaryExpressionAst] -and $test.Operator -in [TokenKind]::Ieq, [TokenKind]::Equals, [TokenKind]::Ceq) {
-        $value = Resolve-ConditionAst $test.Right $Scope
-        if ($value -is [StringConstantExpressionAst]) { return (New-Condition (Get-ConditionFact $test.Left $Scope) $value.Value $Ast $Scope) }
-    }
-    return (New-Unknown $Ast $Scope)
-}
-
-function Get-Value($Ast, $Scope) {
-    if ($null -eq $Ast) { return $null }
-    switch ($Ast.GetType().Name) {
-        'StringConstantExpressionAst' { return $Ast.Value }
-        'ConstantExpressionAst' { return $Ast.Value }
-        'ExpandableStringExpressionAst' {
-            $text = $Ast.Value
-            foreach ($n in $Ast.NestedExpressions) {
-                if ($n -isnot [VariableExpressionAst]) { Add-Unparsed $Ast $Scope 'string with an expression inside'; return (New-Unknown $Ast $Scope) }
-                $r = Find-Variable $Scope (Get-VarName $n); $value = $r.Value
-                if (-not $r.Found) { Add-Unparsed $Ast $Scope "string uses unknown variable $($n.Extent.Text)"; return (New-Unknown $Ast $Scope) }
-                $text = $text.Replace($n.Extent.Text, [string]$value)
-            }
-            return $text
+        foreach ($k in $l.arguments.Keys) {
+            $p = $parameters[$k]
+            if (-not $p) { $problems.Add("$label passes -$k, which bootstrap.ps1 doesn't take"); continue }
+            $v = $l.arguments[$k]
+            if ($p.type -eq 'switch') { if ($v -isnot [bool]) { $problems.Add("$label passes a value to switch -$k") }; continue }
+            if ($p.Contains('values') -and @($p.values) -cnotcontains $v) { $problems.Add("$label passes -$k $v; bootstrap.ps1 takes $(@($p.values) -join ', ')") }
+            if ($p.Contains('pattern') -and $v -cnotmatch $p.pattern) { $problems.Add("$label passes -$k $v, which bootstrap.ps1's pattern rejects") }
         }
-        'VariableExpressionAst' {
-            $name = Get-VarName $Ast
-            if ($name -eq 'true') { return $true }
-            if ($name -eq 'false') { return $false }
-            if ($name -eq 'null') { return $null }
-            $r = Find-Variable $Scope $name
-            if ($r.Found) { if ($r.Value -is [array]) { return , $r.Value } return $r.Value }
-            return (New-Unknown $Ast $Scope)
-        }
-        'ArrayLiteralAst' { return , @($Ast.Elements | ForEach-Object { Get-Value $_ $Scope }) }
-        'ArrayExpressionAst' { return , (Get-Statements $Ast.SubExpression.Statements $Scope) }
-        'SubExpressionAst' { return Get-Statements $Ast.SubExpression.Statements $Scope }
-        'ParenExpressionAst' { return Get-Value $Ast.Pipeline $Scope }
-        'StatementBlockAst' { return Get-Statements $Ast.Statements $Scope }
-        'CommandExpressionAst' { return Get-Value $Ast.Expression $Scope }
-        'HashtableAst' {
-            $h = [ordered]@{ }
-            foreach ($pair in $Ast.KeyValuePairs) {
-                $h[[string](Get-Value $pair.Item1 $Scope)] = Get-Value $pair.Item2 $Scope
-            }
-            $h['__line'] = $Ast.Extent.StartLineNumber
-            $h['__endLine'] = $Ast.Extent.EndLineNumber
-            $h['__file'] = $Scope.File
-            return $h
-        }
-        'ConvertExpressionAst' {
-            $v = Get-Value $Ast.Child $Scope
-            if ($Ast.Type.TypeName.FullName -eq 'byte[]') { return (@($v) | ForEach-Object { '{0:X2}' -f [int]$_ }) -join ' ' }
-            return $v
-        }
-        'UnaryExpressionAst' {
-            $v = Get-Value $Ast.Child $Scope
-            switch ($Ast.TokenKind) {
-                { $_ -in 'Not', 'Exclaim' } { return -not (Test-Truthy $v) }
-                'Minus' { return - $v }
-            }
-            Add-Unparsed $Ast $Scope "unary $($Ast.TokenKind)"; return (New-Unknown $Ast $Scope)
-        }
-        'BinaryExpressionAst' {
-            $l = Get-Value $Ast.Left $Scope
-            $r = Get-Value $Ast.Right $Scope
-            if ($l -is [Unknown] -or $r -is [Unknown]) { return (New-Unknown $Ast $Scope) }
-            switch ($Ast.Operator) {
-                'Ieq' { return $l -eq $r }
-                'Ine' { return $l -ne $r }
-                'Iin' { return $l -in $r }
-                'Inotin' { return $l -notin $r }
-                'Icontains' { return $r -in $l }
-                'Inotcontains' { return $r -notin $l }
-                'And' { return (Test-Truthy $l) -and (Test-Truthy $r) }
-                'Or' { return (Test-Truthy $l) -or (Test-Truthy $r) }
-                'Plus' { if ($l -is [array] -or $r -is [array]) { return , (@($l) + @($r)) } return $l + $r }
-            }
-            Add-Unparsed $Ast $Scope "operator $($Ast.Operator)"; return (New-Unknown $Ast $Scope)
-        }
-        'MemberExpressionAst' {
-            $target = Get-Value $Ast.Expression $Scope
-            $member = [string](Get-Value $Ast.Member $Scope)
-            if ($target -is [System.Collections.IDictionary]) { return $target[$member] }
-            return (New-Unknown $Ast $Scope)
-        }
-        'IndexExpressionAst' {
-            $target = Get-Value $Ast.Target $Scope
-            $index = Get-Value $Ast.Index $Scope
-            if ($target -is [System.Collections.IDictionary]) { return $target[[string]$index] }
-            return (New-Unknown $Ast $Scope)
-        }
-        'PipelineAst' {
-            $elements = $Ast.PipelineElements
-            $value = Get-Value $elements[0] $Scope
-            for ($i = 1; $i -lt $elements.Count; $i++) {
-                $cmd = $elements[$i]
-                if ($cmd -is [CommandAst] -and $cmd.GetCommandName() -in 'Where-Object', 'where', '?' -and
-                    $cmd.CommandElements.Count -eq 2 -and $cmd.CommandElements[1] -is [ScriptBlockExpressionAst]) {
-                    $predicate = $cmd.CommandElements[1].ScriptBlock.EndBlock.Statements
-                    $value = @(@($value) | Where-Object {
-                            $inner = New-Scope $Scope $Scope.File
-                            $inner.Values['_'] = $_
-                            $result = Get-Statements $predicate $inner
-                            $result.Count -gt 0 -and (Test-Truthy $result[0])
-                        })
-                    continue
-                }
-                Add-Unparsed $cmd $Scope 'pipeline command'
-                return (New-Unknown $Ast $Scope)
-            }
-            if ($value -is [array]) { return , $value }
-            return $value
-        }
-        'IfStatementAst' {
-            # A value chosen at run time; keep every branch and its condition, never evaluate the condition.
-            $alt = [Alternatives]@{ Values = @(); When = @(); Condition = @() }
-            foreach ($clause in $Ast.Clauses) {
-                $alt.Values += , (Get-Items $clause.Item2 $Scope)[0]
-                $alt.When += $clause.Item1.Extent.Text
-                $alt.Condition += , (Get-IfCondition $clause.Item1 $Scope)
-            }
-            if ($Ast.ElseClause) { $alt.Values += , (Get-Items $Ast.ElseClause $Scope)[0]; $alt.When += 'else'; $alt.Condition += , [ordered]@{ default = $true } }
-            return $alt
-        }
-        'SwitchStatementAst' {
-            $alt = [Alternatives]@{ Values = @(); When = @(); Condition = @() }
-            $fact = Get-ConditionFact $Ast.Condition $Scope
-            foreach ($clause in $Ast.Clauses) {
-                $v = Get-Value $clause.Item2 $Scope
-                if ($null -eq $v -or ($v -is [array] -and $v.Count -eq 0)) { continue } # a throw
-                $label = [string](Get-Value $clause.Item1 $Scope)
-                $alt.Values += , (@($v)[0]); $alt.When += $label
-                $alt.Condition += , (New-Condition $fact $label $clause.Item1 $Scope)
-            }
-            return $alt
-        }
-        'ForEachStatementAst' {
-            $items = Get-Items $Ast.Condition $Scope
-            $out = [System.Collections.Generic.List[object]]::new()
-            foreach ($item in $items) {
-                $inner = New-Scope $Scope $Scope.File
-                $inner.Values[(Get-VarName $Ast.Variable)] = $item
-                foreach ($x in (Get-Statements $Ast.Body.Statements $inner)) { $out.Add($x) }
-            }
-            return , $out.ToArray()
-        }
-        'CommandAst' {
-            # Step builders are read as records. Nothing is called.
-            $name = $Ast.GetCommandName()
-            $p = Get-CommandParameters $Ast
-            if ($name -eq 'New-DevConfigStep') {
-                return [ordered]@{
-                    Kind        = 'step'
-                    Name        = Get-Value $p['Name'] $Scope
-                    Description = Get-Value $p['Description'] $Scope
-                    BestEffort  = $p.Contains('BestEffort')
-                    __line      = $Ast.Extent.StartLineNumber
-                    __endLine   = $Ast.Extent.EndLineNumber
-                }
-            }
-            if ($name -eq 'New-DevConfigRegistryStep') {
-                $reset = if (-not $p.Contains('Reset')) { $false } elseif ($p['Reset'] -is [bool]) { $true } else { Test-Truthy (Get-Value $p['Reset'] $Scope) }
-                return [ordered]@{ Kind = 'registry'; Setting = Get-Value $p['Setting'] $Scope; Reset = $reset; __line = $Ast.Extent.StartLineNumber }
-            }
-            return (New-Unknown $Ast $Scope)
-        }
-    }
-    Add-Unparsed $Ast $Scope "unsupported $($Ast.GetType().Name)"
-    return (New-Unknown $Ast $Scope)
-}
-
-# True if any branch of an `if` assigns a tracked list, sets a member through `(...).X =`, or returns.
-function Test-ChangesActionData([IfStatementAst] $If, [string[]] $Tracked) {
-    $bodies = @($If.Clauses | ForEach-Object { $_.Item2 }) + @($If.ElseClause | Where-Object { $_ })
-    foreach ($body in $bodies) {
-        $hit = $body.Find({
-                param($a)
-                $a -is [ReturnStatementAst] -or
-                ($a -is [AssignmentStatementAst] -and (
-                    ($a.Left -is [VariableExpressionAst] -and (Get-VarName $a.Left) -in $Tracked) -or
-                    ($a.Left -is [MemberExpressionAst] -and $a.Left.Expression -is [ParenExpressionAst])))
-            }, $true)
-        if ($hit) { return $true }
-    }
-    return $false
-}
-
-# Runs the -Action logic of a statement list for one action: assignments to the tracked list variables and
-# `if` clauses that test the action variable. Every other statement is skipped (it does work; we only read data).
-function Invoke-ActionLogic($Statements, $Scope, [string[]] $Tracked) {
-    foreach ($s in $Statements) {
-        if ($s -is [ReturnStatementAst]) { return $true }
-        if ($s -is [AssignmentStatementAst]) {
-            if ($s.Left -is [VariableExpressionAst] -and (Get-VarName $s.Left) -in $Tracked) {
-                $name = Get-VarName $s.Left
-                $value = Get-Value $s.Right $Scope
-                if ($s.Operator -eq [TokenKind]::PlusEquals) { $value = @($Scope.Values[$name]) + @($value) }
-                $Scope.Values[$name] = @($value)
-            } elseif ($s.Left -is [MemberExpressionAst] -and $s.Left.Expression -is [ParenExpressionAst]) {
-                # ($phases | Where-Object { ... }).Title = '...'
-                $member = [string](Get-Value $s.Left.Member $Scope)
-                $value = Get-Value $s.Right $Scope
-                foreach ($item in (Get-Items $s.Left.Expression $Scope)) { $item[$member] = $value }
-            }
-            continue
-        }
-        if ($s -is [IfStatementAst]) {
-            $taken = $null
-            foreach ($clause in $s.Clauses) {
-                $cond = Get-Value $clause.Item1 $Scope
-                if ($cond -is [Unknown]) {
-                    # Not about the action. Safe to skip only if no branch could change the tracked lists.
-                    if (Test-ChangesActionData $s $Tracked) { Add-Unparsed $clause.Item1 $Scope "condition guards a change to $($Tracked -join '/')" }
-                    $taken = 'skip'; break
-                }
-                if (Test-Truthy $cond) { $taken = $clause.Item2; break }
-            }
-            if ($taken -eq 'skip') { continue }
-            if (-not $taken -and $s.ElseClause) { $taken = $s.ElseClause }
-            if ($taken -and (Invoke-ActionLogic $taken.Statements $Scope $Tracked)) { return $true }
-        }
-    }
-    return $false
-}
-
-function Test-HashtableOutput($s) { $s -is [PipelineAst] -and $s.PipelineElements[0] -is [CommandExpressionAst] -and $s.PipelineElements[0].Expression -is [HashtableAst] }
-
-function Get-Function($FileAst, [string] $Name) {
-    $FileAst.Find({ param($a) $a -is [FunctionDefinitionAst] -and $a.Name -eq $Name }, $true)
-}
-
-function Get-ScriptScope([string] $Path) {
-    $ast = Get-SourceAst $Path
-    $scope = New-Scope $null $Path
-    Add-Definitions $scope $ast.EndBlock.Statements
-    return $scope
-}
-
-# Clean a parsed value for JSON: drop private keys and turn alternatives into plain objects. A value the
-# interpreter couldn't read fails generation rather than reaching the catalog.
-function ConvertTo-Plain($v) {
-    if ($v -is [Alternatives]) {
-        $alts = for ($i = 0; $i -lt $v.Values.Count; $i++) {
-            [ordered]@{ when = ConvertTo-Condition $v.Condition[$i]; value = ConvertTo-Plain $v.Values[$i] }
-        }
-        return [ordered]@{ oneOf = @($alts) }
-    }
-    if ($v -is [Unknown]) { $Unparsed.Add("$($v.At): value not readable as data ($($v.Text))"); return $null }
-    if ($v -is [System.Collections.IDictionary]) {
-        $h = [ordered]@{}
-        foreach ($k in $v.Keys) { if (-not $k.StartsWith('__')) { $h[$k] = ConvertTo-Plain $v[$k] } }
-        return $h
-    }
-    if ($v -is [array]) { return , @($v | ForEach-Object { ConvertTo-Plain $_ }) }
-    return $v
-}
-
-function ConvertTo-Condition($c) {
-    if ($c -is [Unknown]) { $Unparsed.Add("$($c.At): condition has no mapping to a machine fact ($($c.Text))"); return [ordered]@{ default = $true } }
-    return $c
-}
-
-function Get-FirstValue($v) { if ($v -is [Alternatives]) { return $v.Values[0] } return $v }
-
-# The synopsis of a script, on one line.
-function Get-Synopsis([string] $Path) {
-    $help = (Get-SourceAst $Path).GetHelpContent()
-    if (-not $help -or -not $help.Synopsis) { return $null }
-    return ($help.Synopsis -replace '\s+', ' ').Trim()
-}
-
-# Markdown tables: every row of every table, as arrays of cells (escaped pipes kept).
-function Get-MarkdownRows([string] $Path) {
-    $rows = @()
-    foreach ($line in (Get-SourceText $Path) -split "`n") {
-        $t = $line.Trim()
-        if (-not $t.StartsWith('|') -or $t -match '^\|\s*-') { continue }
-        $cells = ($t.Trim('|') -replace '\\\|', [char]1) -split '\|' | ForEach-Object { $_.Trim().Replace([string][char]1, '|') }
-        $rows += , @($cells)
-    }
-    return $rows
-}
-function Remove-Markdown([string] $s) { ($s -replace '`', '' -replace '\*\*', '').Trim() }
-
-# ---------------------------------------------------------------- devconfig workload: phases per action
-
-$actions = 'Partial', 'Full', 'Uninstall'
-$devconfigPath = "$EngineDir/workloads/devconfig.ps1"
-$devconfigAst = Get-SourceAst $devconfigPath
-$definitionStatement = @($devconfigAst.EndBlock.Statements | Where-Object { Test-HashtableOutput $_ })[-1]
-
-$phasesByAction = [ordered]@{}
-$definition = $null
-foreach ($action in $actions) {
-    $scope = Get-ScriptScope $devconfigPath
-    $scope.Values['action'] = $action
-    $null = Invoke-ActionLogic $devconfigAst.EndBlock.Statements $scope @('phases')
-    $definition = Get-Value $definitionStatement $scope
-    $phasesByAction[$action] = @($definition['Phases'])
-}
-$fullPhases = $phasesByAction['Full']
-
-# ---------------------------------------------------------------- package catalog
-
-$packagesPath = "$EngineDir/steps/packages.ps1"
-$packagesAst = Get-SourceAst $packagesPath
-$catalogFn = Get-Function $packagesAst 'Get-DevConfigPackageCatalog'
-if (-not $catalogFn) { throw "$packagesPath doesn't define Get-DevConfigPackageCatalog." }
-$catalogScope = New-Scope (Get-ScriptScope $packagesPath) $packagesPath
-Add-Definitions $catalogScope $catalogFn.Body.EndBlock.Statements
-$catalog = Get-Items $catalogFn.Body.EndBlock.Statements[-1] $catalogScope
-
-# Display names come from the docs' two-column "Package | winget id" tables (README.md for Windows Dev Config's
-# packages, workloads.md for the ones only workloads add). A missing row leaves displayName null; nothing is invented.
-$readmePath = "$EngineDir/README.md"
-$workloadsMd = "$EngineDir/workloads.md"
-$aiMd = "$EngineDir/ai-workloads.md"
-$displayNames = @{}
-foreach ($doc in $readmePath, $workloadsMd) {
-    foreach ($row in Get-MarkdownRows $doc) {
-        if ($row.Count -ne 2 -or $row[1] -notmatch '^`[^`\s]+`(\s+or\s+`[^`\s]+`)*$') { continue }
-        foreach ($m in [regex]::Matches($row[1], '`([^`]+)`')) {
-            if (-not $displayNames.ContainsKey($m.Groups[1].Value)) { $displayNames[$m.Groups[1].Value] = Remove-Markdown $row[0] }
+        $launcherArgs = $l.arguments
+        if ($w.kind -eq 'devconfig') {
+            $id = if ($launcherArgs.Contains('Workload')) { $launcherArgs.Workload } else { 'devconfig' }
+            if ($id -ne $w.id) { $problems.Add("$label runs workload $id, not $($w.id)") }
+            if ($launcherArgs.Contains('Scenario')) { $problems.Add("$label passes -Scenario to a Windows Dev Config workload") }
+            $action = if ($launcherArgs.Contains('Action')) { $launcherArgs.Action } else { $parameters.Action.default }
+            if (@($w.actions) -notcontains $action) { $problems.Add("$label runs -Action $action; $($w.id) supports $(@($w.actions) -join ', ')") }
+        } elseif ($w.kind -eq 'ai-scenario') {
+            if (-not $launcherArgs.Contains('Scenario') -or $launcherArgs.Scenario -ne $w.id) { $problems.Add("$label runs scenario $(if ($launcherArgs.Contains('Scenario')) { $launcherArgs.Scenario } else { '(none)' }), not $($w.id)") }
+            if ($launcherArgs.Contains('Workload') -or $launcherArgs.Contains('Action')) { $problems.Add("$label passes -Workload or -Action to a scenario") }
         }
     }
 }
-function Get-DisplayName([string] $Id) {
-    if ($displayNames.ContainsKey($Id)) { return $displayNames[$Id] }
-    if ($Id -notin $MissingDisplayNames) { $MissingDisplayNames.Add($Id) }
-    return $null
+$launcherFiles = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'src\Workloads') -Recurse -Filter 'setup.ps1' -File |
+        Where-Object { $_.FullName -notlike '*\_common\*' }) + @(Get-ChildItem -LiteralPath $engine -Filter 'setup-*.ps1' -File) + @(Get-Item -LiteralPath (Join-Path $engine 'uninstall.ps1'))
+foreach ($f in $launcherFiles) {
+    $relative = [IO.Path]::GetRelativePath((Join-Path $RepoRoot 'src'), $f.FullName).Replace('\', '/')
+    if (-not $listed.Contains($relative)) { $problems.Add("launcher src/$relative isn't listed by any workload in definitions.json") }
 }
 
-function Get-PackageIds($p) {
-    if ($p.Id -is [Alternatives]) {
-        return , @(for ($i = 0; $i -lt $p.Id.Values.Count; $i++) {
-                [ordered]@{ when = ConvertTo-Condition $p.Id.Condition[$i]; id = $p.Id.Values[$i] }
-            })
-    }
-    return , @([ordered]@{ when = [ordered]@{ default = $true }; id = $p.Id })
+if ($problems.Count -gt 0) {
+    throw "Definitions check failed:`n - $($problems -join "`n - ")"
 }
 
-function Get-CatalogPackage([string] $Name) {
-    $p = $catalog | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Name -eq $Name }
-    if (-not $p) { throw "Package '$Name' isn't in the catalog in $packagesPath." }
-    return $p
+# ---- derived outputs: the pinned digest and the generated docs tables
+function Get-CanonicalSha256([byte[]] $Bytes) {
+    $text = [Text.Encoding]::UTF8.GetString($Bytes).Replace("`r`n", "`n")
+    return ([BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text)))).Replace('-', '').ToLowerInvariant()
 }
+$stale = [System.Collections.Generic.List[string]]::new()
+$writes = [ordered]@{}
 
-function Get-PackageRecord($p) {
-    $ids = Get-PackageIds $p
-    $first = $ids[0].id
-    [ordered]@{
-        name                   = $p.Name
-        id                     = $first
-        ids                    = $ids
-        displayName            = Get-DisplayName $first
-        keepOnUninstall        = [bool]$p['KeepOnUninstall']
-        uninstallOrder         = $p['UninstallOrder']
-        large                  = [bool]$p['Large']
-        additionalUninstallIds = @($p['AdditionalUninstallIds'] | Where-Object { $_ })
-        url                    = Get-SourceUrl $packagesPath $p.__line $p.__endLine
-    }
+$digest = Get-CanonicalSha256 ([IO.File]::ReadAllBytes($definitionsPath))
+$pinText = [IO.File]::ReadAllText($pinPath)
+$newPin = [regex]::Replace($pinText, "(?m)^\`$Script:DevConfigDefinitionsSha256 = '[0-9a-f]{64}'", "`$Script:DevConfigDefinitionsSha256 = '$digest'")
+if ($newPin -notmatch [regex]::Escape($digest)) { throw "steps/_definitions.ps1 has no `$Script:DevConfigDefinitionsSha256 line to update." }
+if ($newPin -cne $pinText) { $stale.Add('src/windows-dev-config/steps/_definitions.ps1 (digest)'); $writes[$pinPath] = $newPin }
+
+function Format-Cell([string] $Text) { return $Text.Replace('|', '\|') }
+function Format-Ids($package) {
+    return (@($package.ids | ForEach-Object { "``$($_.id)``" }) -join ' or ')
 }
-
-$packagesPhase = @{}
-foreach ($action in $actions) {
-    $phase = $phasesByAction[$action] | Where-Object { $_.File -eq 'packages.ps1' }
-    $packagesPhase[$action] = if ($phase) { @($phase.Parameters.Packages) } else { @() }
-}
-$installOrder = $packagesPhase['Full']
-$packages = foreach ($name in $installOrder) {
-    $record = Get-PackageRecord (Get-CatalogPackage $name)
-    $record['partial'] = $name -in $packagesPhase['Partial']
-    $record['full'] = $name -in $packagesPhase['Full']
-    $record['uninstall'] = ($name -in $packagesPhase['Uninstall']) -and -not $record.keepOnUninstall
-    $record
-}
-
-# ---------------------------------------------------------------- phases: tweaks, steps, uninstall steps
-
-$tweaks = [System.Collections.Generic.List[object]]::new()
-$steps = [System.Collections.Generic.List[object]]::new()
-$uninstallSteps = [System.Collections.Generic.List[object]]::new()
-
-function Test-RegistrySetting($v) { $v -is [System.Collections.IDictionary] -and $v.Contains('KeyPath') -and $v.Contains('ValueName') }
-
-function New-TweakRecord($t, [string] $PhaseFile, [string] $Path, [bool] $Partial, [bool] $Full, [bool] $Uninstall, [string] $Kind) {
-    $phaseName = [IO.Path]::GetFileNameWithoutExtension($PhaseFile)
-    [ordered]@{
-        id          = "$phaseName/$($t.Name)"
-        name        = $t.Name
-        phase       = $PhaseFile
-        kind        = $Kind
-        description = $t['Description']
-        keyPath     = $t.KeyPath
-        valueName   = $t.ValueName
-        type        = if ($t.Contains('Type')) { $t.Type } else { 'DWord' }
-        value       = ConvertTo-Plain $t['Value']
-        hasReset    = $t.Contains('ResetValue')
-        resetValue  = ConvertTo-Plain $t['ResetValue']
-        bestEffort  = [bool]$t['BestEffort']
-        partial     = $Partial
-        full        = $Full
-        uninstall   = $Uninstall
-        url         = Get-SourceUrl $Path $t.__line $t.__endLine
-    }
-}
-
-$allPhases = @($fullPhases) + @($phasesByAction['Uninstall'] | Where-Object { $_.File -notin $fullPhases.File })
-foreach ($phase in $allPhases) {
-    $file = $phase.File
-    $path = "$EngineDir/steps/$file"
-    if ($file -eq 'packages.ps1') { continue } # the catalog above; its Settings are handled below
-    $ast = Get-SourceAst $path
-    $fn = Get-Function $ast $phase.Function
-    if (-not $fn) { throw "$file doesn't define $($phase.Function)." }
-    $in = @{}
-    foreach ($action in $actions) { $in[$action] = [bool]($phasesByAction[$action] | Where-Object { $_.File -eq $file }) }
-
-    $result = @{}
-    foreach ($action in $actions) {
-        $scriptScope = Get-ScriptScope $path
-        $scriptScope.Values['devconfigaction'] = $action
-        $fnScope = New-Scope $scriptScope $path
-        Add-Definitions $fnScope $fn.Body.EndBlock.Statements
-        $fnScope.Values['tweaks'] = @(); $fnScope.Values['steps'] = @()
-        $null = Invoke-ActionLogic $fn.Body.EndBlock.Statements $fnScope @('tweaks', 'steps')
-        $result[$action] = @{ Tweaks = @($fnScope.Values['tweaks']); Steps = @($fnScope.Values['steps']) }
-        # Every entry of a tracked list must be a record we understand; anything else would silently drop an item.
-        foreach ($t in $result[$action].Tweaks) {
-            if (-not (Test-RegistrySetting $t)) { $Unparsed.Add("${path}: $action tweak isn't a registry setting table ($(if ($t -is [Unknown]) { $t.Text } else { $t }))") }
-        }
-        foreach ($s in $result[$action].Steps) {
-            if ($s -isnot [System.Collections.IDictionary] -or $s['Kind'] -notin 'step', 'registry') { $Unparsed.Add("${path}: $action step isn't a New-DevConfigStep or New-DevConfigRegistryStep call ($(if ($s -is [Unknown]) { $s.Text } else { $s }))") }
-        }
-    }
-
-    # Phase tables: $tweaks inside the phase function (registry-*.ps1, edge.ps1).
-    $allTweaks = @($result['Full'].Tweaks + $result['Uninstall'].Tweaks | Where-Object { Test-RegistrySetting $_ } | Sort-Object { $_.__line } -Unique)
-    $tableNames = @{}
-    foreach ($t in $allTweaks) {
-        if ($tableNames.ContainsKey($t.Name)) { continue }
-        $tableNames[$t.Name] = $true
-        $tweaks.Add((New-TweakRecord $t $file $path `
-                    ($in.Partial -and ($result['Partial'].Tweaks | Where-Object { $_.Name -eq $t.Name })) `
-                    ($in.Full -and ($result['Full'].Tweaks | Where-Object { $_.Name -eq $t.Name })) `
-                    ($in.Uninstall -and ($result['Uninstall'].Tweaks | Where-Object { $_.Name -eq $t.Name })) 'table'))
-    }
-
-    # Script-level setting tables ($Script:DevConfigThemeSettings, $Script:DevConfigWslFirstRunSetting): applied by
-    # the phase's own steps whenever the phase runs, and reset on Uninstall when the uninstall steps reset them.
-    # Only definitions that contain a hashtable can hold one; they're read in source order.
-    $scriptScope = Get-ScriptScope $path
-    $settingDefs = @($scriptScope.Defs.Keys | Where-Object { $scriptScope.Defs[$_].Find({ param($a) $a -is [HashtableAst] }, $true) } |
-            Sort-Object { $scriptScope.Defs[$_].Extent.StartOffset })
-    foreach ($name in $settingDefs) {
-        $value = (Find-Variable $scriptScope $name).Value
-        foreach ($t in @($value | Where-Object { Test-RegistrySetting $_ })) {
-            if ($tableNames.ContainsKey($t.Name)) { continue }
-            $tableNames[$t.Name] = $true
-            $resetsIt = [bool]($result['Uninstall'].Steps | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['Kind'] -eq 'registry' -and $_.Setting.Name -eq $t.Name })
-            $tweaks.Add((New-TweakRecord $t $file $path $in.Partial $in.Full ($in.Uninstall -and $resetsIt) 'script'))
-        }
-    }
-
-    # Setup steps (not registry steps, which are the tweaks above).
-    $seen = @{}
-    foreach ($s in @($result['Full'].Steps + $result['Partial'].Steps | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['Kind'] -eq 'step' })) {
-        if ($seen.ContainsKey($s.Name)) { continue }
-        $seen[$s.Name] = $true
-        $steps.Add([ordered]@{
-                id          = "$([IO.Path]::GetFileNameWithoutExtension($file))/$($s.Name)"
-                name        = $s.Name
-                phase       = $file
-                description = $s.Description
-                bestEffort  = $s.BestEffort
-                partial     = $in.Partial -and [bool]($result['Partial'].Steps | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['Kind'] -eq 'step' -and $_.Name -eq $s.Name })
-                full        = $in.Full -and [bool]($result['Full'].Steps | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['Kind'] -eq 'step' -and $_.Name -eq $s.Name })
-                url         = Get-SourceUrl $path $s.__line $s.__endLine
-            })
-    }
-
-    # Uninstall-only steps: cleanup steps, and registry resets of settings that setup never lists as tweaks.
-    if ($in.Uninstall) {
-        foreach ($s in $result['Uninstall'].Steps) {
-            if ($s -isnot [System.Collections.IDictionary]) { continue }
-            if ($s['Kind'] -eq 'step') {
-                $uninstallSteps.Add([ordered]@{ id = "$([IO.Path]::GetFileNameWithoutExtension($file))/$($s.Name)"; name = $s.Name; phase = $file; description = $s.Description; url = Get-SourceUrl $path $s.__line $s.__endLine })
-            } elseif ($s['Kind'] -eq 'registry' -and -not $tableNames.ContainsKey($s.Setting.Name)) {
-                $t = $s.Setting
-                $what = if ($t.Contains('ResetValue')) { "Set $($t.ValueName) to $($t.ResetValue)" } else { "Remove $($t.ValueName)" }
-                $uninstallSteps.Add([ordered]@{ id = "$([IO.Path]::GetFileNameWithoutExtension($file))/$($t.Name)"; name = $t.Name; phase = $file; description = $what; keyPath = $t.KeyPath; valueName = $t.ValueName; resetValue = ConvertTo-Plain $t['ResetValue']; url = Get-SourceUrl $path $t.__line $t.__endLine })
-            }
-        }
-    }
-}
-
-# Registry settings that ship with a package (PowerToys' always-on-top notifications).
-foreach ($p in $catalog | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['Settings'] }) {
-    foreach ($t in @($p.Settings)) {
-        if (-not (Test-RegistrySetting $t)) { $Unparsed.Add("${packagesPath}: $($p.Name) Settings entry isn't a registry setting table"); continue }
-        $tweaks.Add((New-TweakRecord $t 'packages.ps1' $packagesPath ($p.Name -in $packagesPhase['Partial']) ($p.Name -in $packagesPhase['Full']) ($p.Name -in $packagesPhase['Uninstall']) 'package'))
-        $tweaks[-1]['package'] = $p.Name
-    }
-}
-
-# ---------------------------------------------------------------- bootstrap and commands
-
-$signedBootstrap = "$EngineDir/bootstrap.ps1"
-$bootstrapUrl = "https://raw.githubusercontent.com/$Repo/$CommitPlaceholder/$signedBootstrap"
-
-# The signed bootstrap's parameters, with their ValidateSet values and patterns, so a consumer only builds
-# commands this bootstrap accepts.
-$bootstrapAst = Get-SourceAst $signedBootstrap
-$bootstrapParameters = [ordered]@{}
-foreach ($p in $bootstrapAst.ParamBlock.Parameters) {
-    $set = $p.Attributes | Where-Object { $_ -is [AttributeAst] -and $_.TypeName.Name -eq 'ValidateSet' } | Select-Object -First 1
-    $pattern = $p.Attributes | Where-Object { $_ -is [AttributeAst] -and $_.TypeName.Name -eq 'ValidatePattern' } | Select-Object -First 1
-    $bootstrapParameters[$p.Name.VariablePath.UserPath] = [ordered]@{
-        type    = $p.StaticType.Name
-        default = if ($p.DefaultValue) { [string](Get-Value $p.DefaultValue (New-Scope $null $signedBootstrap)) } else { $null }
-        values  = if ($set) { @($set.PositionalArguments | ForEach-Object { $_.Value }) } else { $null }
-        pattern = if ($pattern) { [string]$pattern.PositionalArguments[0].Value } else { $null }
-    }
-}
-
-# The signed web wrappers: which bootstrap arguments they pass (-Action, -Workload, -Scenario, -AiRuntime).
-# -Ref is left out: it pins the release payload, and a consumer passes its own commit instead.
-function Get-WrapperInfo([string] $Path) {
-    $ast = Get-SourceAst $Path
-    $call = $ast.Find({ param($a) $a -is [CommandAst] -and $a.CommandElements[0].Extent.Text -like '(*Create($bootstrap))' }, $true)
-    if (-not $call) { throw "$Path doesn't call the downloaded bootstrap." }
-    $arguments = [ordered]@{}
-    $p = Get-CommandParameters $call
-    foreach ($k in $p.Keys) {
-        if ($k -eq 'Ref') { continue }
-        $arguments[$k] = if ($p[$k] -is [bool]) { $true } else {
-            $v = Get-Value $p[$k] (New-Scope $null $Path)
-            if ($v -is [Unknown]) { $Unparsed.Add("${Path}: -$k argument isn't a literal ($($v.Text))") }
-            [string]$v
-        }
-    }
-    [ordered]@{ path = $Path; arguments = $arguments; url = Get-SourceUrl $Path }
-}
-
-$readme = Get-SourceText $readmePath
-$oneLiners = [ordered]@{}
-foreach ($m in [regex]::Matches($readme, '(?ms)^###\s+(?<head>[^\n]+)\s*```powershell\s*(?<cmd>irm https://aka\.ms/devconfig/[^\n]+)')) {
-    $head = $m.Groups['head'].Value.Trim()
-    if (-not $oneLiners.Contains($head)) { $oneLiners[$head] = $m.Groups['cmd'].Value.Trim() }
-}
-$wrapperFiles = @{ Partial = "$EngineDir/setup-standard.ps1"; Full = "$EngineDir/setup-full.ps1"; Uninstall = "$EngineDir/uninstall.ps1" }
-$commands = [ordered]@{}
-foreach ($action in $actions) {
-    $wrapper = Get-WrapperInfo $wrapperFiles[$action]
-    if ($wrapper.arguments['Action'] -ne $action) { throw "$($wrapperFiles[$action]) passes -Action $($wrapper.arguments['Action']), not $action." }
-    $heading = switch ($action) { 'Partial' { 'Standard experience' } 'Full' { 'Full experience' } 'Uninstall' { @($oneLiners.Keys | Where-Object { $_ -like 'Uninstall*' })[0] } }
-    if (-not $heading -or -not $oneLiners.Contains($heading)) { throw "$readmePath has no one-liner under a '$heading' heading for $action." }
-    $commands[$action] = [ordered]@{
-        arguments  = $wrapper.arguments
-        oneLiner   = $oneLiners[$heading]
-        wrapperUrl = $wrapper.url
-    }
-}
-
-# ---------------------------------------------------------------- workloads
-
-$workloadIds = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot $WorkloadsDir) -Directory |
-        ForEach-Object { $_.Name } | Where-Object { $_ -notlike '_*' } | Sort-Object -Culture ([cultureinfo]::InvariantCulture))
-$aiCatalog = Import-PowerShellDataFile -LiteralPath (Join-Path $RepoRoot "$WorkloadsDir/_common/ai-catalog.psd1")
-
-$rows = @{}
-foreach ($row in @(Get-MarkdownRows $workloadsMd) + @(Get-MarkdownRows $aiMd)) {
-    if ($row.Count -lt 3) { continue }
-    $run = $row[-1]
-    $id = if ($run -match 'aka\.ms/devconfig/([a-z0-9.\-]+)/setup\.ps1') { $Matches[1] } elseif ($run -match 'Workloads\\([a-z0-9.\-]+)\\configuration\.winget') { $Matches[1] } else { $null }
-    if ($id -and -not $rows.ContainsKey($id)) { $rows[$id] = @{ Title = Remove-Markdown $row[0]; Installs = Remove-Markdown $row[1]; Run = Remove-Markdown $run; Order = $rows.Count } }
-}
-# "Local AI + Ollama" and friends are runtime choices of local-ai.
-$localAiRuntimes = @(foreach ($row in Get-MarkdownRows $aiMd) {
-        if ($row.Count -ge 3 -and $row[-1] -match 'aka\.ms/devconfig/local-ai/([a-z0-9.\-]+)/setup\.ps1') {
-            $info = Get-WrapperInfo "$WorkloadsDir/local-ai/$($Matches[1])/setup.ps1"
-            [ordered]@{ id = $Matches[1]; title = Remove-Markdown $row[0]; installs = Remove-Markdown $row[1]; oneLiner = Remove-Markdown $row[-1]; arguments = $info.arguments }
-        }
+$packageByName = @{}
+foreach ($p in $d.packages) { $packageByName[$p.name] = $p }
+function Get-WorkloadPackages($w) { @($w.phases | Where-Object { $_.Contains('packages') } | ForEach-Object { $_.packages }) }
+$devconfig = $d.workloads | Where-Object { $_.id -eq 'devconfig' }
+$devconfigPackages = @(Get-WorkloadPackages $devconfig)
+$engineWorkloads = @($d.workloads | Where-Object { $_.kind -eq 'devconfig' -and $_.id -ne 'devconfig' })
+$workloadOnly = @($d.packages | Where-Object {
+        $name = $_.name
+        $devconfigPackages -notcontains $name -and @($engineWorkloads | Where-Object { (Get-WorkloadPackages $_) -contains $name }).Count -gt 0
     })
-
-# The AI support matrix (ai-catalog.psd1 CapabilityMatrix): which workload runs on which architecture and silicon, with
-# the explicit "upstream-unavailable" rows.
-$aiMatrix = @($aiCatalog.CapabilityMatrix | ForEach-Object {
-        [ordered]@{
-            id            = $_.Id
-            workload      = $_.Workload
-            architecture  = $_.Architecture
-            vendor        = $_.Vendor
-            deviceFamily  = $_.DeviceFamily
-            backend       = $_.Backend
-            status        = $_.Status
-            unavailable   = $_.Status -eq 'upstream-unavailable'
-            blocker       = $_['Blocker']
-            prerequisites = $_['Prerequisites']
-            maturity      = $_['Maturity']
-        }
-    })
-
-# In the order the docs list them (workloads.md, then ai-workloads.md); folders the docs don't list go last.
-$workloadIds = @($workloadIds | Sort-Object { if ($rows.ContainsKey($_)) { $rows[$_].Order } else { 1000 } }, { $_ })
-$workloads = foreach ($id in $workloadIds) {
-    $enginePath = "$EngineDir/workloads/$id.ps1"
-    $wrapperPath = "$WorkloadsDir/$id/setup.ps1"
-    $configPath = "$WorkloadsDir/$id/configuration.winget"
-    $doc = if ($rows.ContainsKey($id)) { $rows[$id] } else { @{ Title = $null; Installs = $null; Run = $null } }
-    $record = [ordered]@{ id = $id; name = $null; title = $doc.Title; group = 'developer'; kind = $null; description = $null; installs = $doc.Installs }
-
-    if (Test-SourcePath $enginePath) {
-        # Workload definitions are data plus, at most, a registry or architecture read used inside an `if` or
-        # `switch`. Those become alternatives; the reads never run.
-        $ast = Get-SourceAst $enginePath
-        $scope = Get-ScriptScope $enginePath
-        $scope.Values['action'] = 'Full'
-        $null = Invoke-ActionLogic $ast.EndBlock.Statements $scope @('phases')
-        $defStatement = @($ast.EndBlock.Statements | Where-Object { Test-HashtableOutput $_ })[-1]
-        $def = Get-Value $defStatement $scope
-        $record.kind = 'engine'
-        $record.name = $def.Name
-        $record.synopsis = (Get-Synopsis $enginePath) -replace '^[^:]+:\s*', ''
-        $record.description = if ($doc.Installs) { $doc.Installs } else { $record.synopsis }
-        $record.actions = @($def.Actions)
-        $record.setupNote = $def['SetupNote']
-        $record.notes = @($def['Notes'] | Where-Object { $_ })
-        $record.uninstallWarning = $def['UninstallWarning']
-        $os = $def['MinimumOSVersion']
-        $record.minimumOSVersion = Get-FirstValue $os
-        $record.minimumOSVersionRule = ConvertTo-Plain $os
-        $record.phases = @($def.Phases | ForEach-Object { $_.Title })
-        $record.packages = @($def.Phases | Where-Object { $_['Parameters'] -and $_.Parameters['Packages'] } | ForEach-Object { $_.Parameters.Packages } | ForEach-Object {
-                $r = Get-PackageRecord (Get-CatalogPackage $_); [ordered]@{ name = $r.name; id = $r.id; ids = $r.ids; displayName = $r.displayName } })
-        $record.components = @(foreach ($ph in $def.Phases | Where-Object { $_['Parameters'] -and $_.Parameters['Components'] }) { foreach ($component in $ph.Parameters.Components) { ConvertTo-Plain $component } })
-        $record.url = Get-SourceUrl $enginePath
-    } elseif (Test-SourcePath $configPath) {
-        $record.kind = 'winget-configure'
-        $record.name = $doc.Title
-        $record.description = $doc.Installs
-        $record.actions = @('Full')
-        # The resources a winget configuration applies (WinGet packages carry an id).
-        $resources = @(); $current = $null
-        foreach ($line in (Get-SourceText $configPath) -split "`n") {
-            if ($line -match '^\s*-\s+name:\s*(\S+)') { $current = [ordered]@{ name = $Matches[1]; type = $null; id = $null; description = $null }; $resources += $current; continue }
-            if ($current -and $line -match '^\s+type:\s*(\S+)') { $current.type = $Matches[1] }
-            elseif ($current -and $line -match '^\s+id:\s*(\S+)') { $current.id = $Matches[1] }
-            elseif ($current -and $line -match '^\s+description:\s*(.+)$') { $current.description = $Matches[1].Trim() }
-        }
-        $record.resources = $resources
-        $record.packages = @($resources | Where-Object { $_.type -eq 'Microsoft.WinGet/Package' } | ForEach-Object {
-                [ordered]@{ name = $_.name; id = $_.id; ids = @([ordered]@{ when = ''; id = $_.id }); displayName = Get-DisplayName $_.id } })
-        $record.url = Get-SourceUrl $configPath
-    } elseif (Test-SourcePath $wrapperPath) {
-        $record.kind = 'ai-scenario'
-        $record.group = 'ai'
-        $record.name = $doc.Title
-        $record.description = $doc.Installs
-        $record.synopsis = Get-Synopsis "$WorkloadsDir/$id/install.ps1"
-        $record.actions = @('Full')
-        if ($id -eq 'local-ai') { $record.runtimes = $localAiRuntimes }
-        $record.url = Get-SourceUrl "$WorkloadsDir/$id/install.ps1"
-    } else {
-        throw "$WorkloadsDir/$id has no workload definition ($enginePath), configuration.winget, or setup.ps1."
+function Get-PackageTable($packages) {
+    @('| Package | winget id |', '| --- | --- |') + @($packages | ForEach-Object {
+            $name = if ($_.Contains('displayName') -and $_.displayName) { $_.displayName } else { $_.name }
+            "| $(Format-Cell $name) | $(Format-Ids $_) |"
+        })
+}
+function Get-RunTable($rows) {
+    @('| Workload | What you get | Run |', '| --- | --- | --- |') + @($rows | ForEach-Object {
+            "| $(Format-Cell $_.title) | $(Format-Cell $_.description) | ``$(Format-Cell $_.launchers[0].oneLiner)`` |"
+        })
+}
+$localAi = $d.workloads | Where-Object { $_.id -eq 'local-ai' }
+$tables = @{
+    'packages'          = Get-PackageTable @($devconfigPackages | ForEach-Object { $packageByName[$_] })
+    'workloads'         = @('| Workload | Installs | Run |', '| --- | --- | --- |') + @($engineWorkloads | ForEach-Object {
+            "| $(Format-Cell $_.title) | $(Format-Cell $_.description) | ``$(Format-Cell $_.launchers[0].oneLiner)`` |"
+        })
+    'workload-packages' = Get-PackageTable $workloadOnly
+    'ai-quick-start'    = Get-RunTable (@($localAi) + @($localAi.runtimes))
+    'ai-workloads'      = Get-RunTable @($d.workloads | Where-Object { $_.kind -eq 'ai-scenario' -and $_.id -ne 'local-ai' })
+}
+$docs = @{ 'README.md' = @('packages'); 'workloads.md' = @('workloads', 'workload-packages'); 'ai-workloads.md' = @('ai-quick-start', 'ai-workloads') }
+foreach ($doc in $docs.Keys) {
+    $path = Join-Path $engine $doc
+    $original = [IO.File]::ReadAllText($path)
+    $content = $original
+    foreach ($name in $docs[$doc]) {
+        $pattern = "(?s)(<!-- generated from definitions.json: $name -->\r?\n).*?(\r?\n<!-- end generated -->)"
+        if ($content -notmatch $pattern) { throw "src/windows-dev-config/$doc has no generated '$name' table markers." }
+        $nl = if ($content.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $content = [regex]::Replace($content, $pattern, { param($m) $m.Groups[1].Value + ($tables[$name] -join $nl) + $m.Groups[2].Value })
     }
-
-    if (-not $record.name) { $record.name = $id }
-    if (-not $record.title) { $record.title = $record.name }
-    if ($record.kind -eq 'winget-configure') {
-        $record.oneLiner = $null
-        $record.command = "winget configure -f .\$WorkloadsDir\$id\configuration.winget --accept-configuration-agreements --disable-interactivity"
-        $record.commandNote = "Run from the root of a clone of $Repo. This workload has no one-liner yet."
-    } else {
-        $wrapper = Get-WrapperInfo $wrapperPath
-        $record.oneLiner = if ($doc.Run -like 'irm *') { $doc.Run } else { $null }
-        $record.arguments = $wrapper.arguments
-        $record.wrapperUrl = $wrapper.url
-    }
-    $record
+    if ($content -cne $original) { $stale.Add("src/windows-dev-config/$doc (generated tables)"); $writes[$path] = $content }
 }
 
-# Every argument a wrapper passes must be one the signed bootstrap accepts, so a consumer can trust them.
-function Assert-BootstrapArguments($Arguments, [string] $Label) {
-    foreach ($name in $Arguments.Keys) {
-        $param = $bootstrapParameters[$name]
-        $value = $Arguments[$name]
-        if (-not $param) { $Unparsed.Add("${Label}: -$name isn't a bootstrap.ps1 parameter"); continue }
-        if ($param.type -eq 'SwitchParameter') {
-            if ($value -isnot [bool]) { $Unparsed.Add("${Label}: -$name is a switch but is passed '$value'") }
-            continue
-        }
-        if ($param.values -and $value -notin $param.values) { $Unparsed.Add("${Label}: -$name '$value' isn't in bootstrap.ps1's ValidateSet") }
-        if ($param.pattern -and $value -notmatch $param.pattern) { $Unparsed.Add("${Label}: -$name '$value' doesn't match bootstrap.ps1's ValidatePattern") }
-    }
-    # The combinations bootstrap.ps1 rejects before it does anything, with its defaults for omitted arguments.
-    # Keep in step with the -Scenario checks near the top of bootstrap.ps1's body.
-    $get = { param($n) if ($Arguments.Contains($n)) { $Arguments[$n] } else { $bootstrapParameters[$n].default } }
-    $scenario = & $get 'Scenario'
-    $scenarioOptions = @('AiBackend', 'AiRuntime', 'RequireTriton', 'PlanOnly', 'ReportRoot') | Where-Object { $Arguments.Contains($_) }
-    $rejected = @(
-        if (-not $scenario -and $scenarioOptions) { "-$($scenarioOptions -join '/-') require -Scenario" }
-        if ($scenario -and $Arguments.Contains('Action')) { '-Action cannot be combined with -Scenario' }
-        if ($scenario -and ([string](& $get 'Workload')).ToLowerInvariant() -ne 'devconfig') { '-Workload cannot be combined with -Scenario' }
-        if ($scenario -and $scenario -ne 'local-ai' -and (& $get 'AiRuntime') -ne 'None') { '-AiRuntime requires -Scenario local-ai' }
-        if ($scenario -and $scenario -notin 'local-ai', 'pytorch' -and ((& $get 'AiBackend') -ne 'Auto' -or $Arguments['RequireTriton'])) { '-AiBackend and -RequireTriton require -Scenario local-ai or pytorch' }
-    )
-    foreach ($r in $rejected) { $Unparsed.Add("${Label}: bootstrap.ps1 rejects this combination: $r") }
-}
-foreach ($action in $actions) { Assert-BootstrapArguments $commands[$action].arguments "commands.$action" }
-foreach ($w in $workloads) {
-    if ($w.Contains('arguments')) { Assert-BootstrapArguments $w.arguments "workloads.$($w.id)" }
-    if ($w.Contains('runtimes')) { foreach ($r in $w.runtimes) { Assert-BootstrapArguments $r.arguments "workloads.$($w.id).runtimes.$($r.id)" } }
-}
-
-# ---------------------------------------------------------------- assemble, validate, write
-
-$phaseRecords = foreach ($p in $allPhases) {
-    $partial = $phasesByAction['Partial'] | Where-Object { $_.File -eq $p.File }
-    [ordered]@{
-        file             = $p.File
-        title            = $p.Title
-        titleWhenPartial = if ($partial -and $partial.Title -ne $p.Title) { $partial.Title } else { $null }
-        partial          = [bool]$partial
-        full             = [bool]($phasesByAction['Full'] | Where-Object { $_.File -eq $p.File })
-        uninstall        = [bool]($phasesByAction['Uninstall'] | Where-Object { $_.File -eq $p.File })
-        url              = Get-SourceUrl "$EngineDir/steps/$($p.File)"
-    }
-}
-
-$output = [ordered]@{
-    '$comment'     = "Generated by $Generator from the signed scripts at this commit. Do not edit by hand. Replace $CommitPlaceholder in URLs with the commit this file was read from."
-    schemaVersion  = $SchemaVersion
-    bootstrap      = [ordered]@{ url = $bootstrapUrl; parameters = $bootstrapParameters }
-    source         = [ordered]@{
-        repo              = $Repo
-        tree              = 'signed'
-        root              = $EngineDir
-        generator         = $Generator
-        commitPlaceholder = $CommitPlaceholder
-    }
-    devconfig      = [ordered]@{
-        name             = $definition.Name
-        setupNote        = $definition['SetupNote']
-        uninstallWarning = $definition['UninstallWarning']
-        notes            = @($definition['Notes'])
-        url              = Get-SourceUrl $devconfigPath
-    }
-    actions        = [ordered]@{
-        Partial   = @($phasesByAction['Partial'].File)
-        Full      = @($phasesByAction['Full'].File)
-        Uninstall = @($phasesByAction['Uninstall'].File)
-    }
-    phases         = @($phaseRecords)
-    tweaks         = @($tweaks)
-    steps          = @($steps)
-    uninstallSteps = @($uninstallSteps)
-    packages       = @($packages)
-    uninstallRule  = 'Packages are removed in UninstallOrder unless KeepOnUninstall; their registry settings are reset first (README: Customizing it).'
-    commands       = $commands
-    workloads      = @($workloads)
-    aiMatrix       = $aiMatrix
-    aiMatrixUrl    = Get-SourceUrl "$WorkloadsDir/_common/ai-catalog.psd1"
-    links          = [ordered]@{
-        readme      = Get-SourceUrl $readmePath
-        workloads   = Get-SourceUrl $workloadsMd
-        aiWorkloads = Get-SourceUrl $aiMd
-    }
-}
-
-$plain = ConvertTo-Plain $output
-if ($Unparsed.Count -gt 0) {
-    throw "Catalog generation failed; these can't be read as data:`n  $(($Unparsed | Select-Object -Unique) -join "`n  ")"
-}
-$json = ($plain | ConvertTo-Json -Depth 32).Replace("`r`n", "`n") + "`n"
-
-function Assert-CatalogSchema([string] $Json, [string] $Label) {
-    $schemaErrors = $null
-    $valid = Test-Json -Json $Json -SchemaFile $SchemaPath -ErrorAction SilentlyContinue -ErrorVariable schemaErrors
-    if (-not $valid) {
-        throw "$Label doesn't match $SchemaPath`:`n  $((@($schemaErrors) | ForEach-Object { $_.Exception.Message } | Select-Object -First 10) -join "`n  ")"
-    }
-}
-Assert-CatalogSchema $json 'The generated catalog'
-
-if ($MissingDisplayNames.Count -gt 0) {
-    Write-Warning "displayName is null for winget ids no docs table lists: $($MissingDisplayNames -join ', '). Add them to the 'Package | winget id' table in src/$readmePath or src/$workloadsMd; the catalog picks them up once the signed copy ships."
-}
-# sha256sum format, so `sha256sum -c` works on a download of both files. Hashes the LF bytes raw.githubusercontent.com serves.
-$ShaFile = "$OutFile.sha256"
-$jsonBytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
-$shaText = "$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($jsonBytes)).ToLowerInvariant())  $(Split-Path -Leaf $OutFile)`n"
-$summary = "$(@($packages).Count) packages, $($tweaks.Count) tweaks, $($steps.Count) steps, $($uninstallSteps.Count) uninstall steps, $(@($workloads).Count) workloads, $($aiMatrix.Count) AI matrix rows"
-
+$summary = "$(@($d.packages).Count) packages, $(@($d.phases).Count) phases, $(@($d.workloads).Count) workloads, schemaVersion $($d.schemaVersion)"
 if ($Check) {
-    if (-not (Test-Path -LiteralPath $OutFile -PathType Leaf)) { throw "$OutFile doesn't exist. Run: pwsh -NoProfile -File $Generator" }
-    $committed = [IO.File]::ReadAllText($OutFile).Replace("`r`n", "`n")
-    Assert-CatalogSchema $committed $OutFile
-    if ($committed -cne $json) {
-        $expected = $json -split "`n"; $actual = $committed -split "`n"
-        $line = 0
-        while ($line -lt [Math]::Min($expected.Count, $actual.Count) -and $expected[$line] -ceq $actual[$line]) { $line++ }
-        $from = [Math]::Max(0, $line - 2)
-        $show = { param($lines) ($lines[$from..([Math]::Min($lines.Count - 1, $line + 2))] | ForEach-Object { "    $_" }) -join "`n" }
-        throw "$OutFile is out of date with the signed scripts (first difference at line $($line + 1)). Run: pwsh -NoProfile -File $Generator`n  committed:`n$(& $show $actual)`n  generated:`n$(& $show $expected)"
+    if ($stale.Count -gt 0) {
+        throw "Definitions outputs are out of date: $($stale -join ', '). Run: pwsh -NoProfile -File src/tools/generate-catalog.ps1"
     }
-    $committedSha = if (Test-Path -LiteralPath $ShaFile -PathType Leaf) { [IO.File]::ReadAllText($ShaFile).Replace("`r`n", "`n") }
-    if ($committedSha -cne $shaText) { throw "$ShaFile is missing or doesn't match the catalog. Run: pwsh -NoProfile -File $Generator" }
-    Write-Host "CATALOG_OK: $OutFile matches the signed scripts ($summary)"
-} else {
-    $dir = Split-Path -Parent $OutFile
-    if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir }
-    [IO.File]::WriteAllBytes($OutFile, $jsonBytes)
-    [IO.File]::WriteAllText($ShaFile, $shaText, [Text.UTF8Encoding]::new($false))
-    Write-Host "Wrote $OutFile and $(Split-Path -Leaf $ShaFile) ($summary)"
+    Write-Host "DEFINITIONS_OK: $summary"
+    return
 }
+foreach ($path in $writes.Keys) { [IO.File]::WriteAllText($path, $writes[$path]) }
+Write-Host "Checked definitions.json ($summary); updated $(if ($stale.Count) { $stale -join ', ' } else { 'nothing' })."

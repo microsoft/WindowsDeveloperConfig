@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 
 $sourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\windows-dev-config')).Path
 $stepsDir = Join-Path $sourceRoot 'steps'
-foreach ($helper in @('_console', '_step-runner', '_elevation', '_reboot-resume', '_registry', '_environment', '_retry', '_pwsh-bootstrap')) {
+foreach ($helper in @('_console', '_step-runner', '_elevation', '_reboot-resume', '_registry', '_environment', '_retry', '_pwsh-bootstrap', '_definitions', '_workload')) {
     . (Join-Path $stepsDir "$helper.ps1")
 }
 . (Join-Path $stepsDir 'wsl.ps1')
@@ -467,9 +467,9 @@ Check 'Relaunches carry -RestartWhenNeeded and -NoRestart only when they were pa
 # Uninstall never waits for a restart, so its phase order is free.
 Check 'In every workload, phases that can wait for a restart run last' {
     $restartPhases = 0
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'workloads') -Filter '*.ps1') {
-        foreach ($action in @((& $file.FullName -Action Full)['Actions'] | Where-Object { $_ -ne 'Uninstall' })) {
-            $definition = & $file.FullName -Action $action
+    foreach ($workload in @((Get-DevConfigDefinitions)['workloads'] | Where-Object { $_['kind'] -eq 'devconfig' })) {
+        foreach ($action in @($workload['actions'] | Where-Object { $_ -ne 'Uninstall' })) {
+            $definition = Get-DevConfigWorkload -Workload $workload['id'] -Action $action
             $seenRestartPhase = $false
             foreach ($phase in @($definition['Phases'])) {
                 $waits = [IO.File]::ReadAllText((Join-Path $stepsDir $phase['File'])) -match 'Set-DevConfigStepRestartPending'
@@ -477,7 +477,7 @@ Check 'In every workload, phases that can wait for a restart run last' {
                     $seenRestartPhase = $true
                     $restartPhases++
                 } else {
-                    Assert (-not $seenRestartPhase) "$($file.BaseName) -Action ${action}: '$($phase['Title'])' runs after a phase that can wait for a restart."
+                    Assert (-not $seenRestartPhase) "$($workload['id']) -Action ${action}: '$($phase['Title'])' runs after a phase that can wait for a restart."
                 }
             }
         }
@@ -568,10 +568,15 @@ Check 'A resumed run without evidence of a restart exits by itself at once, with
     $copy = New-TestDirectory
     try {
         Copy-Item -Path (Join-Path $sourceRoot '*') -Destination $copy -Recurse
-        Set-Content -LiteralPath (Join-Path $copy 'workloads\gatetest.ps1') -Value @'
-param([string] $Action = 'Full')
-@{ Name = 'Gate test'; Actions = @('Full'); Phases = @(@{ File = 'noop.ps1'; Function = 'Invoke-NoopPhase'; Title = 'No-op' }) }
-'@
+        # The copy's definitions gain a workload whose only phase does nothing, pinned like the real file.
+        $definitionsCopy = Join-Path $copy 'definitions.json'
+        $definitions = [IO.File]::ReadAllText($definitionsCopy) | ConvertFrom-Json
+        $definitions.phases += [pscustomobject]@{ id = 'noop'; file = 'noop.ps1'; function = 'Invoke-NoopPhase'; items = @() }
+        $definitions.workloads += [pscustomobject]@{ id = 'gatetest'; kind = 'devconfig'; name = 'Gate test'; actions = @('Full'); phases = @([pscustomobject]@{ phase = 'noop'; title = 'No-op' }) }
+        [IO.File]::WriteAllText($definitionsCopy, ($definitions | ConvertTo-Json -Depth 32))
+        $pinCopy = Join-Path $copy 'steps\_definitions.ps1'
+        $digest = Get-DevConfigCanonicalSha256 -Bytes ([IO.File]::ReadAllBytes($definitionsCopy))
+        [IO.File]::WriteAllText($pinCopy, ([IO.File]::ReadAllText($pinCopy) -replace "DevConfigDefinitionsSha256 = '[0-9a-f]{64}'", "DevConfigDefinitionsSha256 = '$digest'"))
         Set-Content -LiteralPath (Join-Path $copy 'steps\noop.ps1') -Value 'function Invoke-NoopPhase { }'
         # _workload.ps1 loads last, so these replace the real commands that follow the check. If the check regresses,
         # the child stops here instead of elevating, installing PowerShell 7, or starting setup.

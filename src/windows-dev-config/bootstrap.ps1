@@ -17,7 +17,7 @@
 
       & ([scriptblock]::Create((irm <url>))) -Ref 'v1.2.3'
 
-  To apply one workload from workloads\ instead of the full Windows Dev Config setup:
+  To apply one workload from definitions.json instead of the full Windows Dev Config setup:
 
       & ([scriptblock]::Create((irm <url>))) -Workload winui
 
@@ -547,16 +547,35 @@ function Invoke-CalmOsBootstrap {
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         # The elevated window closes on errors, so a ref without the workload is reported here, before UAC.
         if (-not $Scenario -and $Workload -ne 'devconfig') {
+            # Refs with definitions.json list their workloads there; older refs have one file per workload.
+            $found = $null
             try {
-                $null = Invoke-DevConfigWebRequest -Parameters @{
-                    Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/workloads/$Workload.ps1"
-                    Method = 'Head'; TimeoutSec = 60
-                }
+                $definitionsText = (Invoke-DevConfigWebRequest -Parameters @{
+                        Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/definitions.json"; TimeoutSec = 60
+                    }).Content
+                $found = @((ConvertFrom-Json -InputObject $definitionsText).workloads | Where-Object { $_.kind -eq 'devconfig' -and $_.id -eq $Workload }).Count -gt 0
             } catch {
                 $failure = $_
                 $status = $null
                 try { $status = [int]$failure.Exception.Response.StatusCode } catch { }
                 if ($status -ne 404) { throw $failure }
+            }
+            if ($null -eq $found) {
+                try {
+                    $null = Invoke-DevConfigWebRequest -Parameters @{
+                        Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/workloads/$Workload.ps1"
+                        Method = 'Head'; TimeoutSec = 60
+                    }
+                    $found = $true
+                } catch {
+                    $failure = $_
+                    $status = $null
+                    try { $status = [int]$failure.Exception.Response.StatusCode } catch { }
+                    if ($status -ne 404) { throw $failure }
+                    $found = $false
+                }
+            }
+            if (-not $found) {
                 throw "'$refName' doesn't contain the '$Workload' workload under $flow. Check the workload name, or pick a newer -Ref."
             }
         }
@@ -664,9 +683,15 @@ function Invoke-CalmOsBootstrap {
         if (-not ((Test-Path (Join-Path $setupDir 'bootstrap.ps1')) -and (Test-Path (Join-Path $setupDir 'dev-config.ps1')) -and (Test-Path (Join-Path $setupDir 'steps\_security.ps1')))) {
             throw "'$Ref' doesn't contain the requested setup under $flow. Use -AllowUnsigned only for the source copy."
         }
-        # Refs that predate workloads have no workloads folder but still run the default setup.
+        # Refs that predate workloads have no workloads folder but still run the default setup. Refs with
+        # definitions.json list their workloads there (dev-config.ps1 verifies the file before using it).
         $workloadsDir = Join-Path $setupDir 'workloads'
-        if ($Workload -ne 'devconfig' -and -not (Test-Path -LiteralPath (Join-Path $workloadsDir "$Workload.ps1") -PathType Leaf)) {
+        $definitionsPath = Join-Path $setupDir 'definitions.json'
+        $hasWorkload = if ($Workload -eq 'devconfig') { $true }
+        elseif (Test-Path -LiteralPath $definitionsPath -PathType Leaf) {
+            @((Get-Content -LiteralPath $definitionsPath -Raw | ConvertFrom-Json).workloads | Where-Object { $_.kind -eq 'devconfig' -and $_.id -eq $Workload }).Count -gt 0
+        } else { Test-Path -LiteralPath (Join-Path $workloadsDir "$Workload.ps1") -PathType Leaf }
+        if (-not $hasWorkload) {
             throw "'$Ref' doesn't contain the '$Workload' workload under $flow. Check the workload name, or pick a newer -Ref."
         }
         Assert-DevConfigProtectedTree -Directory $setupDir
@@ -750,6 +775,9 @@ function Invoke-CalmOsBootstrap {
         # Keep logs and progress when replacing setup scripts.
         Copy-Item -LiteralPath (Join-Path $setupDir 'bootstrap.ps1'), (Join-Path $setupDir 'dev-config.ps1') -Destination $InstallRoot -Force
         Copy-Item -LiteralPath (Join-Path $setupDir 'steps') -Destination $InstallRoot -Recurse -Force
+        if (Test-Path -LiteralPath $definitionsPath) {
+            Copy-Item -LiteralPath $definitionsPath -Destination $InstallRoot -Force
+        }
         if (Test-Path -LiteralPath $workloadsDir) {
             Copy-Item -LiteralPath $workloadsDir -Destination $InstallRoot -Recurse -Force
         }

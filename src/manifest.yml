@@ -99,7 +99,7 @@ flows:
     icon: 🐘
     onboardingUrl: https://www.php.net/manual/en/install.windows.php
     # PowerShell-native flow: Workloads/php/setup.ps1 runs the Windows Dev Config
-    # engine (windows-dev-config/workloads/php.ps1). There is no
+    # engine (the php workload in windows-dev-config/definitions.json). There is no
     # configuration.winget, so the configuration key is omitted (same shape as
     # winui). manual_test because the engine entry point needs a signed release
     # cycle and elevation, which the automated matrix can't provide.
@@ -120,7 +120,7 @@ flows:
     icon: 🪟
     onboardingUrl: https://learn.microsoft.com/dotnet/desktop/winforms/overview/
     # PowerShell-native flow: Workloads/winforms/setup.ps1 runs the Windows Dev
-    # Config engine (windows-dev-config/workloads/winforms.ps1). There is no
+    # Config engine (the winforms workload in windows-dev-config/definitions.json). There is no
     # configuration.winget, so the `configuration` key is omitted. Still
     # manual_test: true because the install pulls the .NET desktop workload
     # (effectively the Visual Studio build tools), which is multi-GB and
@@ -143,7 +143,7 @@ flows:
     icon: 🪟
     onboardingUrl: https://learn.microsoft.com/windows/apps/winui/winui3/
     # PowerShell-native flow: Workloads/winui/setup.ps1 runs the Windows Dev
-    # Config engine (windows-dev-config/workloads/winui.ps1). There is no
+    # Config engine (the winui workload in windows-dev-config/definitions.json). There is no
     # configuration.winget, so the `configuration` key is omitted (same shape
     # as calm-os). WinUI hello world needs an interactive desktop session to
     # actually run; the build/run fields stay populated so a human can execute
@@ -165,7 +165,7 @@ flows:
     icon: 🪟
     onboardingUrl: https://learn.microsoft.com/windows/apps/dev-tools/winapp-cli/
     # PowerShell-native flow: Workloads/winappcli/setup.ps1 runs the Windows Dev
-    # Config engine (windows-dev-config/workloads/winappcli.ps1). There is no
+    # Config engine (the winappcli workload in windows-dev-config/definitions.json). There is no
     # configuration.winget, so the `configuration` key is omitted (same shape
     # as winui). The engine entry point needs a signed release cycle and
     # elevation, so it can't run unattended in the automated CI matrix.
@@ -186,7 +186,7 @@ flows:
     icon: 🟣
     onboardingUrl: https://learn.microsoft.com/dotnet/core/install/windows
     # PowerShell-native flow: Workloads/dotnet/setup.ps1 runs the Windows Dev
-    # Config engine (windows-dev-config/workloads/dotnet.ps1). There is no
+    # Config engine (the dotnet workload in windows-dev-config/definitions.json). There is no
     # configuration.winget, so the `configuration` key is omitted (same shape
     # as winui). manual_test because the engine entry point needs a signed
     # release cycle and elevation, which the automated matrix can't provide.
@@ -207,7 +207,7 @@ flows:
     icon: 🐹
     onboardingUrl: https://go.dev/doc/install
     # PowerShell-native flow: Workloads/go/setup.ps1 runs the Windows Dev Config engine
-    # (windows-dev-config/workloads/go.ps1). There is no configuration.winget, so the
+    # (the go workload in windows-dev-config/definitions.json). There is no configuration.winget, so the
     # configuration key is omitted (same shape as winui). manual_test because the engine
     # entry point needs a signed release cycle and elevation, which the automated matrix
     # can't provide.
@@ -245,7 +245,7 @@ flows:
     icon: 🦀
     onboardingUrl: https://www.rust-lang.org/tools/install
     # PowerShell-native flow: Workloads/rust/setup.ps1 runs the Windows Dev
-    # Config engine (windows-dev-config/workloads/rust.ps1). There is no
+    # Config engine (the rust workload in windows-dev-config/definitions.json). There is no
     # configuration.winget, so the `configuration` key is omitted (same shape
     # as winui). manual_test because the install adds the Desktop development
     # with C++ workload to Visual Studio Community (multi-GB, same as

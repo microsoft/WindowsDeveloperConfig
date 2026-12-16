@@ -65,18 +65,18 @@ Command Palette extension.
 
 | Flow              | CI status     | Installs                                                                                |
 | ----------------- | ------------- | --------------------------------------------------------------------------------------- |
-| TypeScript        | 🙋 manual     | PowerShell-native one-liner: Node.js LTS + `npm install -g typescript` ([`workloads/typescript.ps1`](../windows-dev-config/workloads/typescript.ps1)) |
-| PHP               | 🙋 manual     | PowerShell-native one-liner: PowerShell 7, `PHP.PHP.8.5` ([`workloads/php.ps1`](../windows-dev-config/workloads/php.ps1)) |
+| TypeScript        | 🙋 manual     | PowerShell-native one-liner: Node.js LTS + `npm install -g typescript` (the `typescript` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
+| PHP               | 🙋 manual     | PowerShell-native one-liner: PowerShell 7, `PHP.PHP.8.5` (the `php` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
 | .NET              | ✅ automated   | `Microsoft.DotNet.SDK.10`                                                               |
 | Go                | ✅ automated   | `GoLang.Go` (rolling — winget publishes Go unversioned)                                 |
-| Java              | 🙋 manual     | PowerShell-native one-liner: `Microsoft.OpenJDK.25` ([`workloads/java.ps1`](../windows-dev-config/workloads/java.ps1)) |
-| Rust              | 🙋 manual     | PowerShell-native one-liner: Developer Mode, PowerShell 7, `Rustlang.Rustup`, Visual Studio Community 2026 with the Desktop development with C++ workload, and the stable Rust toolchain ([`workloads/rust.ps1`](../windows-dev-config/workloads/rust.ps1)) |
-| Python            | 🙋 manual     | PowerShell-native one-liner: `Python.PythonInstallManager` + `pymanager install 3.14`, `astral-sh.uv` ([`workloads/python.ps1`](../windows-dev-config/workloads/python.ps1)) |
+| Java              | 🙋 manual     | PowerShell-native one-liner: `Microsoft.OpenJDK.25` (the `java` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
+| Rust              | 🙋 manual     | PowerShell-native one-liner: Developer Mode, PowerShell 7, `Rustlang.Rustup`, Visual Studio Community 2026 with the Desktop development with C++ workload, and the stable Rust toolchain (the `rust` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
+| Python            | 🙋 manual     | PowerShell-native one-liner: `Python.PythonInstallManager` + `pymanager install 3.14`, `astral-sh.uv` (the `python` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
 | SQL Developer     | 🙋 manual     | Lightweight SQL Developer: SQL Server + sqlcmd + SSMS + VS Code extension; no VS/SSDT    |
-| PowerShell        | 🙋 manual     | PowerShell-native one-liner: `Microsoft.PowerShell`, `Microsoft.VisualStudioCode`, VS Code PowerShell/Pester extensions + PSScriptAnalyzer settings ([`workloads/powershell.ps1`](../windows-dev-config/workloads/powershell.ps1)) |
+| PowerShell        | 🙋 manual     | PowerShell-native one-liner: `Microsoft.PowerShell`, `Microsoft.VisualStudioCode`, VS Code PowerShell/Pester extensions + PSScriptAnalyzer settings (the `powershell` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
 | WinForms          | 🙋 manual     | `Microsoft.DotNet.SDK.10` + the .NET desktop workload (multi-GB; manual to spare CI minutes) |
 | WinAppCLI         | ✅ automated   | Developer Mode + `Microsoft.DotNet.SDK.10` + `Microsoft.WinAppCli` |
-| WinUI 3           | 🙋 manual     | PowerShell-native one-liner: Developer Mode, PowerShell 7, `Microsoft.DotNet.SDK.10`, `Microsoft.WinAppCli`, Visual Studio Community 2026 with the WinUI workloads, and the WinUI `dotnet new` templates ([`workloads/winui.ps1`](../windows-dev-config/workloads/winui.ps1)) |
+| WinUI 3           | 🙋 manual     | PowerShell-native one-liner: Developer Mode, PowerShell 7, `Microsoft.DotNet.SDK.10`, `Microsoft.WinAppCli`, Visual Studio Community 2026 with the WinUI workloads, and the WinUI `dotnet new` templates (the `winui` workload in [`definitions.json`](../windows-dev-config/definitions.json)) |
 | Windows Dev Config | 🙋 manual     | PowerShell setup for developer tools, Windows settings, fonts, Terminal, and WSL + Ubuntu (see [`windows-dev-config/README.md`](../windows-dev-config/README.md), contributor internals in [`windows-dev-config.md`](./windows-dev-config.md)) |
 | NVIDIA CUDA       | 🙋 manual     | `Nvidia.CUDA` x64 or checksum/signature-pinned 13.4 ARM64 preview + MSVC + GPU kernel |
 | AMD ROCm / HIP    | 🙋 manual     | ROCm Core SDK 10.0 on supported Windows x64 AMD GPUs + compiled HIP kernel |
@@ -172,7 +172,7 @@ This repo carries **two parallel copies** of every flow:
 | `src/docs/windows-dev-config.md` | Windows Dev Config internals: file layout, phases, releases, workloads. | **Yes**  | n/a      |
 | `src/docs/ai-workloads.md`    | AI workload internals: backend selection, acquisition channels, partner validation. | **Yes**  | n/a      |
 | `src/tests/`                  | Hello-world programs + expected stdout used by the CI harness.    | **Yes**  | CI only  |
-| `catalog/`                    | **Generated** catalog of the signed scripts + its schema. Regenerate with `src/tools/generate-catalog.ps1`; see [`catalog/README.md`](../../catalog/README.md). | No (generated) | n/a |
+| `catalog/`                    | The schema and consumer contract for `windows-dev-config/definitions.json`, the published catalog; see [`catalog/README.md`](../../catalog/README.md). | No | n/a |
 
 **End users**: follow the [top-level README](../../README.md). Windows Dev Config's `bootstrap.ps1` verifies Microsoft signatures and installs to `%ProgramData%\CalmOS` with Administrator/SYSTEM-only write access. It requests process-scoped `RemoteSigned` without adding trusted publishers. Organization-enforced `AllSigned` may still prompt. For development, `-AllowUnsigned` uses `src/windows-dev-config/` without signature checks. Comfort Shell's `wsl-comfort/setup.ps1` runs unelevated because it only configures the signed-in user: it verifies the same Microsoft signatures, checks `comfort-shell-bootstrap.sh` against the signed `content-hashes.psd1`, and stages each run in a new folder under `%LOCALAPPDATA%\DevConfig\wsl-comfort` so `install.ps1` can resume after the WSL reboot.
 
@@ -793,7 +793,7 @@ Add a hello-world probe and expected output under `tests/<id>/`, then add an
 entry to `manifest.yml` with its install entry point, build/run commands, and
 expected output. For a package-only flow, use a WinGet configuration and
 shim. For a standalone workload or setup beyond package installation, add an
-engine definition under `windows-dev-config/workloads/`, reuse or add phase
+engine workload to `windows-dev-config/definitions.json`, reuse or add phase
 steps, and create `Workloads/<id>/setup.ps1`. The engine approach is described
 in [Adding a workload](./windows-dev-config.md#adding-a-workload).
 

@@ -1,111 +1,196 @@
 #Requires -Version 7.4
+# Checks definitions.json, the declarative source of truth, and the tool that keeps what's derived from it in step.
+# Each of the review's examples is a case: what the scripts do follows the definitions, and nothing else changes them.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\_harness\assertions.ps1')
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$generator = Join-Path $repoRoot 'src\tools\generate-catalog.ps1'
-$schemaPath = Join-Path $repoRoot 'catalog\catalog.schema.json'
-$catalogPath = Join-Path $repoRoot 'catalog\windows-dev-config.catalog.json'
-$catalogText = [IO.File]::ReadAllText($catalogPath)
-$catalog = $catalogText | ConvertFrom-Json -AsHashtable
+$tool = Join-Path $repoRoot 'src\tools\generate-catalog.ps1'
+$engine = Join-Path $repoRoot 'src\windows-dev-config'
+$stepsDir = Join-Path $engine 'steps'
+$schemaPath = Join-Path $repoRoot 'catalog\definitions.schema.json'
+$definitionsPath = Join-Path $engine 'definitions.json'
+$definitionsText = [IO.File]::ReadAllText($definitionsPath)
 
-function Test-CatalogSchema([string] $Json) {
-    Test-Json -Json $Json -SchemaFile $schemaPath -ErrorAction SilentlyContinue
+foreach ($helper in @('_console', '_step-runner', '_registry', '_environment', '_retry', '_winget', '_definitions', '_workload')) {
+    . (Join-Path $stepsDir "$helper.ps1")
 }
+foreach ($phase in @('registry-system', 'packages')) { . (Join-Path $stepsDir "$phase.ps1") }
 
-function Edit-Catalog([scriptblock] $Change) {
-    $copy = $catalogText | ConvertFrom-Json -AsHashtable
+function Test-Schema([string] $Json) { Test-Json -Json $Json -SchemaFile $schemaPath -ErrorAction SilentlyContinue }
+function Edit-Definitions([scriptblock] $Change) {
+    $copy = $definitionsText | ConvertFrom-Json -AsHashtable
     & $Change $copy
-    $copy | ConvertTo-Json -Depth 32
+    return $copy
+}
+# Runs with an edited copy of the definitions, as if definitions.json said that.
+function Use-Definitions([System.Collections.IDictionary] $Definitions, [scriptblock] $Action) {
+    $saved = $Script:DevConfigDefinitions
+    $Script:DevConfigDefinitions = ConvertTo-DevConfigDefinitionValue ($Definitions | ConvertTo-Json -Depth 32 | ConvertFrom-Json)
+    try { & $Action } finally { $Script:DevConfigDefinitions = $saved }
+}
+# Captures the step list Invoke-DevConfigSteps receives after the definitions pick them.
+function Get-SelectedSteps([string] $Phase, [string] $Action, [hashtable] $Parameters = @{}, [string[]] $Steps) {
+    $Script:DevConfigAction = $Action
+    $Script:DevConfigPhaseName = $Phase
+    $Script:DevConfigPhaseSteps = $Steps
+    $Script:Selected = $null
+    function Invoke-DevConfigSteps {
+        param([AllowEmptyCollection()] [object[]] $Steps)
+        $chosen = @(Select-DevConfigDefinedSteps -Steps $Steps)
+        if ($Script:DevConfigPhaseSteps) { $chosen = @($chosen | Where-Object { $Script:DevConfigPhaseSteps -contains $_.Name }) }
+        $Script:Selected = $chosen
+    }
+    function Test-DevConfigStepsToRun { $false }
+    try {
+        & ((Get-DevConfigPhaseDefinition -Id $Phase)['function']) @Parameters
+    } finally {
+        $Script:DevConfigAction = 'Full'
+        $Script:DevConfigPhaseName = ''
+        $Script:DevConfigPhaseSteps = $null
+    }
+    return @($Script:Selected)
 }
 
-$scratch = Join-Path ([IO.Path]::GetTempPath()) "catalog-unit-$PID"
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "definitions-unit-$PID"
 $null = New-Item -ItemType Directory -Path $scratch -Force
 try {
-    # The committed catalog is current and valid.
-    & $generator -Check 3>$null 6>$null
-    Assert-True (Test-CatalogSchema $catalogText) 'committed catalog matches the schema'
-    Assert-True (-not $catalogText.Contains("`r")) 'committed catalog uses LF line endings'
-    $shaLine = [IO.File]::ReadAllText("$catalogPath.sha256")
-    $actualSha = (Get-FileHash -LiteralPath $catalogPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    Assert-Equal $shaLine "$actualSha  windows-dev-config.catalog.json`n" 'committed .sha256 is the sha256sum line for the catalog bytes'
-
-    # The IDs Dev Config binds stay stable.
-    $itemIds = @($catalog.tweaks.id) + @($catalog.steps.id) + @($catalog.uninstallSteps.id)
-    foreach ($id in 'registry-system/Sudo', 'registry-explorer/ShowFileExtensions', 'terminal/Ps7DefaultProfile',
-        'wsl/WslUbuntu', 'packages/PowerToysAOT', 'prerequisites/PowerShell7', 'terminal/TerminalReset',
-        'registry-taskbar-search/QuietHoursProfile', 'fonts/CascadiaDefaultFont') {
-        Assert-True ($itemIds -contains $id) "catalog has item $id"
+    # ---- the committed definitions are valid, pinned, and the docs are current
+    & $tool -Check 6>$null
+    Assert-True (Test-Schema $definitionsText) 'definitions.json matches the published schema'
+    Assert-True (-not $definitionsText.Contains("`r")) 'definitions.json uses LF line endings'
+    $definitions = Get-DevConfigDefinitions
+    Assert-Equal $definitions['schemaVersion'] '1.0' 'schemaVersion is major.minor'
+    foreach ($id in 'registry-system/Sudo', 'registry-explorer/ShowFileExtensions', 'terminal/Ps7DefaultProfile', 'wsl/WslUbuntu',
+        'prerequisites/PowerShell7', 'terminal/TerminalReset', 'registry-taskbar-search/QuietHoursProfile', 'fonts/CascadiaDefaultFont') {
+        $phase, $name = $id -split '/'
+        Assert-True (@((Get-DevConfigPhaseDefinition -Id $phase)['items'] | Where-Object { $_['name'] -eq $name }).Count -eq 1) "definitions list item $id"
     }
-    Assert-Equal (@($itemIds | Select-Object -Unique).Count) $itemIds.Count 'item ids are unique'
-    Assert-True (@($catalog.packages.id) -contains 'Microsoft.PowerShell') 'catalog has package Microsoft.PowerShell'
-    $vcRedist = $catalog.packages | Where-Object { $_.name -eq 'VCRedist' }
-    Assert-Equal @($vcRedist.ids).Count 2 'VCRedist lists its per-architecture ids'
-    Assert-Equal (@($vcRedist.ids | ForEach-Object { $_.when.architecture }) -join ',') 'AMD64,ARM64' 'VCRedist ids carry architecture conditions'
-    $winuiRule = @(($catalog.workloads | Where-Object { $_.id -eq 'winui' }).minimumOSVersionRule.oneOf)
-    Assert-Equal $winuiRule[0].when.edition 'client' 'the WinUI client OS minimum is an edition condition, not script text'
-    Assert-True ($winuiRule[1].when.default -eq $true) 'the branch after it is the explicit default'
-    Assert-Equal $catalog.bootstrap.parameters.Workload.pattern '^[a-z0-9]+(-[a-z0-9]+)*$' 'Workload carries its ValidatePattern'
-    $scenarioParam = $catalog.bootstrap.parameters.Scenario
-    Assert-True ($scenarioParam.values -ccontains $scenarioParam.default) 'Scenario default ("" = no scenario) is one of its values'
-    Assert-True ($catalog.bootstrap.url.Contains('/{commit}/')) 'bootstrap url uses the commit placeholder'
 
-    # An unsupported or invalid catalog fails closed.
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.schemaVersion = 2 }))) 'schemaVersion 2 is rejected'
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.surprise = $true }))) 'unknown property is rejected'
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.tweaks[0].Remove('keyPath') }))) 'tweak without keyPath is rejected'
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.commands.Partial.arguments['Ref'] = 'main' }))) 'catalog arguments never carry -Ref'
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.packages[0].ids[0].when = '$isClient' }))) 'a condition that is script text is rejected'
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.packages[0].ids[0].when = @{ architecture = 'x86' } }))) 'an architecture outside the enum is rejected'
-    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.packages[0].ids[0].when = @{ architecture = 'ARM64'; edition = 'client' } }))) 'a condition names exactly one fact'
+    # ---- example: the steps a workload selects, and the extensions it installs, are in the definitions
+    $winui = Get-DevConfigWorkload -Workload winui -Action Full
+    $winuiSystem = @($winui.Phases | Where-Object { $_.File -eq 'registry-system.ps1' })[0]
+    Assert-Equal ($winuiSystem.Steps -join ',') 'DeveloperMode' 'WinUI selects Developer Mode'
+    $longPaths = Edit-Definitions { param($d) (($d.workloads | Where-Object id -eq 'winui').phases | Where-Object phase -eq 'registry-system').steps = @('LongPaths') }
+    Assert-True (-not (($longPaths | ConvertTo-Json -Depth 32) -ceq ($definitionsText | ConvertFrom-Json -AsHashtable | ConvertTo-Json -Depth 32))) 'selecting LongPaths instead changes the definitions'
+    Use-Definitions $longPaths {
+        $phase = @((Get-DevConfigWorkload -Workload winui -Action Full).Phases | Where-Object { $_.File -eq 'registry-system.ps1' })[0]
+        $chosen = @(Get-SelectedSteps -Phase 'registry-system' -Action 'Full' -Steps $phase.Steps)
+        Assert-Equal (($chosen | ForEach-Object Name) -join ',') 'LongPaths' 'and is what the phase runs'
+    }
+    foreach ($w in 'powershell', 'sql') {
+        $vscode = @((Get-DevConfigWorkload -Workload $w -Action Full).Phases | Where-Object { $_.File -eq 'vscode-extensions.ps1' })
+        Assert-True ($vscode.Count -eq 1 -and @($vscode[0].Parameters.Extensions).Count -gt 0) "the $w workload's VS Code extensions come from the definitions"
+    }
 
-    $stale = Join-Path $scratch 'stale.json'
-    [IO.File]::WriteAllText($stale, $catalogText.Replace('"Enable Sudo in inline mode"', '"Enable Sudo"'))
-    Assert-ThrowsLike { & $generator -Check -OutFile $stale 3>$null 6>$null } '*is out of date with the signed scripts*' 'an edited catalog fails -Check'
-    [IO.File]::WriteAllText($stale, $catalogText.Replace('"schemaVersion": 1', '"schemaVersion": 2'))
-    Assert-ThrowsLike { & $generator -Check -OutFile $stale 3>$null 6>$null } "*doesn't match*" 'an unsupported schemaVersion fails -Check'
-    [IO.File]::WriteAllText($stale, $catalogText)
-    [IO.File]::WriteAllText("$stale.sha256", $shaLine.Replace($actualSha, '0' * 64))
-    Assert-ThrowsLike { & $generator -Check -OutFile $stale 3>$null 6>$null } "*.sha256 is missing or doesn't match*" 'a wrong checksum fails -Check'
+    # ---- example: a package's version and its own install and cleanup operations are in the definitions
+    $python315 = Edit-Definitions { param($d) ($d.packages | Where-Object name -eq 'Python').install.runtime.version = '3.15' }
+    Use-Definitions $python315 {
+        $python = @(Get-DevConfigPackageCatalog | Where-Object { $_.Name -eq 'Python' })[0]
+        Assert-Equal $python.PythonVersion '3.15' 'Python 3.15 in the definitions is what the catalog installs'
+        $install = @(Get-SelectedSteps -Phase 'packages' -Action 'Full' -Parameters @{ Packages = @('Python') })
+        Assert-True (@($install | Where-Object { $_.Name -eq 'PythonRuntime' -and $_.Description -eq 'pymanager install 3.15' }).Count -eq 1) 'and the runtime step installs 3.15'
+        $cleanup = @(Get-SelectedSteps -Phase 'packages' -Action 'Uninstall' -Parameters @{ Packages = @('Python') })
+        Assert-True (@($cleanup | Where-Object { $_.Name -eq 'PythonCleanup' }).Count -eq 1) "the package's cleanup operation is what Uninstall runs"
+    }
+    $unknownOperation = Edit-Definitions { param($d) ($d.packages | Where-Object name -eq 'UV').uninstall.operation = 'uv-wipe' }
+    Assert-True (-not (Test-Schema ($unknownOperation | ConvertTo-Json -Depth 32))) 'an operation the scripts lack is rejected by the schema'
+    Use-Definitions $unknownOperation { Assert-ThrowsLike { $null = @(Get-DevConfigPackageCatalog) } "*cleanup operation 'uv-wipe'*" 'and by the scripts' }
 
-    # Scripts the generator can't read as data fail generation instead of being guessed.
+    # ---- a package's install intent is data: one that updates itself is done at any installed version
+    $vs = @(Get-DevConfigPackageCatalog | Where-Object { $_.Name -eq 'VisualStudioCommunity' })[0]
+    Assert-True ($vs.ContainsKey('AnyVersion') -and $vs.AnyVersion) 'install-if-missing means any installed version counts'
+    $upgrade = Edit-Definitions { param($d) ($d.packages | Where-Object name -eq 'VisualStudioCommunity').install.intent = 'install-or-upgrade' }
+    Use-Definitions $upgrade { Assert-True (-not @(Get-DevConfigPackageCatalog | Where-Object { $_.Name -eq 'VisualStudioCommunity' })[0].ContainsKey('AnyVersion')) 'and install-or-upgrade asks for the current version' }
+
+    # ---- example: which settings Partial applies is data, so refactoring the phase can't change it
+    $partial = @(Get-SelectedSteps -Phase 'registry-system' -Action 'Partial')
+    Assert-Equal (($partial | ForEach-Object Name) -join ',') 'LongPaths' 'Partial applies only LongPaths, as the definitions say'
+    $extra = New-DevConfigStep -Name 'Surprise' -Check { $true } -Apply { }
+    $Script:DevConfigPhaseName = 'copilot'
+    try {
+        Assert-ThrowsLike { Select-DevConfigDefinedSteps -Steps @($extra) } "*builds Surprise, which the definitions don't list*" 'a phase that builds an undefined step fails'
+        Assert-ThrowsLike { Select-DevConfigDefinedSteps -Steps @() } "*doesn't build *WinUIPlugin*, which the definitions list*" 'a phase that drops a defined step fails'
+    } finally { $Script:DevConfigPhaseName = '' }
+
+    # ---- examples that need a copy of the tree: launchers, phase files, and generated docs
     $tree = Join-Path $scratch 'tree'
-    $null = New-Item -ItemType Directory -Path $tree
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-dev-config'), (Join-Path $repoRoot 'Workloads') -Destination $tree -Recurse
-    $out = Join-Path $scratch 'out.json'
+    foreach ($dir in 'src\windows-dev-config', 'src\Workloads', 'catalog') {
+        $null = New-Item -ItemType Directory -Path (Join-Path $tree (Split-Path $dir -Parent)) -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot $dir) -Destination (Join-Path $tree $dir) -Recurse
+    }
+    & $tool -RepoRoot $tree -Check 6>$null
     $cases = @(
-        @{ File = 'windows-dev-config\steps\registry-system.ps1'; From = '(?m)^(\s+Value\s+=\s+)1\s*$'; To = '${1}(Get-Random)'; Name = 'a computed registry value' }
-        @{ File = 'Workloads\go\setup.ps1'; From = '-Workload go '; To = '-Workload Go_Lang '; Name = 'a workload id the bootstrap rejects' }
-        @{ File = 'Workloads\go\setup.ps1'; From = '-Action Full'; To = '-Action Full -Bogus 1'; Name = 'an argument the bootstrap lacks' }
-        @{ File = 'Workloads\cuda\setup.ps1'; From = '-Scenario cuda'; To = '-Scenario cuda -Action Full'; Name = 'an argument combination the bootstrap rejects' }
-        @{ File = 'windows-dev-config\workloads\devconfig.ps1'; From = '(?m)^\$phases = @\('; To = "if (Get-Random) { `$`$phases = @() }`r`n`$`$phases = @("; Name = 'an unresolved condition that changes the phases' }
-        @{ File = 'windows-dev-config\workloads\winui.ps1'; From = "-Name 'InstallationType'"; To = "-Name 'EditionID'"; Name = 'a condition with no machine-fact mapping' }
+        @{ File = 'src\Workloads\go\setup.ps1'; From = '-Workload go '; To = '-Workload java '; Error = '*passes*"Workload":"java"*not the*'; Name = 'a Go launcher that installs Java' }
+        @{ File = 'src\Workloads\go\setup.ps1'; From = '-Action Full'; To = '-Action Partial'; Error = '*passes*"Action":"Partial"*'; Name = 'a Go launcher that runs Partial' }
+        @{ File = 'src\windows-dev-config\definitions.json'; From = '"arguments": {
+            "Workload": "go",
+            "Action": "Full"'; To = '"arguments": {
+            "Workload": "go",
+            "Action": "Partial"'; Error = '*runs -Action Partial; go supports Full*'; Name = 'a Go workload whose launcher runs Partial' }
+        @{ File = 'src\windows-dev-config\steps\registry-system.ps1'; From = '    Invoke-DevConfigSteps'; To = "    switch (`$Script:DevConfigAction) { 'Partial' { } }`r`n    if (`$Script:DevConfigAction -eq 'Partial') { }`r`n    Invoke-DevConfigSteps"; Error = '*registry-system.ps1 decides by action itself*'; Name = 'a phase that filters by action' }
+        @{ File = 'src\windows-dev-config\ai-workloads.md'; From = '| Local AI + Ollama | Local AI + Ollama and a small test model | `irm https://aka.ms/devconfig/local-ai/ollama/setup.ps1 \| iex` |'; To = '- Local AI + Ollama: `irm https://aka.ms/devconfig/local-ai/ollama/setup.ps1 | iex`'; Error = '*ai-workloads.md (generated tables)*'; Name = 'a hand-edited runtime row in the docs' }
+        @{ File = 'src\windows-dev-config\definitions.json'; From = '"title": "Local AI + Ollama"'; To = '"title": "Local AI with Ollama"'; Error = '*ai-workloads.md (generated tables)*'; Name = 'a renamed runtime the docs don''t show yet' }
+        @{ File = 'src\windows-dev-config\definitions.json'; From = '"value": 3,'; To = '"value": 4,'; Error = '*steps/_definitions.ps1 (digest)*'; Name = 'an edit the pinned digest doesn''t cover' }
     )
     foreach ($case in $cases) {
         $path = Join-Path $tree $case.File
         $original = [IO.File]::ReadAllText($path)
-        $changed = if ($case.From.StartsWith('(?m)')) { [regex]::new($case.From).Replace($original, $case.To, 1) } else { $original.Replace($case.From, $case.To) }
-        Assert-True ($changed -ne $original) "test setup changed $($case.File)"
+        $from = $case.From.Replace("`r`n", "`n")
+        $text = $original.Replace("`r`n", "`n")
+        Assert-True ($text.Contains($from)) "test setup found the text to change in $($case.File)"
+        $changed = $text.Replace($from, $case.To.Replace("`r`n", "`n"))
+        if ($original.Contains("`r`n")) { $changed = $changed.Replace("`n", "`r`n") }
         [IO.File]::WriteAllText($path, $changed)
         try {
-            Assert-ThrowsLike { & $generator -RepoRoot $tree -OutFile $out 3>$null 6>$null } '*Catalog generation failed*' "$($case.Name) fails generation"
+            Assert-ThrowsLike { & $tool -RepoRoot $tree -Check 6>$null } $case.Error "$($case.Name) fails the check"
         } finally {
             [IO.File]::WriteAllText($path, $original)
         }
     }
-    Assert-True (-not (Test-Path -LiteralPath $out)) 'failed generation writes nothing'
+    $orphan = Join-Path $tree 'src\Workloads\go\extra\setup.ps1'
+    $null = New-Item -ItemType Directory -Path (Split-Path $orphan) -Force
+    Copy-Item -LiteralPath (Join-Path $tree 'src\Workloads\go\setup.ps1') -Destination $orphan
+    Assert-ThrowsLike { & $tool -RepoRoot $tree -Check 6>$null } '*src/Workloads/go/extra/setup.ps1 isn''t listed*' 'a launcher no workload lists fails the check'
+    Remove-Item -LiteralPath (Split-Path $orphan) -Recurse -Force
 
-    # Conditions are machine facts, so renaming the script variable that holds one doesn't change the catalog.
-    $winuiPath = Join-Path $tree 'windows-dev-config\workloads\winui.ps1'
-    $winuiText = [IO.File]::ReadAllText($winuiPath)
-    Assert-True ($winuiText.Contains('$isClient')) 'test setup found $isClient in winui.ps1'
-    [IO.File]::WriteAllText($winuiPath, $winuiText.Replace('$isClient', '$onDesktop'))
-    & $generator -RepoRoot $tree -OutFile $out 3>$null 6>$null
-    Assert-Equal ([IO.File]::ReadAllText($out)) $catalogText 'renaming a condition variable leaves the catalog unchanged'
+    # ---- example: conditions are machine facts, evaluated the same way by the scripts and any consumer
+    function Get-DevConfigMachineFact { param([string] $Name) if ($Name -eq 'edition') { 'server' } else { 'ARM64' } }
+    try {
+        Assert-Equal (Get-DevConfigWorkload -Workload winui -Action Full).MinimumOSVersion '10.0.17763' 'a server edition gets the default minimum'
+        Assert-Equal @(Get-DevConfigPackageCatalog | Where-Object { $_.Name -eq 'VCRedist' })[0].Id 'Microsoft.VCRedist.2015+.arm64' 'an ARM64 machine gets the ARM64 id'
+        $rustVs = @((Get-DevConfigWorkload -Workload rust -Action Full).Phases | Where-Object { $_.File -eq 'visual-studio.ps1' })[0]
+        Assert-True (@($rustVs.Parameters.Components) -contains 'Microsoft.VisualStudio.Component.VC.Tools.ARM64') 'and the ARM64 MSVC tools for Rust'
+    } finally { Remove-Item Function:\Get-DevConfigMachineFact; . (Join-Path $stepsDir '_definitions.ps1') }
+    foreach ($bad in @('"$isClient"', '{ "architecture": "x86" }', '{ "architecture": "ARM64", "edition": "client" }')) {
+        $json = Edit-Definitions { param($d) ($d.packages | Where-Object name -eq 'VCRedist').ids[0].when = ($bad | ConvertFrom-Json -AsHashtable) }
+        Assert-True (-not (Test-Schema ($json | ConvertTo-Json -Depth 32))) "the condition $bad is rejected"
+    }
+
+    # ---- versioning: a newer minor adds and is accepted; a newer major, or a tampered file, is refused
+    $minor = Edit-Definitions { param($d) $d.schemaVersion = '1.7'; ($d.packages | Where-Object name -eq 'Git').futureHint = 'added in 1.7' }
+    Assert-True (Test-Schema ($minor | ConvertTo-Json -Depth 32)) 'a 1.x minor with a property this schema lacks is accepted'
+    $major = Edit-Definitions { param($d) $d.schemaVersion = '2.0' }
+    Assert-True (-not (Test-Schema ($major | ConvertTo-Json -Depth 32))) 'a 2.x major is rejected by the 1.x schema'
+    $copyPath = Join-Path $scratch 'definitions.json'
+    $savedPin = $Script:DevConfigDefinitionsSha256
+    try {
+        [IO.File]::WriteAllText($copyPath, ($major | ConvertTo-Json -Depth 32))
+        $Script:DevConfigDefinitionsSha256 = Get-DevConfigCanonicalSha256 -Bytes ([IO.File]::ReadAllBytes($copyPath))
+        Assert-ThrowsLike { Get-DevConfigDefinitions -Path $copyPath } "*schemaVersion '2.0'*major version 1*" 'the scripts refuse a newer major'
+        [IO.File]::WriteAllText($copyPath, ($minor | ConvertTo-Json -Depth 32))
+        $Script:DevConfigDefinitionsSha256 = Get-DevConfigCanonicalSha256 -Bytes ([IO.File]::ReadAllBytes($copyPath))
+        Assert-Equal (Get-DevConfigDefinitions -Path $copyPath)['schemaVersion'] '1.7' 'and read a newer minor'
+        [IO.File]::WriteAllText($copyPath, $definitionsText.Replace('Enable Sudo in inline mode', 'Enable Sudo'))
+        $Script:DevConfigDefinitionsSha256 = $savedPin
+        Assert-ThrowsLike { Get-DevConfigDefinitions -Path $copyPath } "*don't match the digest*" 'a file that differs from the pinned digest is refused before it is read'
+        [IO.File]::WriteAllText($copyPath, $definitionsText.Replace("`n", "`r`n"))
+        Assert-Equal (Get-DevConfigDefinitions -Path $copyPath)['schemaVersion'] '1.0' 'CRLF line endings hash the same'
+    } finally { $Script:DevConfigDefinitionsSha256 = $savedPin }
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "UNIT_OK: catalog ($script:AssertionCount assertions)"
+Write-Host "UNIT_OK: definitions ($script:AssertionCount assertions)"

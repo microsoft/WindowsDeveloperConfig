@@ -8,7 +8,7 @@ $sourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\windows-dev-config')
 $stepsDir = Join-Path $sourceRoot 'steps'
 $orchestrator = Join-Path $sourceRoot 'dev-config.ps1'
 foreach ($helper in @('_console', '_step-runner', '_elevation', '_reboot-resume', '_registry', '_environment',
-        '_retry', '_terminal', '_winget', '_pwsh-bootstrap', '_workload')) {
+        '_retry', '_terminal', '_winget', '_pwsh-bootstrap', '_definitions', '_workload')) {
     . (Join-Path $stepsDir "$helper.ps1")
 }
 foreach ($phase in @('prerequisites', 'registry-system', 'registry-explorer', 'terminal', 'powershell-profile', 'copilot', 'packages', 'wsl',
@@ -156,7 +156,7 @@ $contractIds = @(
 
 Check 'Every Windows Dev Config setting, step, and package id is accepted, and nothing else' {
     Reset-Fakes
-    $ids = @(Get-DevConfigWorkloadSkipIds -Directory (Join-Path $sourceRoot 'workloads') -Workload devconfig `
+    $ids = @(Get-DevConfigWorkloadSkipIds -Workload devconfig `
         -Actions @('Full', 'Partial', 'Uninstall') -OrchestratorPath $orchestrator)
     $missing = @($contractIds | Where-Object { $ids -notcontains $_ })
     $extra = @($ids | Where-Object { $contractIds -notcontains $_ })
@@ -167,27 +167,26 @@ Check 'Every Windows Dev Config setting, step, and package id is accepted, and n
 }
 
 Check 'Every workload lists its ids without running a phase' {
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'workloads') -Filter '*.ps1') {
+    foreach ($workload in @((Get-DevConfigDefinitions)['workloads'] | Where-Object { $_['kind'] -eq 'devconfig' })) {
         Reset-Fakes
-        $definition = & $file.FullName -Action Full
-        $ids = @(Get-DevConfigWorkloadSkipIds -Directory $file.DirectoryName -Workload $file.BaseName `
-            -Actions @($definition['Actions']) -OrchestratorPath $orchestrator)
-        Assert ($ids.Count -gt 0) "$($file.BaseName) listed no ids."
-        Assert ($script:Calls.Count -eq 0) "$($file.BaseName) checked or changed something while listing ids."
+        $ids = @(Get-DevConfigWorkloadSkipIds -Workload $workload['id'] `
+            -Actions @($workload['actions']) -OrchestratorPath $orchestrator)
+        Assert ($ids.Count -gt 0) "$($workload['id']) listed no ids."
+        Assert ($script:Calls.Count -eq 0) "$($workload['id']) checked or changed something while listing ids."
     }
 }
 
 Check 'An unknown id stops before anything runs and names the valid ids' {
     Reset-Fakes
     $failure = Expect-Failure {
-        Assert-DevConfigWorkloadSkipIds -Skip @('registry-system/Sudo', 'registry-system/Sudoo') -Directory (Join-Path $sourceRoot 'workloads') `
+        Assert-DevConfigWorkloadSkipIds -Skip @('registry-system/Sudo', 'registry-system/Sudoo') `
             -Workload devconfig -Actions @('Full', 'Partial', 'Uninstall') -OrchestratorPath $orchestrator
     }
     $message = $failure.Exception.Message
     Assert ($message -like '*no item called registry-system/Sudoo,*nothing was changed*') "Unclear message: $message"
     Assert ($message -like '*registry-system/Sudo,*' -and $message -like '*Microsoft.AzureCLI*') 'The message must list the accepted ids.'
     Assert ($script:Calls.Count -eq 0) 'Validation must not check or change anything.'
-    Assert-DevConfigWorkloadSkipIds -Skip @('REGISTRY-SYSTEM/sudo', 'microsoft.azurecli') -Directory (Join-Path $sourceRoot 'workloads') `
+    Assert-DevConfigWorkloadSkipIds -Skip @('REGISTRY-SYSTEM/sudo', 'microsoft.azurecli') `
         -Workload devconfig -Actions @('Full') -OrchestratorPath $orchestrator
 }
 
@@ -252,9 +251,10 @@ Check 'Without -Skip every step is checked as before' {
     }
 }
 
-foreach ($action in @('Full', 'Uninstall')) {
-    Check "A skipped Security setting (Sudo) is never read or written during $action" {
-        Reset-Fakes -Skip @('registry-system/Sudo') -Action $action
+# The loop variable can't be $action: inside Check it would name Check's own -Action script block.
+foreach ($runAction in @('Full', 'Uninstall')) {
+    Check "A skipped Security setting (Sudo) is never read or written during $runAction" {
+        Reset-Fakes -Skip @('registry-system/Sudo') -Action $runAction
         $output = Invoke-Phase $registrySystemPhase
         Assert (@($script:Calls | Where-Object { $_ -like '*\Sudo\*' }).Count -eq 0) "Sudo was touched: $($script:Calls -join '; ')"
         Assert (@($script:Calls | Where-Object { $_ -like 'set *AppModelUnlock*' }).Count -eq 1) 'Other settings must still be applied.'

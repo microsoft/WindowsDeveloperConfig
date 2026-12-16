@@ -1,12 +1,12 @@
 name: Catalog
 
-# Proves catalog/windows-dev-config.catalog.json describes the signed scripts
-# at the same commit, so consumers can fetch it per SHA and trust it
-# (see catalog/README.md). Fails if the committed catalog is stale, doesn't
-# match catalog/catalog.schema.json, or any script can't be read as data.
+# Checks src/windows-dev-config/definitions.json, the source of truth the setup
+# scripts read and the published catalog (see catalog/README.md): it matches
+# catalog/definitions.schema.json, its references and launchers agree, and the
+# digest the scripts pin and the generated docs tables are current.
 #
-# Runs on every PR (no path filter): a change to the signed tree, the
-# generator, or the schema can each make the committed catalog wrong.
+# Runs on every PR (no path filter): a change to a launcher, a phase file, the
+# docs, or the definitions can each break the check.
 
 on:
   pull_request:
@@ -31,14 +31,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check the committed catalog
+      - name: Check the definitions
         shell: pwsh
         run: |
           $PSVersionTable.PSVersion.ToString()
           pwsh -NoProfile -File ./src/tools/generate-catalog.ps1 -Check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Catalog unit tests
+      - name: Definitions unit tests
         shell: pwsh
         run: |
           pwsh -NoProfile -File ./src/tests/catalog/unit.ps1

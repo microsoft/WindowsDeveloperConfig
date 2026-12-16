@@ -74,7 +74,7 @@ irm https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/wind
 1. Requests UAC consent if needed, using the pinned commit with no ref lookup.
 2. Verifies the downloaded security helper, then downloads the repository ZIP into a protected temp directory.
 3. Verifies the Microsoft signature on every `.ps1` in the repository-root `windows-dev-config/` folder.
-4. Copies [`bootstrap.ps1`](./bootstrap.ps1), [`dev-config.ps1`](./dev-config.ps1), [`steps/`](./steps), and [`workloads/`](./workloads) to `%ProgramData%\CalmOS`, owned by Administrators/SYSTEM with read/execute for everyone else.
+4. Copies [`bootstrap.ps1`](./bootstrap.ps1), [`dev-config.ps1`](./dev-config.ps1), [`steps/`](./steps), and [`definitions.json`](./definitions.json) to `%ProgramData%\CalmOS`, owned by Administrators/SYSTEM with read/execute for everyone else.
 5. Rechecks permissions and signatures, unblocks files, cleans up temp downloads, and launches setup.
 
 Files stay on disk so setup can resume after a reboot. Each entry point prefers its running shell's built-in modules, so switching between PowerShell 7 and Windows PowerShell doesn't break signature verification.
@@ -191,6 +191,7 @@ Setup checks the WinGet module's connection first — a failure triggers a repai
 
 </details>
 
+<!-- generated from definitions.json: packages -->
 | Package | winget id |
 | --- | --- |
 | Windows Terminal | `Microsoft.WindowsTerminal` |
@@ -211,6 +212,7 @@ Setup checks the WinGet module's connection first — a failure triggers a repai
 | Oh My Posh | `JanDeDobbeleer.OhMyPosh` |
 | Windows App CLI | `Microsoft.WinAppCli` |
 | PowerToys | `Microsoft.PowerToys` |
+<!-- end generated -->
 
 A package counts as done only when winget reports it installed **and** current, so a re-run also picks up available updates.
 
@@ -596,21 +598,21 @@ Edit the files under `src\windows-dev-config` in your clone, then run the [unsig
 
 | To... | Edit |
 | --- | --- |
-| Add or remove a package | Add it to the catalog in [`steps/packages.ps1`](./steps/packages.ps1), then list or remove its name in the packages phase of [`workloads/devconfig.ps1`](./workloads/devconfig.ps1) |
-| Change or drop a Windows setting | The shared `$tweaks` list in the matching `steps/registry-*.ps1` |
-| Skip the Edge policies entirely | Remove the `edge.ps1` entry from the phase list in [`workloads/devconfig.ps1`](./workloads/devconfig.ps1) |
-| Keep Remote Desktop off | Delete the `RemoteDesktop` entry in [`steps/registry-system.ps1`](./steps/registry-system.ps1) |
+| Add or remove a package | Add it to `packages` in [`definitions.json`](./definitions.json), then list or remove its name in the `devconfig` workload's packages phase there |
+| Change or drop a Windows setting | Its item under the matching `registry-*` phase in [`definitions.json`](./definitions.json); `actions` says whether Standard, Full, and Uninstall apply it |
+| Skip the Edge policies entirely | Remove the `edge` phase from the `devconfig` workload in [`definitions.json`](./definitions.json) |
+| Keep Remote Desktop off | Delete the `RemoteDesktop` item from the `registry-system` phase in [`definitions.json`](./definitions.json) |
 | Change the terminal font | `$Script:CascadiaDefaultFontFace` in [`steps/fonts.ps1`](./steps/fonts.ps1) |
 | Install a different distro | `$Script:DevConfigWslDistributionName` in [`steps/wsl.ps1`](./steps/wsl.ps1) |
-| Add something new | Copy the shape of any phase file: build steps with `New-DevConfigStep` and pass them to `Invoke-DevConfigSteps` |
+| Add something new | Copy the shape of any phase file: build steps with `New-DevConfigStep` and pass them to `Invoke-DevConfigSteps`, then list the phase and its steps in [`definitions.json`](./definitions.json) |
 | Add a single workload | See [Adding a workload](#adding-a-workload) |
 
-A phase is just a file plus an entry in a workload's phase list. Files prefixed with `_` are shared helpers, not phases.
+After editing `definitions.json`, run `pwsh -NoProfile -File .\src\tools\generate-catalog.ps1`: it checks the file, updates the digest the scripts pin, and regenerates the tables in these docs. A phase is a file plus an entry in `phases`; files prefixed with `_` are shared helpers, not phases.
 
-Setup and cleanup use the same phase files and definitions. Phases marked `Uninstall = $true` provide cleanup steps.
-Package entries use `KeepOnUninstall`, `AdditionalUninstallIds`, `UninstallOrder`, and `InnoUninstall` for cleanup differences;
-registry entries are reset by default. `New-DevConfigRegistryStep -Reset` applies `ResetValue` when specified;
-otherwise it deletes only the named value. `PythonVersion` on the Python entry adds the `PythonRuntime` step, which installs that runtime with `pymanager`.
+Setup and cleanup use the same phase files and definitions. A workload phase runs on Uninstall unless its `actions` leave it out.
+A package's `uninstall` (`keep`, `order`, `additionalIds`, `innoUninstall`, `operation`) shapes its cleanup;
+registry items with `Uninstall` in their `actions` are reset: to `resetValue` when set, otherwise by deleting only the named value.
+`install.runtime` on the Python package adds the `PythonRuntime` step, which installs that version with `pymanager`.
 
 ## Known limitations
 

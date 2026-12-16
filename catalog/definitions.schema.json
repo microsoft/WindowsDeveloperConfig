@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/microsoft/WindowsDeveloperConfig/catalog/definitions.schema.json",
+  "title": "Windows Dev Config definitions",
+  "description": "The packages, settings, steps, and workloads Windows Dev Config applies. The setup scripts read this file; consumers read the same bytes at the same commit. schemaVersion is major.minor: accept any minor of a major you support, and ignore properties you don't know. Minor versions only add.",
+  "type": "object",
+  "required": ["schemaVersion", "repository", "bootstrap", "packages", "phases", "workloads"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "repository": { "const": "microsoft/WindowsDeveloperConfig" },
+    "bootstrap": {
+      "type": "object",
+      "required": ["path", "parameters"],
+      "properties": {
+        "path": { "const": "windows-dev-config/bootstrap.ps1" },
+        "parameters": { "type": "object", "additionalProperties": { "$ref": "#/$defs/parameter" } }
+      }
+    },
+    "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
+    "phases": { "type": "array", "items": { "$ref": "#/$defs/phase" } },
+    "workloads": { "type": "array", "items": { "$ref": "#/$defs/workload" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$" },
+    "text": { "type": "string", "minLength": 1 },
+    "action": { "enum": ["Full", "Partial", "Uninstall"] },
+    "actions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/action" } },
+    "condition": {
+      "description": "One machine fact. Alternatives are ordered: use the first whose condition matches. { \"default\": true } matches every machine.",
+      "type": "object",
+      "oneOf": [
+        { "required": ["default"], "properties": { "default": { "const": true } } },
+        { "required": ["architecture"], "properties": { "architecture": { "description": "Windows' native architecture (PROCESSOR_ARCHITECTURE).", "enum": ["AMD64", "ARM64"] } } },
+        { "required": ["edition"], "properties": { "edition": { "description": "client: a desktop edition; server: Windows Server (InstallationType).", "enum": ["client", "server"] } } }
+      ]
+    },
+    "alternatives": {
+      "type": "object",
+      "required": ["oneOf"],
+      "properties": {
+        "oneOf": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "object", "required": ["when", "value"], "properties": { "when": { "$ref": "#/$defs/condition" }, "value": {} } }
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "required": ["keyPath", "valueName", "type"],
+      "properties": {
+        "keyPath": { "type": "string", "pattern": "^(HKLM|HKCU)\\\\" },
+        "valueName": { "type": "string" },
+        "type": { "enum": ["DWord", "QWord", "String", "ExpandString", "Binary", "MultiString"] },
+        "value": { "description": "What setup sets. DWord and QWord are numbers, Binary is space-separated hex bytes, the others are strings. Absent for an item that only runs on Uninstall." },
+        "resetValue": { "description": "What Uninstall sets. Absent: Uninstall removes the value." }
+      }
+    },
+    "setting": {
+      "description": "A registry value a step applies itself.",
+      "type": "object",
+      "required": ["name", "registry"],
+      "properties": { "name": { "$ref": "#/$defs/name" }, "registry": { "$ref": "#/$defs/registry" } }
+    },
+    "item": {
+      "description": "A registry setting or a step the phase file implements. Its id (for -Skip and progress) is <phase id>/<name>.",
+      "type": "object",
+      "required": ["name", "kind", "description", "actions"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "kind": { "enum": ["registry", "step"] },
+        "description": { "$ref": "#/$defs/text" },
+        "actions": { "$ref": "#/$defs/actions" },
+        "bestEffort": { "type": "boolean", "description": "A failure is flagged and the run continues." },
+        "registry": { "$ref": "#/$defs/registry" },
+        "settings": { "type": "array", "items": { "$ref": "#/$defs/setting" } }
+      },
+      "if": { "properties": { "kind": { "const": "registry" } } },
+      "then": { "required": ["registry"] }
+    },
+    "phase": {
+      "type": "object",
+      "required": ["id", "file", "function"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "file": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.ps1$" },
+        "function": { "type": "string", "pattern": "^Invoke-[A-Za-z]+Phase$" },
+        "parameter": { "description": "What the workload passes the phase: its packages, Visual Studio components, or VS Code extensions.", "enum": ["Packages", "Components", "Extensions"] },
+        "effect": { "description": "What a phase that takes workload components or extensions does with them.", "enum": ["visualstudio.components", "vscode.extensions"] },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": ["name", "ids", "install", "uninstall"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "displayName": { "type": ["string", "null"] },
+        "ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "object", "required": ["when", "id"], "properties": { "when": { "$ref": "#/$defs/condition" }, "id": { "$ref": "#/$defs/text" } } }
+        },
+        "large": { "type": "boolean" },
+        "skipIds": { "type": "array", "items": { "type": "string" }, "description": "Other -Skip ids that also leave this package out." },
+        "install": {
+          "type": "object",
+          "required": ["method", "intent"],
+          "properties": {
+            "method": { "const": "winget" },
+            "intent": { "description": "install-or-upgrade: installed and current counts as done. install-if-missing: any installed version counts as done, because the package updates itself.", "enum": ["install-or-upgrade", "install-if-missing"] },
+            "runtime": {
+              "type": "object",
+              "required": ["manager", "version"],
+              "properties": { "manager": { "const": "pymanager" }, "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" } }
+            },
+            "operations": { "type": "array", "items": { "enum": ["nvm-path-variables"] } }
+          }
+        },
+        "uninstall": {
+          "type": "object",
+          "properties": {
+            "keep": { "type": "boolean", "description": "Uninstall leaves the package installed." },
+            "order": { "type": "integer", "minimum": 1 },
+            "additionalIds": { "type": "array", "items": { "type": "string" } },
+            "innoUninstall": {
+              "type": "object",
+              "required": ["displayName", "publisher"],
+              "properties": { "displayName": { "type": "string" }, "publisher": { "type": "string" } }
+            },
+            "operation": { "description": "A package-specific cleanup the scripts implement.", "enum": ["uv-cleanup", "nvm-cleanup", "python-cleanup"] }
+          }
+        },
+        "settings": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+      }
+    },
+    "workloadPhase": {
+      "type": "object",
+      "required": ["phase", "title"],
+      "properties": {
+        "phase": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "actions": { "$ref": "#/$defs/actions" },
+        "titles": { "type": "object", "propertyNames": { "$ref": "#/$defs/action" }, "additionalProperties": { "type": "string" } },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } },
+        "packages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } },
+        "components": { "type": "array", "minItems": 1, "items": { "oneOf": [ { "type": "string" }, { "$ref": "#/$defs/alternatives" } ] } },
+        "extensions": { "type": "array", "minItems": 1, "items": { "oneOf": [ { "type": "string" }, { "$ref": "#/$defs/alternatives" } ] } }
+      }
+    },
+    "launcher": {
+      "type": "object",
+      "required": ["path", "oneLiner", "arguments"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^(Workloads/[a-z0-9.-]+(/[a-z0-9.-]+)?/setup\\.ps1|windows-dev-config/(setup-[a-z]+|uninstall)\\.ps1)$" },
+        "oneLiner": { "type": "string", "pattern": "^irm https://aka\\.ms/devconfig/", "description": "Display only. Programs run the bootstrap with -Ref <sha> and arguments." },
+        "arguments": {
+          "type": "object",
+          "propertyNames": { "not": { "const": "Ref" } },
+          "additionalProperties": { "type": ["string", "boolean"] }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["id", "title", "description", "launchers"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "description": { "$ref": "#/$defs/text" },
+        "launchers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/launcher" } }
+      }
+    },
+    "workload": {
+      "type": "object",
+      "required": ["id", "kind", "name", "title", "group", "description", "actions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "description": "devconfig: runs phases here. ai-scenario: runs Workloads/<id>/install.ps1.", "enum": ["devconfig", "ai-scenario"] },
+        "name": { "$ref": "#/$defs/text" },
+        "title": { "$ref": "#/$defs/text" },
+        "group": { "enum": ["devconfig", "developer", "ai"] },
+        "description": { "$ref": "#/$defs/text" },
+        "actions": { "$ref": "#/$defs/actions" },
+        "minimumOSVersion": { "oneOf": [ { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }, { "$ref": "#/$defs/alternatives" } ] },
+        "setupNote": { "type": "string" },
+        "uninstallWarning": { "type": "string" },
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "phases": { "type": "array", "items": { "$ref": "#/$defs/workloadPhase" } },
+        "uninstallPhaseOrder": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "launchers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/launcher" } },
+        "runtimes": { "type": "array", "items": { "$ref": "#/$defs/runtime" } }
+      },
+      "if": { "properties": { "kind": { "const": "devconfig" } } },
+      "then": { "required": ["phases", "launchers"] }
+    },
+    "parameter": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["string", "string[]", "switch"] },
+        "default": { "type": "string" },
+        "values": { "type": "array", "items": { "type": "string" } },
+        "pattern": { "type": "string" }
+      }
+    }
+  }
+}

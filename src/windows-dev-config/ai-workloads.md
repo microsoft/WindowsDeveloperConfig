@@ -10,15 +10,18 @@ This isn't a replacement for PyPI/Conda, and it won't install every vendor SDK. 
 
 Open PowerShell and run one of these. Each one elevates, downloads, verifies signatures, and installs. Not sure? Start with the first one.
 
+<!-- generated from definitions.json: ai-quick-start -->
 | Workload | What you get | Run |
 | --- | --- | --- |
 | Local AI | PyTorch for your hardware, plus Triton where it's supported | `irm https://aka.ms/devconfig/local-ai/setup.ps1 \| iex` |
 | Local AI + Ollama | Local AI + Ollama and a small test model | `irm https://aka.ms/devconfig/local-ai/ollama/setup.ps1 \| iex` |
 | Local AI + llama.cpp | Local AI + the right llama.cpp build and a small test model | `irm https://aka.ms/devconfig/local-ai/llama.cpp/setup.ps1 \| iex` |
 | Local AI + Foundry Local | Local AI + Foundry Local and a small test model | `irm https://aka.ms/devconfig/local-ai/foundry/setup.ps1 \| iex` |
+<!-- end generated -->
 
 **Just one piece:**
 
+<!-- generated from definitions.json: ai-workloads -->
 | Workload | What you get | Run |
 | --- | --- | --- |
 | PyTorch | PyTorch for CPU, CUDA, ROCm, or Intel XPU in its own venv | `irm https://aka.ms/devconfig/pytorch/setup.ps1 \| iex` |
@@ -28,6 +31,7 @@ Open PowerShell and run one of these. Each one elevates, downloads, verifies sig
 | llama.cpp | The right llama.cpp build for your GPU + a small test model | `irm https://aka.ms/devconfig/llama.cpp/setup.ps1 \| iex` |
 | Ollama | Ollama + a small test model | `irm https://aka.ms/devconfig/ollama/setup.ps1 \| iex` |
 | Foundry Local | Foundry Local + a small test model | `irm https://aka.ms/devconfig/foundry/setup.ps1 \| iex` |
+<!-- end generated -->
 
 GPU drivers are a prerequisite. These flows check your driver but never install or replace it.
 

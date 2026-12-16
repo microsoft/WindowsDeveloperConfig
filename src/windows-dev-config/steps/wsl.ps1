@@ -7,12 +7,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Script:DevConfigWslDistributionName = 'Ubuntu'
-$Script:DevConfigWslFirstRunSetting = @{
-    Name      = 'WslFirstRun'
-    KeyPath   = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss'
-    ValueName = 'OOBEComplete'
-    Value     = 1
-}
+# The first-run value WslUbuntu sets (and Uninstall removes) is in definitions.json.
+$Script:DevConfigWslFirstRunSetting = @(Get-DevConfigStepSettings -Phase 'wsl' -Step 'WslUbuntu')[0]
 
 # This CBS key signals component servicing pending restart; app installer restart flags are ignored.
 function Test-DevConfigServicingRebootPending {
