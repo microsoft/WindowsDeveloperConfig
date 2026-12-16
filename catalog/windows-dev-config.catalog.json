@@ -953,7 +953,9 @@
       "id": "Microsoft.WindowsTerminal",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.WindowsTerminal"
         }
       ],
@@ -972,7 +974,9 @@
       "id": "Microsoft.IntelligentTerminal",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.IntelligentTerminal"
         }
       ],
@@ -991,7 +995,9 @@
       "id": "Microsoft.PowerShell",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.PowerShell"
         }
       ],
@@ -1010,7 +1016,9 @@
       "id": "Git.Git",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Git.Git"
         }
       ],
@@ -1029,7 +1037,9 @@
       "id": "GitHub.cli",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "GitHub.cli"
         }
       ],
@@ -1048,7 +1058,9 @@
       "id": "Microsoft.AzureCLI",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.AzureCLI"
         }
       ],
@@ -1067,7 +1079,9 @@
       "id": "GitHub.Copilot",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "GitHub.Copilot"
         }
       ],
@@ -1089,7 +1103,9 @@
       "id": "Microsoft.VisualStudioCode",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.VisualStudioCode"
         }
       ],
@@ -1108,7 +1124,9 @@
       "id": "Microsoft.DotNet.SDK.10",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.DotNet.SDK.10"
         }
       ],
@@ -1127,7 +1145,9 @@
       "id": "Python.PythonInstallManager",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Python.PythonInstallManager"
         }
       ],
@@ -1149,11 +1169,15 @@
       "id": "Microsoft.VCRedist.2015+.x64",
       "ids": [
         {
-          "when": "AMD64",
+          "when": {
+            "architecture": "AMD64"
+          },
           "id": "Microsoft.VCRedist.2015+.x64"
         },
         {
-          "when": "ARM64",
+          "when": {
+            "architecture": "ARM64"
+          },
           "id": "Microsoft.VCRedist.2015+.arm64"
         }
       ],
@@ -1172,7 +1196,9 @@
       "id": "astral-sh.uv",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "astral-sh.uv"
         }
       ],
@@ -1191,7 +1217,9 @@
       "id": "OpenJS.NodeJS.LTS",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "OpenJS.NodeJS.LTS"
         }
       ],
@@ -1212,7 +1240,9 @@
       "id": "CoreyButler.NVMforWindows",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "CoreyButler.NVMforWindows"
         }
       ],
@@ -1231,7 +1261,9 @@
       "id": "Microsoft.Coreutils",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.Coreutils"
         }
       ],
@@ -1250,7 +1282,9 @@
       "id": "JanDeDobbeleer.OhMyPosh",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "JanDeDobbeleer.OhMyPosh"
         }
       ],
@@ -1269,7 +1303,9 @@
       "id": "Microsoft.WinAppCli",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.WinAppCli"
         }
       ],
@@ -1288,7 +1324,9 @@
       "id": "Microsoft.PowerToys",
       "ids": [
         {
-          "when": "",
+          "when": {
+            "default": true
+          },
           "id": "Microsoft.PowerToys"
         }
       ],
@@ -1359,7 +1397,9 @@
           "id": "OpenJS.NodeJS.LTS",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "OpenJS.NodeJS.LTS"
             }
           ],
@@ -1405,7 +1445,9 @@
           "id": "Microsoft.OpenJDK.25",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.OpenJDK.25"
             }
           ],
@@ -1451,7 +1493,9 @@
           "id": "Python.PythonInstallManager",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Python.PythonInstallManager"
             }
           ],
@@ -1462,7 +1506,9 @@
           "id": "astral-sh.uv",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "astral-sh.uv"
             }
           ],
@@ -1509,7 +1555,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1520,7 +1568,9 @@
           "id": "Microsoft.VisualStudioCode",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.VisualStudioCode"
             }
           ],
@@ -1531,7 +1581,9 @@
           "id": "Microsoft.Sqlcmd",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.Sqlcmd"
             }
           ],
@@ -1542,7 +1594,9 @@
           "id": "Microsoft.SQLServer.2025.Developer",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.SQLServer.2025.Developer"
             }
           ],
@@ -1553,7 +1607,9 @@
           "id": "Microsoft.SQLServerManagementStudio.22",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.SQLServerManagementStudio.22"
             }
           ],
@@ -1601,7 +1657,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1612,7 +1670,9 @@
           "id": "Microsoft.VisualStudioCode",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.VisualStudioCode"
             }
           ],
@@ -1650,11 +1710,15 @@
       "minimumOSVersionRule": {
         "oneOf": [
           {
-            "when": "$isClient",
+            "when": {
+              "edition": "client"
+            },
             "value": "10.0.22000"
           },
           {
-            "when": "else",
+            "when": {
+              "default": true
+            },
             "value": "10.0.17763"
           }
         ]
@@ -1672,7 +1736,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1683,7 +1749,9 @@
           "id": "Microsoft.DotNet.SDK.10",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.DotNet.SDK.10"
             }
           ],
@@ -1694,7 +1762,9 @@
           "id": "Microsoft.WinAppCli",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.WinAppCli"
             }
           ],
@@ -1705,7 +1775,9 @@
           "id": "Microsoft.VisualStudio.Community",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.VisualStudio.Community"
             }
           ],
@@ -1747,11 +1819,15 @@
       "minimumOSVersionRule": {
         "oneOf": [
           {
-            "when": "$isClient",
+            "when": {
+              "edition": "client"
+            },
             "value": "10.0.22000"
           },
           {
-            "when": "else",
+            "when": {
+              "default": true
+            },
             "value": "10.0.17763"
           }
         ]
@@ -1768,7 +1844,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1779,7 +1857,9 @@
           "id": "Microsoft.DotNet.SDK.10",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.DotNet.SDK.10"
             }
           ],
@@ -1790,7 +1870,9 @@
           "id": "Microsoft.VisualStudio.Community",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.VisualStudio.Community"
             }
           ],
@@ -1838,7 +1920,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1849,7 +1933,9 @@
           "id": "Microsoft.DotNet.SDK.10",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.DotNet.SDK.10"
             }
           ],
@@ -1860,7 +1946,9 @@
           "id": "Microsoft.WinAppCli",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.WinAppCli"
             }
           ],
@@ -1907,7 +1995,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1918,7 +2008,9 @@
           "id": "Microsoft.DotNet.SDK.10",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.DotNet.SDK.10"
             }
           ],
@@ -1964,7 +2056,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -1975,7 +2069,9 @@
           "id": "GoLang.Go",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "GoLang.Go"
             }
           ],
@@ -2023,7 +2119,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -2034,7 +2132,9 @@
           "id": "Rustlang.Rustup",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Rustlang.Rustup"
             }
           ],
@@ -2045,7 +2145,9 @@
           "id": "Microsoft.VisualStudio.Community",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.VisualStudio.Community"
             }
           ],
@@ -2057,11 +2159,15 @@
         {
           "oneOf": [
             {
-              "when": "AMD64",
+              "when": {
+                "architecture": "AMD64"
+              },
               "value": "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
             },
             {
-              "when": "ARM64",
+              "when": {
+                "architecture": "ARM64"
+              },
               "value": "Microsoft.VisualStudio.Component.VC.Tools.ARM64"
             }
           ]
@@ -2106,7 +2212,9 @@
           "id": "Microsoft.PowerShell",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "Microsoft.PowerShell"
             }
           ],
@@ -2117,11 +2225,15 @@
           "id": "Microsoft.VCRedist.2015+.x64",
           "ids": [
             {
-              "when": "AMD64",
+              "when": {
+                "architecture": "AMD64"
+              },
               "id": "Microsoft.VCRedist.2015+.x64"
             },
             {
-              "when": "ARM64",
+              "when": {
+                "architecture": "ARM64"
+              },
               "id": "Microsoft.VCRedist.2015+.arm64"
             }
           ],
@@ -2132,7 +2244,9 @@
           "id": "PHP.PHP.8.5",
           "ids": [
             {
-              "when": "",
+              "when": {
+                "default": true
+              },
               "id": "PHP.PHP.8.5"
             }
           ],

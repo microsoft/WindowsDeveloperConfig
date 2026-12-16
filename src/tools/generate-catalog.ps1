@@ -13,7 +13,9 @@
       - literals: strings, numbers, $true/$false/$null, arrays, hashtables, [byte[]] casts;
       - variables assigned from literals (resolved lazily, so unrelated assignments are never read);
       - `switch` and `if` used as values (for example a workload's MinimumOSVersion or the per-architecture
-        VC++ package id). They become alternatives with their condition text; the condition never runs;
+        VC++ package id). They become alternatives whose `when` maps the condition through a fixed table of
+        machine facts (architecture, edition) or is the default; the condition never runs, and one with no
+        mapping fails generation;
       - the -Action logic the scripts use: `if ($Action -eq 'Partial') { ... }`, `$x = @($x | Where-Object { ... })`,
         `+`/`+=` on lists, `($phases | Where-Object { ... }).Title = '...'`, `foreach` over known lists, and the
         New-DevConfigStep / New-DevConfigRegistryStep calls that build step lists (read as records, not called).
@@ -99,6 +101,7 @@ function Get-SourceAst([string] $Path) {
 class Alternatives {
     [object[]] $Values
     [string[]] $When
+    [object[]] $Condition
 }
 
 # A scope: lazily-resolved variable definitions (ASTs), concrete values, and a parent scope.
@@ -173,6 +176,61 @@ function Get-CommandParameters([CommandAst] $Command) {
         }
     }
     return $params
+}
+
+# The machine facts a condition may test, keyed by the registry value the scripts read them from. Conditions
+# are published as these names, so renaming a script variable doesn't change the catalog, and a condition on
+# anything else fails generation.
+$ConditionFacts = @{
+    'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment|PROCESSOR_ARCHITECTURE' = @{
+        Name = 'architecture'; Values = @{ AMD64 = 'AMD64'; ARM64 = 'ARM64' }
+    }
+    'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion|InstallationType' = @{
+        Name = 'edition'; Values = @{ Client = 'client'; Server = 'server' }
+    }
+}
+
+# Unwraps parentheses, one-element pipelines, and variables (to their definitions) down to the expression.
+function Resolve-ConditionAst($Ast, $Scope) {
+    for ($depth = 0; $depth -lt 16; $depth++) {
+        if ($Ast -is [ParenExpressionAst]) { $Ast = $Ast.Pipeline; continue }
+        if ($Ast -is [PipelineAst] -and $Ast.PipelineElements.Count -eq 1) { $Ast = $Ast.PipelineElements[0]; continue }
+        if ($Ast -is [CommandExpressionAst]) { $Ast = $Ast.Expression; continue }
+        if ($Ast -is [VariableExpressionAst]) {
+            $name = Get-VarName $Ast
+            $def = $null
+            for ($sc = $Scope; $sc -and -not $def; $sc = $sc.Parent) { if ($sc.Defs.ContainsKey($name)) { $def = $sc.Defs[$name] } }
+            if ($def) { $Ast = $def; continue }
+        }
+        break
+    }
+    return $Ast
+}
+
+# The machine fact an expression reads (an entry of $ConditionFacts), or $null.
+function Get-ConditionFact($Ast, $Scope) {
+    $Ast = Resolve-ConditionAst $Ast $Scope
+    if ($Ast -isnot [CommandAst] -or $Ast.GetCommandName() -ne 'Get-ItemPropertyValue') { return $null }
+    $p = Get-CommandParameters $Ast
+    $path = if ($p.Contains('LiteralPath')) { $p['LiteralPath'] } else { $p['Path'] }
+    if ($path -isnot [StringConstantExpressionAst] -or $p['Name'] -isnot [StringConstantExpressionAst]) { return $null }
+    return $ConditionFacts["$($path.Value)|$($p['Name'].Value)"]
+}
+
+# A structured condition, { <fact> = <value> }, when $Fact maps $Value; otherwise unreadable.
+function New-Condition($Fact, [string] $Value, $Ast, $Scope) {
+    if ($Fact -and $Fact.Values.ContainsKey($Value)) { return [ordered]@{ $Fact.Name = $Fact.Values[$Value] } }
+    return (New-Unknown $Ast $Scope)
+}
+
+# The condition of an `if` clause that compares a machine fact with a string.
+function Get-IfCondition($Ast, $Scope) {
+    $test = Resolve-ConditionAst $Ast $Scope
+    if ($test -is [BinaryExpressionAst] -and $test.Operator -in [TokenKind]::Ieq, [TokenKind]::Equals, [TokenKind]::Ceq) {
+        $value = Resolve-ConditionAst $test.Right $Scope
+        if ($value -is [StringConstantExpressionAst]) { return (New-Condition (Get-ConditionFact $test.Left $Scope) $value.Value $Ast $Scope) }
+    }
+    return (New-Unknown $Ast $Scope)
 }
 
 function Get-Value($Ast, $Scope) {
@@ -281,20 +339,24 @@ function Get-Value($Ast, $Scope) {
         }
         'IfStatementAst' {
             # A value chosen at run time; keep every branch and its condition, never evaluate the condition.
-            $alt = [Alternatives]@{ Values = @(); When = @() }
+            $alt = [Alternatives]@{ Values = @(); When = @(); Condition = @() }
             foreach ($clause in $Ast.Clauses) {
                 $alt.Values += , (Get-Items $clause.Item2 $Scope)[0]
                 $alt.When += $clause.Item1.Extent.Text
+                $alt.Condition += , (Get-IfCondition $clause.Item1 $Scope)
             }
-            if ($Ast.ElseClause) { $alt.Values += , (Get-Items $Ast.ElseClause $Scope)[0]; $alt.When += 'else' }
+            if ($Ast.ElseClause) { $alt.Values += , (Get-Items $Ast.ElseClause $Scope)[0]; $alt.When += 'else'; $alt.Condition += , [ordered]@{ default = $true } }
             return $alt
         }
         'SwitchStatementAst' {
-            $alt = [Alternatives]@{ Values = @(); When = @() }
+            $alt = [Alternatives]@{ Values = @(); When = @(); Condition = @() }
+            $fact = Get-ConditionFact $Ast.Condition $Scope
             foreach ($clause in $Ast.Clauses) {
                 $v = Get-Value $clause.Item2 $Scope
                 if ($null -eq $v -or ($v -is [array] -and $v.Count -eq 0)) { continue } # a throw
-                $alt.Values += , (@($v)[0]); $alt.When += [string](Get-Value $clause.Item1 $Scope)
+                $label = [string](Get-Value $clause.Item1 $Scope)
+                $alt.Values += , (@($v)[0]); $alt.When += $label
+                $alt.Condition += , (New-Condition $fact $label $clause.Item1 $Scope)
             }
             return $alt
         }
@@ -404,7 +466,9 @@ function Get-ScriptScope([string] $Path) {
 # interpreter couldn't read fails generation rather than reaching the catalog.
 function ConvertTo-Plain($v) {
     if ($v -is [Alternatives]) {
-        $alts = for ($i = 0; $i -lt $v.Values.Count; $i++) { [ordered]@{ when = $v.When[$i]; value = ConvertTo-Plain $v.Values[$i] } }
+        $alts = for ($i = 0; $i -lt $v.Values.Count; $i++) {
+            [ordered]@{ when = ConvertTo-Condition $v.Condition[$i]; value = ConvertTo-Plain $v.Values[$i] }
+        }
         return [ordered]@{ oneOf = @($alts) }
     }
     if ($v -is [Unknown]) { $Unparsed.Add("$($v.At): value not readable as data ($($v.Text))"); return $null }
@@ -415,6 +479,11 @@ function ConvertTo-Plain($v) {
     }
     if ($v -is [array]) { return , @($v | ForEach-Object { ConvertTo-Plain $_ }) }
     return $v
+}
+
+function ConvertTo-Condition($c) {
+    if ($c -is [Unknown]) { $Unparsed.Add("$($c.At): condition has no mapping to a machine fact ($($c.Text))"); return [ordered]@{ default = $true } }
+    return $c
 }
 
 function Get-FirstValue($v) { if ($v -is [Alternatives]) { return $v.Values[0] } return $v }
@@ -489,9 +558,11 @@ function Get-DisplayName([string] $Id) {
 
 function Get-PackageIds($p) {
     if ($p.Id -is [Alternatives]) {
-        return , @(for ($i = 0; $i -lt $p.Id.Values.Count; $i++) { [ordered]@{ when = $p.Id.When[$i]; id = $p.Id.Values[$i] } })
+        return , @(for ($i = 0; $i -lt $p.Id.Values.Count; $i++) {
+                [ordered]@{ when = ConvertTo-Condition $p.Id.Condition[$i]; id = $p.Id.Values[$i] }
+            })
     }
-    return , @([ordered]@{ when = ''; id = $p.Id })
+    return , @([ordered]@{ when = [ordered]@{ default = $true }; id = $p.Id })
 }
 
 function Get-CatalogPackage([string] $Name) {

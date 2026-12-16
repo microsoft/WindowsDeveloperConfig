@@ -43,6 +43,10 @@ try {
     Assert-True (@($catalog.packages.id) -contains 'Microsoft.PowerShell') 'catalog has package Microsoft.PowerShell'
     $vcRedist = $catalog.packages | Where-Object { $_.name -eq 'VCRedist' }
     Assert-Equal @($vcRedist.ids).Count 2 'VCRedist lists its per-architecture ids'
+    Assert-Equal (@($vcRedist.ids | ForEach-Object { $_.when.architecture }) -join ',') 'AMD64,ARM64' 'VCRedist ids carry architecture conditions'
+    $winuiRule = @(($catalog.workloads | Where-Object { $_.id -eq 'winui' }).minimumOSVersionRule.oneOf)
+    Assert-Equal $winuiRule[0].when.edition 'client' 'the WinUI client OS minimum is an edition condition, not script text'
+    Assert-True ($winuiRule[1].when.default -eq $true) 'the branch after it is the explicit default'
     Assert-Equal $catalog.bootstrap.parameters.Workload.pattern '^[a-z0-9]+(-[a-z0-9]+)*$' 'Workload carries its ValidatePattern'
     $scenarioParam = $catalog.bootstrap.parameters.Scenario
     Assert-True ($scenarioParam.values -ccontains $scenarioParam.default) 'Scenario default ("" = no scenario) is one of its values'
@@ -53,6 +57,9 @@ try {
     Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.surprise = $true }))) 'unknown property is rejected'
     Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.tweaks[0].Remove('keyPath') }))) 'tweak without keyPath is rejected'
     Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.commands.Partial.arguments['Ref'] = 'main' }))) 'catalog arguments never carry -Ref'
+    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.packages[0].ids[0].when = '$isClient' }))) 'a condition that is script text is rejected'
+    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.packages[0].ids[0].when = @{ architecture = 'x86' } }))) 'an architecture outside the enum is rejected'
+    Assert-True (-not (Test-CatalogSchema (Edit-Catalog { param($c) $c.packages[0].ids[0].when = @{ architecture = 'ARM64'; edition = 'client' } }))) 'a condition names exactly one fact'
 
     $stale = Join-Path $scratch 'stale.json'
     [IO.File]::WriteAllText($stale, $catalogText.Replace('"Enable Sudo in inline mode"', '"Enable Sudo"'))
@@ -74,6 +81,7 @@ try {
         @{ File = 'Workloads\go\setup.ps1'; From = '-Action Full'; To = '-Action Full -Bogus 1'; Name = 'an argument the bootstrap lacks' }
         @{ File = 'Workloads\cuda\setup.ps1'; From = '-Scenario cuda'; To = '-Scenario cuda -Action Full'; Name = 'an argument combination the bootstrap rejects' }
         @{ File = 'windows-dev-config\workloads\devconfig.ps1'; From = '(?m)^\$phases = @\('; To = "if (Get-Random) { `$`$phases = @() }`r`n`$`$phases = @("; Name = 'an unresolved condition that changes the phases' }
+        @{ File = 'windows-dev-config\workloads\winui.ps1'; From = "-Name 'InstallationType'"; To = "-Name 'EditionID'"; Name = 'a condition with no machine-fact mapping' }
     )
     foreach ($case in $cases) {
         $path = Join-Path $tree $case.File
@@ -88,6 +96,14 @@ try {
         }
     }
     Assert-True (-not (Test-Path -LiteralPath $out)) 'failed generation writes nothing'
+
+    # Conditions are machine facts, so renaming the script variable that holds one doesn't change the catalog.
+    $winuiPath = Join-Path $tree 'windows-dev-config\workloads\winui.ps1'
+    $winuiText = [IO.File]::ReadAllText($winuiPath)
+    Assert-True ($winuiText.Contains('$isClient')) 'test setup found $isClient in winui.ps1'
+    [IO.File]::WriteAllText($winuiPath, $winuiText.Replace('$isClient', '$onDesktop'))
+    & $generator -RepoRoot $tree -OutFile $out 3>$null 6>$null
+    Assert-Equal ([IO.File]::ReadAllText($out)) $catalogText 'renaming a condition variable leaves the catalog unchanged'
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }

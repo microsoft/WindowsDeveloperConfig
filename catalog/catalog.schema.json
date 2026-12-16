@@ -114,8 +114,33 @@
     },
     "phaseFile": { "type": "string", "pattern": "^[a-z0-9-]+\\.ps1$" },
     "phaseFiles": { "type": "array", "items": { "$ref": "#/$defs/phaseFile" } },
+    "condition": {
+      "description": "When an alternative applies, as one machine fact. Alternatives are in order: use the first one whose condition matches. { \"default\": true } matches every machine.",
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["default"],
+          "properties": { "default": { "const": true } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["architecture"],
+          "properties": {
+            "architecture": { "description": "Windows' native architecture (PROCESSOR_ARCHITECTURE).", "enum": ["AMD64", "ARM64"] }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["edition"],
+          "properties": {
+            "edition": { "description": "client is a desktop edition of Windows, server is Windows Server (InstallationType).", "enum": ["client", "server"] }
+          }
+        }
+      ]
+    },
     "alternatives": {
-      "description": "A value chosen at run time (by architecture, OS, or existing state). Each entry is the source condition and the value it picks.",
+      "description": "A value chosen at run time (by architecture, edition, or existing state). Each entry is the condition and the value it picks.",
       "type": "object",
       "additionalProperties": false,
       "required": ["oneOf"],
@@ -127,7 +152,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["when", "value"],
-            "properties": { "when": { "type": "string" }, "value": {} }
+            "properties": { "when": { "$ref": "#/$defs/condition" }, "value": {} }
           }
         }
       }
@@ -140,14 +165,14 @@
       ]
     },
     "packageIds": {
-      "description": "Winget ids. `when` is '' for every architecture, or the architecture (AMD64, ARM64) the id applies to.",
+      "description": "Winget ids, each with the condition it applies under: { \"default\": true } for every machine, or an architecture.",
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["when", "id"],
-        "properties": { "when": { "type": "string" }, "id": { "type": "string", "minLength": 1 } }
+        "properties": { "when": { "$ref": "#/$defs/condition" }, "id": { "type": "string", "minLength": 1 } }
       }
     },
     "arguments": {

@@ -41,7 +41,7 @@ A machine-readable description of what the signed Windows Dev Config scripts app
 ## Notes
 
 - **IDs are stable.** Item IDs are `<phase>/<Name>` (for example `registry-system/Sudo`). Package IDs are winget IDs. Workload IDs are folder names.
-- **Alternatives.** A value that depends on the machine is `{ "oneOf": [ { "when": "<condition>", "value": ... } ] }`. `when` is the script's own condition text (for example `$isClient`, then `else`), or an architecture (`AMD64`, `ARM64`). A package's `ids` lists `{ "when": "<architecture>", "id": ... }`, with `id` as the default.
+- **Alternatives.** A value that depends on the machine is `{ "oneOf": [ { "when": <condition>, "value": ... } ] }`. Use the first entry whose condition matches. A condition is exactly one of `{ "architecture": "AMD64" | "ARM64" }`, `{ "edition": "client" | "server" }`, or `{ "default": true }`, which matches every machine. A package's `ids` lists `{ "when": <condition>, "id": ... }`, with `id` as the default.
 - **`displayName` can be `null`.** Fall back to `name`.
 - **`oneLiner` is for display.** Run the bootstrap with `-Ref <sha>` instead, so what runs matches the catalog.
 - **`winget-configure` workloads** have no bootstrap arguments. Show `command` and `commandNote`.
