@@ -100,7 +100,12 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.WindowsTerminal"
+          "id": "Microsoft.WindowsTerminal",
+          "detect": {
+            "commands": [
+              "wt.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -119,7 +124,8 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.IntelligentTerminal"
+          "id": "Microsoft.IntelligentTerminal",
+          "detect": {}
         }
       ],
       "install": {
@@ -138,7 +144,16 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.PowerShell"
+          "id": "Microsoft.PowerShell",
+          "detect": {
+            "arpDisplayNamePrefix": "PowerShell 7",
+            "commands": [
+              "pwsh.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\PowerShell\\7\\pwsh.exe"
+            ]
+          }
         }
       ],
       "skipIds": [
@@ -160,7 +175,16 @@
           "when": {
             "default": true
           },
-          "id": "Git.Git"
+          "id": "Git.Git",
+          "detect": {
+            "arpDisplayName": "Git",
+            "commands": [
+              "git.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\Git\\cmd\\git.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -183,7 +207,16 @@
           "when": {
             "default": true
           },
-          "id": "GitHub.cli"
+          "id": "GitHub.cli",
+          "detect": {
+            "arpDisplayName": "GitHub CLI",
+            "commands": [
+              "gh.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\GitHub CLI\\gh.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -202,7 +235,16 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.AzureCLI"
+          "id": "Microsoft.AzureCLI",
+          "detect": {
+            "arpDisplayNamePrefix": "Microsoft Azure CLI",
+            "commands": [
+              "az.cmd"
+            ],
+            "paths": [
+              "%ProgramFiles%\\Microsoft SDKs\\Azure\\CLI2\\wbin\\az.cmd"
+            ]
+          }
         }
       ],
       "install": {
@@ -221,7 +263,12 @@
           "when": {
             "default": true
           },
-          "id": "GitHub.Copilot"
+          "id": "GitHub.Copilot",
+          "detect": {
+            "commands": [
+              "copilot.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -244,7 +291,17 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.VisualStudioCode"
+          "id": "Microsoft.VisualStudioCode",
+          "detect": {
+            "arpDisplayName": "Microsoft Visual Studio Code",
+            "commands": [
+              "code.cmd"
+            ],
+            "paths": [
+              "%ProgramFiles%\\Microsoft VS Code\\Code.exe",
+              "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe"
+            ]
+          }
         }
       ],
       "large": true,
@@ -268,7 +325,16 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.DotNet.SDK.10"
+          "id": "Microsoft.DotNet.SDK.10",
+          "detect": {
+            "arpDisplayNamePrefix": "Microsoft .NET SDK 10.",
+            "commands": [
+              "dotnet.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\dotnet\\dotnet.exe"
+            ]
+          }
         }
       ],
       "large": true,
@@ -288,7 +354,15 @@
           "when": {
             "default": true
           },
-          "id": "Python.PythonInstallManager"
+          "id": "Python.PythonInstallManager",
+          "detect": {
+            "commands": [
+              "pymanager.exe"
+            ],
+            "paths": [
+              "%LOCALAPPDATA%\\Microsoft\\WindowsApps\\pymanager.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -327,13 +401,17 @@
           "when": {
             "architecture": "AMD64"
           },
-          "id": "Microsoft.VCRedist.2015+.x64"
+          "id": "Microsoft.VCRedist.2015+.x64",
+          "detect": {
+            "arpDisplayNamePrefix": "Microsoft Visual C++ v14 Redistributable (x64)"
+          }
         },
         {
           "when": {
             "architecture": "ARM64"
           },
-          "id": "Microsoft.VCRedist.2015+.arm64"
+          "id": "Microsoft.VCRedist.2015+.arm64",
+          "detect": {}
         }
       ],
       "skipIds": [
@@ -356,7 +434,13 @@
           "when": {
             "default": true
           },
-          "id": "astral-sh.uv"
+          "id": "astral-sh.uv",
+          "detect": {
+            "arpDisplayName": "uv",
+            "commands": [
+              "uv.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -376,7 +460,16 @@
           "when": {
             "default": true
           },
-          "id": "OpenJS.NodeJS.LTS"
+          "id": "OpenJS.NodeJS.LTS",
+          "detect": {
+            "arpDisplayNamePrefix": "Node.js",
+            "commands": [
+              "node.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\nodejs\\node.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -398,7 +491,15 @@
           "when": {
             "default": true
           },
-          "id": "CoreyButler.NVMforWindows"
+          "id": "CoreyButler.NVMforWindows",
+          "detect": {
+            "commands": [
+              "nvm.exe"
+            ],
+            "paths": [
+              "%LOCALAPPDATA%\\nvm\\nvm.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -430,7 +531,13 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.Coreutils"
+          "id": "Microsoft.Coreutils",
+          "detect": {
+            "arpDisplayNamePrefix": "Coreutils for Windows",
+            "paths": [
+              "%ProgramFiles%\\coreutils\\coreutils.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -449,7 +556,10 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.VisualStudio.Community"
+          "id": "Microsoft.VisualStudio.Community",
+          "detect": {
+            "arpDisplayNamePrefix": "Visual Studio Community"
+          }
         }
       ],
       "large": true,
@@ -467,7 +577,16 @@
           "when": {
             "default": true
           },
-          "id": "GoLang.Go"
+          "id": "GoLang.Go",
+          "detect": {
+            "arpDisplayNamePrefix": "Go Programming Language",
+            "commands": [
+              "go.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\Go\\bin\\go.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -486,7 +605,12 @@
           "when": {
             "default": true
           },
-          "id": "JanDeDobbeleer.OhMyPosh"
+          "id": "JanDeDobbeleer.OhMyPosh",
+          "detect": {
+            "commands": [
+              "oh-my-posh.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -505,7 +629,12 @@
           "when": {
             "default": true
           },
-          "id": "PHP.PHP.8.5"
+          "id": "PHP.PHP.8.5",
+          "detect": {
+            "commands": [
+              "php.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -524,7 +653,12 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.WinAppCli"
+          "id": "Microsoft.WinAppCli",
+          "detect": {
+            "commands": [
+              "winapp.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -543,7 +677,16 @@
           "when": {
             "default": true
           },
-          "id": "Rustlang.Rustup"
+          "id": "Rustlang.Rustup",
+          "detect": {
+            "arpDisplayNamePrefix": "Rustup",
+            "commands": [
+              "rustup.exe"
+            ],
+            "paths": [
+              "%USERPROFILE%\\.cargo\\bin\\rustup.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -562,7 +705,12 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.OpenJDK.25"
+          "id": "Microsoft.OpenJDK.25",
+          "detect": {
+            "commands": [
+              "java.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -581,7 +729,15 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.Sqlcmd"
+          "id": "Microsoft.Sqlcmd",
+          "detect": {
+            "commands": [
+              "sqlcmd.exe"
+            ],
+            "paths": [
+              "%ProgramFiles%\\SqlCmd\\sqlcmd.exe"
+            ]
+          }
         }
       ],
       "install": {
@@ -600,7 +756,8 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.SQLServer.2025.Developer"
+          "id": "Microsoft.SQLServer.2025.Developer",
+          "detect": {}
         }
       ],
       "large": true,
@@ -620,7 +777,8 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.SQLServerManagementStudio.22"
+          "id": "Microsoft.SQLServerManagementStudio.22",
+          "detect": {}
         }
       ],
       "large": true,
@@ -640,7 +798,14 @@
           "when": {
             "default": true
           },
-          "id": "Microsoft.PowerToys"
+          "id": "Microsoft.PowerToys",
+          "detect": {
+            "arpDisplayNamePrefix": "PowerToys",
+            "paths": [
+              "%LOCALAPPDATA%\\PowerToys\\PowerToys.exe",
+              "%ProgramFiles%\\PowerToys\\PowerToys.exe"
+            ]
+          }
         }
       ],
       "large": true,
@@ -1246,6 +1411,7 @@
           "settings": [
             {
               "name": "AppsTheme",
+              "description": "Use dark mode for apps",
               "registry": {
                 "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                 "valueName": "AppsUseLightTheme",
@@ -1256,6 +1422,7 @@
             },
             {
               "name": "SystemTheme",
+              "description": "Use dark mode for Windows",
               "registry": {
                 "keyPath": "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                 "valueName": "SystemUsesLightTheme",
@@ -1317,7 +1484,7 @@
         {
           "name": "VSCodeExtensions",
           "kind": "step",
-          "description": "Install VS Code extensions",
+          "description": "Install or verify requested VS Code extensions.",
           "actions": [
             "Full"
           ]
@@ -1352,6 +1519,7 @@
           "settings": [
             {
               "name": "WslFirstRun",
+              "description": "Skip the WSL first-run welcome screen",
               "registry": {
                 "keyPath": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss",
                 "valueName": "OOBEComplete",
