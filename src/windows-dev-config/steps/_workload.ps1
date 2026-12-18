@@ -178,6 +178,39 @@ function Get-DevConfigWorkloadSkipIds {
     return @($ids | Sort-Object)
 }
 
+# Which phases (Machine, User) each of the workload's phases has steps for, in phase order, for the current action.
+# Phases must already be loaded. As for the plan, phases only record their steps here.
+function Get-DevConfigWorkloadPhaseScopes {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Phases,
+        [Parameter(Mandatory)] [string] $OrchestratorPath
+    )
+    $result = [Collections.Generic.List[object]]::new()
+    try {
+        foreach ($phase in $Phases) {
+            $resolved = Resolve-DevConfigWorkloadPhase -Phase $phase -OrchestratorPath $OrchestratorPath
+            $parameters = $resolved.Parameters
+            $records = [Collections.Generic.List[object]]::new()
+            $Script:DevConfigPhaseSteps = $phase['Steps']
+            $Script:DevConfigPhaseName = $phase['Id']
+            $Script:DevConfigPlanRecord = $records
+            $Script:DevConfigPlanRecordDone = $false
+            try {
+                & $resolved.Command @parameters
+            } catch {
+                if (-not $Script:DevConfigPlanRecordDone) { throw }
+            }
+            $result.Add([pscustomobject]@{ Phase = $phase; Scopes = @($records | ForEach-Object { $_.Scope } | Select-Object -Unique) })
+        }
+    } finally {
+        $Script:DevConfigPhaseSteps = $null
+        $Script:DevConfigPhaseName = ''
+        $Script:DevConfigPlanRecord = $null
+        $Script:DevConfigPlanRecordDone = $false
+    }
+    return $result.ToArray()
+}
+
 # Unknown ids stop the run before anything changes, so a typo cannot quietly apply an item the caller left out.
 function Assert-DevConfigWorkloadSkipIds {
     param(

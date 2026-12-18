@@ -26,6 +26,7 @@
     "id": { "type": "string", "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$" },
     "text": { "type": "string", "minLength": 1 },
     "action": { "enum": ["Full", "Partial", "Uninstall"] },
+    "scope": { "description": "Setup runs as two phases: machine (elevated, for administrator-only changes) and user (unelevated, as the signed-in user). Uninstall runs everything in one elevated run.", "enum": ["machine", "user"] },
     "actions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/action" } },
     "condition": {
       "description": "One machine fact. Alternatives are ordered: use the first whose condition matches. { \"default\": true } matches every machine.",
@@ -76,6 +77,7 @@
         "uninstallDescription": { "$ref": "#/$defs/text", "description": "A step's cleanup, which Uninstall runs. Absent: Uninstall only resets the step's settings." },
         "actions": { "$ref": "#/$defs/actions" },
         "bestEffort": { "type": "boolean", "description": "A failure is flagged and the run continues." },
+        "scope": { "$ref": "#/$defs/scope", "description": "Which phase of a split run applies it. Absent: a registry item runs where its hive needs (HKLM or a machine policy: machine; HKCU: user), and a step runs in the machine phase." },
         "registry": { "$ref": "#/$defs/registry" },
         "settings": { "type": "array", "items": { "$ref": "#/$defs/setting" } }
       },
@@ -122,7 +124,7 @@
           "properties": {
             "method": { "const": "winget" },
             "intent": { "description": "install-or-upgrade: installed and current counts as done. install-if-missing: any installed version counts as done, because the package updates itself.", "enum": ["install-or-upgrade", "install-if-missing"] },
-            "userScopeOk": { "type": "boolean", "description": "A copy the user installed for themselves counts instead of a machine-wide install, and is upgraded as that user." }
+            "scope": { "$ref": "#/$defs/scope", "description": "user: the user phase installs and upgrades it for the signed-in user only (WinGet --scope user). Absent: machine-wide, in the machine phase." }
           }
         },
         "operations": {
@@ -158,6 +160,7 @@
         "uninstallDescription": { "$ref": "#/$defs/text" },
         "actions": { "$ref": "#/$defs/actions" },
         "bestEffort": { "type": "boolean" },
+        "scope": { "$ref": "#/$defs/scope", "description": "Which phase of a split run applies it. Absent: the machine phase." },
         "inputs": {
           "type": "object",
           "properties": { "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "python-runtime: the Python version." } }

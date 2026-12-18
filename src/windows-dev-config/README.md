@@ -347,11 +347,22 @@ Setup keeps its restart request in `devconfig-restart.json` next to `dev-config.
 
 **From a script.** Running `bootstrap.ps1` or `dev-config.ps1` with `-File` returns 3010 as the process exit code. With `irm ... | iex` it's left in `$LASTEXITCODE` so your console stays open; from `powershell -Command`, end the command with `; exit $LASTEXITCODE` to pass it on.
 
+### Machine and user phases
+
+Setup (`Full` and `Partial`, for every workload) runs in two phases:
+
+- **Machine phase**, elevated: packages, `HKLM` settings and policies, fonts, Visual Studio, and the WSL platform. It runs from the admin-only install folder with a `PATH` cut down to folders only administrators can change, and never touches the signed-in user's own files or tools.
+- **User phase**, as the signed-in user without administrator rights: the user's Explorer, taskbar and Start settings, the Terminal theme, font and profile, the PowerShell profile, Copilot plugins, per-user tools (uv, the Python runtime, Rust, the TypeScript compiler, VS Code extensions), and the Ubuntu distro. It runs the same verified files from the install folder, with the user's own `PATH`.
+
+Started from a normal window, setup asks for administrator rights once for the machine phase, waits for it, and then runs the user phase itself. The machine phase's window closes when it finishes; the summary at the end covers both phases. Started from an elevated window, the machine phase runs there and the user phase opens in a window of its own, as you, through a one-time scheduled task. The machine phase hands over through `<workload>-handoff-<run id>.json` in the install folder; nothing elevated ever reads a file the user phase writes. Cleanup (`-Action Uninstall`) still runs as one elevated run.
+
+`-Skip` ids, step ids, `-NoRestart`, `-RestartWhenNeeded`, `-NoWait`, `-PayloadSha256` and `-PayloadPath` work as before. The user phase decides about the restart at the end, after both phases.
+
 ### Logs
 
-Setup writes `devconfig-log.txt` next to `dev-config.ps1` (normally `%ProgramData%\CalmOS`) and prints the path when it finishes. [Single workloads](#single-workloads) log to `<workload>-log.txt` in the same folder.
+The machine phase writes `devconfig-log.txt` next to `dev-config.ps1` (normally `%ProgramData%\CalmOS`). The user phase writes its own `devconfig-log.txt` in `%LOCALAPPDATA%\CalmOS`. Setup prints both paths when it finishes. [Single workloads](#single-workloads) log to `<workload>-log.txt` in the same folders.
 
-With `-Progress`, setup also writes `<workload>-progress.jsonl` in the same folder: one JSON line per run, phase, and step event, for tools that follow a run. The console output doesn't change. The format is in [catalog/README.md](../../catalog/README.md#run-progress-events-v1).
+With `-Progress`, setup also writes `<workload>-progress.jsonl` in `%LOCALAPPDATA%\CalmOS`: one JSON line per run, phase, and step event for both phases, for tools that follow a run. The console output doesn't change. Cleanup writes it next to `dev-config.ps1`. The format is in [catalog/README.md](../../catalog/README.md#run-progress-events-v1).
 
 ## Running it other ways
 
@@ -408,7 +419,7 @@ $url = 'https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/
 <details>
 <summary><strong>What runs elevated</strong></summary>
 
-The setup runs elevated after each UAC prompt. It needs Administrator for the `HKLM` settings, the WSL Windows features, and machine-wide package installs. The logon task itself runs at normal privilege, so it cannot silently elevate modified files.
+Only the machine phase runs elevated after each UAC prompt. It needs Administrator for the `HKLM` settings, the WSL Windows features, and machine-wide package installs. Everything that belongs to the signed-in user, including the per-user tools in folders that user can change, runs in the user phase without administrator rights. The logon task itself runs at normal privilege, so it cannot silently elevate modified files.
 
 </details>
 
@@ -566,7 +577,7 @@ Configure your proxy for both, then run the setup again.
 <details>
 <summary><strong>Where do I look when none of the above fits?</strong></summary>
 
-Read `devconfig-log.txt` next to `dev-config.ps1`, normally in `%ProgramData%\CalmOS`. Setup prints the path when it finishes.
+Read `devconfig-log.txt` next to `dev-config.ps1`, normally in `%ProgramData%\CalmOS`, for the machine phase, and `%LOCALAPPDATA%\CalmOS\devconfig-log.txt` for the user phase. Setup prints both paths when it finishes.
 
 Then please [open an issue](https://github.com/microsoft/WindowsDeveloperConfig/issues) with your Windows build (`winver`), the command you ran, and the relevant part of that log. Setup that fails on a real machine is a bug worth fixing.
 

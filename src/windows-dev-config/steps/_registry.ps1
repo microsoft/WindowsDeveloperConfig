@@ -431,6 +431,25 @@ function Get-DevConfigRegistryOperation {
     }
 }
 
+# HKLM settings and policies need administrator rights, so they run in the machine phase; other HKCU settings belong
+# to the signed-in user and run in the user phase. A setting can name its phase with Scope, as HKCU policies do,
+# since a standard user can't write them.
+function Get-DevConfigRegistryStepScope {
+    param(
+        [Parameter(Mandatory)] [hashtable] $Setting
+    )
+    if ($Setting['Scope']) {
+        return [string]$Setting['Scope']
+    }
+    if ($Setting['Policy'] -eq 'Machine' -or $Setting.KeyPath -match '^HKLM\\') {
+        return 'Machine'
+    }
+    if ($Setting.KeyPath -match '^HKCU\\') {
+        return 'User'
+    }
+    throw "Registry setting '$($Setting.Name)' needs Scope Machine or User for $($Setting.KeyPath)."
+}
+
 function New-DevConfigRegistryStep {
     param(
         [Parameter(Mandatory)] [hashtable] $Setting,
@@ -441,6 +460,7 @@ function New-DevConfigRegistryStep {
     if (-not $SkipIds) {
         $SkipIds = @(Get-DevConfigSkipId -Name $Setting.Name)
     }
+    $stepScope = Get-DevConfigRegistryStepScope -Setting $Setting
     $operation = Get-DevConfigRegistryOperation -Setting $Setting -Reset:$Reset
     if ($Setting['Policy'] -eq 'Machine') {
         $name = if ($Reset) { "$($Setting.Name)Reset" } else { $Setting.Name }
@@ -449,7 +469,7 @@ function New-DevConfigRegistryStep {
             -BestEffort:($Reset -or [bool]$Setting['BestEffort']) -SkipIds $SkipIds
     }
     if ($operation.kind -eq 'registry.remove') {
-        return New-DevConfigStep -Name "$($Setting.Name)Reset" -Description "Reset $($Setting.ValueName)" -BestEffort -SkipIds $SkipIds `
+        return New-DevConfigStep -Name "$($Setting.Name)Reset" -Description "Reset $($Setting.ValueName)" -BestEffort -SkipIds $SkipIds -Scope $stepScope `
             -Check {
                 param($KeyPath, $ValueName)
                 Test-DevConfigRegistryValueAbsent -KeyPath $KeyPath -ValueName $ValueName
@@ -469,7 +489,7 @@ function New-DevConfigRegistryStep {
         $Setting.BestEffort = $true
     }
 
-    New-DevConfigStep -Name $Setting.Name -Description $Setting.Description -SkipIds $SkipIds `
+    New-DevConfigStep -Name $Setting.Name -Description $Setting.Description -SkipIds $SkipIds -Scope $stepScope `
         -BestEffort:([bool]$Setting['BestEffort']) `
         -Check {
             param($KeyPath, $ValueName, $Value)

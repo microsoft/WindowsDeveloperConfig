@@ -13,6 +13,10 @@
   Production requests process-scoped RemoteSigned. -AllowUnsigned uses src/ without
   signature checks or execution-policy changes.
 
+  Setup runs in two phases. The elevated side runs the machine phase; this process then
+  runs the user phase as the signed-in user, without administrator rights, from the files
+  the elevated side verified and installed.
+
   To select a branch, tag, or full 40-character commit SHA:
 
       & ([scriptblock]::Create((irm <url>))) -Ref 'v1.2.3'
@@ -70,7 +74,9 @@ param(
     [switch] $RestartWhenNeeded,
     [switch] $NoRestart,
     [string[]] $PayloadSha256,
-    [string] $PayloadPath
+    [string] $PayloadPath,
+    # Set by bootstrap itself: the elevated side runs only the machine phase of this run.
+    [ValidatePattern('^[0-9a-f]{32}$')] [string] $MachinePhaseRunId
 )
 
 function Invoke-CalmOsBootstrap {
@@ -94,7 +100,9 @@ function Invoke-CalmOsBootstrap {
         [switch] $RestartWhenNeeded,
         [switch] $NoRestart,
         [string[]] $PayloadSha256,
-        [string] $PayloadPath
+        [string] $PayloadPath,
+        # Set by bootstrap itself: the elevated side runs only the machine phase of this run.
+        [ValidatePattern('^[0-9a-f]{32}$')] [string] $MachinePhaseRunId
     )
 
     $ErrorActionPreference = 'Stop'
@@ -538,6 +546,105 @@ function Invoke-CalmOsBootstrap {
     $arguments = @('-NoProfile')
     if (-not $AllowUnsigned) { $arguments += '-ExecutionPolicy', 'RemoteSigned' }
 
+    # Copies the machine phase's progress events for this run into the user's progress file as the elevated process writes
+    # them, until it exits. Its run.end is held back and returned, since the user phase ends the run. -Skip leaves out
+    # events an earlier run already copied (after a restart), and without -To this only counts this run's events.
+    # Keep identical to bootstrap.ps1.
+    function Copy-DevConfigMachineProgress {
+        param(
+            [Diagnostics.Process] $Process,
+            [Parameter(Mandatory)] [string] $From,
+            [string] $To,
+            [Parameter(Mandatory)] [string] $RunId,
+            [int] $Skip = 0,
+            [switch] $Append
+        )
+        $encoding = [Text.UTF8Encoding]::new($false)
+        $copied = 0
+        $runEnd = $null
+        $out = $null
+        # Complete lines already read, by character count, the file's first line when they were read, and how many of them
+        # were this run's. A different first line means the machine phase started the file over.
+        $read = 0
+        $firstLine = $null
+        $index = 0
+        # Progress never stops a run: when the file stays locked, the events are dropped and the wait goes on.
+        if ($To) {
+            $mode = if ($Append) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }
+            for ($attempt = 1; $attempt -le 5 -and -not $out; $attempt++) {
+                try {
+                    $out = [IO.FileStream]::new($To, $mode, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete')
+                } catch {
+                    Write-Verbose "Could not open the progress file: $($_.Exception.Message)"
+                    Start-Sleep -Milliseconds (50 * $attempt)
+                }
+            }
+        }
+        try {
+            do {
+                $exited = (-not $Process) -or $Process.HasExited
+                $text = ''
+                try {
+                    $in = [IO.FileStream]::new($From, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+                    try {
+                        $reader = [IO.StreamReader]::new($in, $encoding)
+                        $text = $reader.ReadToEnd()
+                    } finally {
+                        $in.Dispose()
+                    }
+                } catch [IO.FileNotFoundException] {
+                    $text = ''
+                } catch [IO.DirectoryNotFoundException] {
+                    $text = ''
+                } catch [IO.IOException] {
+                    $text = ''
+                }
+                $newline = $text.IndexOf([char]10)
+                $currentFirst = if ($newline -ge 0) { $text.Substring(0, $newline) } else { $null }
+                if ($currentFirst -ne $firstLine -or $text.Length -lt $read) {
+                    $firstLine = $currentFirst
+                    $read = 0
+                    $index = 0
+                }
+                # Only complete lines count; the last one is still being written until its newline arrives.
+                $last = $text.LastIndexOf([char]10)
+                $lines = @()
+                if ($last -ge $read) {
+                    $lines = @($text.Substring($read, $last + 1 - $read).Split([char]10))
+                    $read = $last + 1
+                }
+                foreach ($line in $lines) {
+                    if (-not $line) { continue }
+                    try { $record = $line | ConvertFrom-Json } catch { continue }
+                    if ($record -isnot [Management.Automation.PSCustomObject] -or -not $record.PSObject.Properties['runId'] -or
+                        $record.runId -ne $RunId -or -not $record.PSObject.Properties['event']) {
+                        continue
+                    }
+                    $index++
+                    if ($index -le $Skip + $copied) { continue }
+                    $copied++
+                    if ($record.event -eq 'run.end') {
+                        $runEnd = $line
+                        continue
+                    }
+                    if ($out) {
+                        try {
+                            $data = $encoding.GetBytes($line + "`n")
+                            $out.Write($data, 0, $data.Length)
+                            $out.Flush()
+                        } catch {
+                            Write-Verbose "Could not copy a progress event: $($_.Exception.Message)"
+                        }
+                    }
+                }
+                if (-not $exited) { Start-Sleep -Milliseconds 250 }
+            } while (-not $exited)
+        } finally {
+            if ($out) { $out.Dispose() }
+        }
+        return [pscustomobject]@{ Count = $Skip + $copied; RunEnd = $runEnd }
+    }
+
     function Get-CalmOsElevationCommand {
         param(
             [Parameter(Mandatory)] [string] $Ref,
@@ -559,7 +666,9 @@ function Invoke-CalmOsBootstrap {
             [switch] $RestartWhenNeeded,
             [switch] $NoRestart,
             [string] $PayloadSha256,
-            [string] $PayloadPath
+            [string] $PayloadPath,
+            # Set by bootstrap itself: the elevated side runs only the machine phase of this run.
+            [ValidatePattern('^[0-9a-f]{32}$')] [string] $MachinePhaseRunId
         )
 
         $launcher = {
@@ -583,7 +692,9 @@ function Invoke-CalmOsBootstrap {
                 [switch] $RestartWhenNeeded,
                 [switch] $NoRestart,
                 [string] $PayloadSha256,
-                [string] $PayloadPath
+                [string] $PayloadPath,
+                # Set by bootstrap itself: the elevated side runs only the machine phase of this run.
+                [ValidatePattern('^[0-9a-f]{32}$')] [string] $MachinePhaseRunId
             )
 
             $ErrorActionPreference = 'Stop'
@@ -671,6 +782,16 @@ function Invoke-CalmOsBootstrap {
                         throw "The bootstrap.ps1 in -PayloadPath predates -PayloadPath$(if (-not $AllowUnsigned) { '; its signed release copy needs a newer release' }). Setup was not started."
                     }
                 }
+                # A payload from before the machine and user phases runs all of setup here, as it always did. A separate
+                # variable, since the parameter's validation would refuse an empty value.
+                $childPhaseRunId = $MachinePhaseRunId
+                if ($childPhaseRunId) {
+                    $childBlock = [Management.Automation.Language.Parser]::ParseFile($bootstrap, [ref]$null, [ref]$null).ParamBlock
+                    $childParameters = if ($childBlock) { @($childBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) } else { @() }
+                    if ($childParameters -notcontains 'MachinePhaseRunId') {
+                        $childPhaseRunId = ''
+                    }
+                }
                 $InstallRoot = New-DevConfigProtectedDirectory -Path $InstallRoot
                 $target = Join-Path $InstallRoot 'bootstrap.ps1'
                 Copy-Item -LiteralPath $bootstrap -Destination $target -Force
@@ -707,6 +828,7 @@ function Invoke-CalmOsBootstrap {
             if ($NoWait) { $arguments += '-NoWait' }
             if ($PayloadSha256) { $arguments += '-PayloadSha256', $PayloadSha256 }
             if ($PayloadPath) { $arguments += '-PayloadPath', $PayloadPath }
+            if ($childPhaseRunId) { $arguments += '-MachinePhaseRunId', $childPhaseRunId }
             & (Join-Path $PSHOME $shellName) @arguments
             # 3010 means setup worked but Windows needs a restart; pass it on instead of reporting a failure.
             if ($LASTEXITCODE -eq 3010 -and -not $Scenario) {
@@ -756,6 +878,7 @@ function Invoke-CalmOsBootstrap {
             $command = "function Assert-CalmOsAdminOnlyTree {`n${function:Assert-CalmOsAdminOnlyTree}`n}`n" + $command +
                 " -PayloadPath '$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($PayloadPath))'"
         }
+        if ($MachinePhaseRunId) { $command += " -MachinePhaseRunId '$MachinePhaseRunId'" }
         # Start-Process joins arguments; Windows quoting keeps the command intact.
         return '"' + [regex]::Replace($command, '(\\*)"', '$1$1\"') + '"'
     }
@@ -860,15 +983,98 @@ function Invoke-CalmOsBootstrap {
         $elevationErrorPath = if ($Scenario) {
             Join-Path $env:TEMP "CalmOS-bootstrap-error-$([guid]::NewGuid().ToString('N')).txt"
         } else { '' }
+        # Setup runs in two phases: the elevated side runs the machine phase, and this unelevated process then runs the
+        # user phase as the signed-in user, from the files the elevated side verified and installed.
+        $phaseRunId = $null
+        $progressFrom = $null
+        $progressTo = $null
+        $elevation = @{}
+        if (-not $Scenario -and $Action -ne 'Uninstall' -and -not $NoLaunch) {
+            # Another run's user phase may be about to restart Windows; a new machine phase would cancel its resume.
+            $userLock = [Threading.Mutex]::new($false, 'Local\WindowsDevConfigSetup-User')
+            try {
+                $free = $true
+                try { $free = $userLock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $free = $true }
+                if ($free) { $userLock.ReleaseMutex() }
+            } finally {
+                $userLock.Dispose()
+            }
+            if (-not $free) {
+                throw 'Setup is already running in another window. Switch to it rather than starting a second copy.'
+            }
+            $phaseRunId = [guid]::NewGuid().ToString('N')
+            $elevation.MachinePhaseRunId = $phaseRunId
+            if ($Progress) {
+                $userStateDir = [IO.Path]::Combine([Environment]::GetFolderPath('LocalApplicationData'), 'CalmOS')
+                [void][IO.Directory]::CreateDirectory($userStateDir)
+                $progressFrom = Join-Path $InstallRoot "$Workload-progress.jsonl"
+                $progressTo = Join-Path $userStateDir "$Workload-progress.jsonl"
+            }
+        }
         $command = Get-CalmOsElevationCommand -Ref $Ref -InstallRoot $InstallRoot -AllowUnsigned:$AllowUnsigned -NoLaunch:$NoLaunch `
             -Action $Action -Workload $Workload -Scenario $Scenario -AiBackend $AiBackend -AiRuntime $AiRuntime `
             -RequireTriton:$RequireTriton -PlanOnly:$PlanOnly -ReportRoot $ReportRoot -Progress:$Progress -NoWait:$NoWait `
             -ElevationErrorPath $elevationErrorPath -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart `
-            -PayloadSha256 $payloadArgument -PayloadPath $PayloadPath
+            -PayloadSha256 $payloadArgument -PayloadPath $PayloadPath @elevation
         Write-Host 'Setup needs Administrator rights (a UAC prompt will appear)...' -ForegroundColor Yellow
         # AI runtimes can outlive setup; workstation actions still wait for the process tree.
-        $proc = Start-Process -FilePath $shell -ArgumentList ($arguments + @('-Command', $command)) -Verb RunAs -Wait:(-not $Scenario) -PassThru
+        $proc = Start-Process -FilePath $shell -ArgumentList ($arguments + @('-Command', $command)) -Verb RunAs -Wait:(-not $Scenario -and -not $progressTo) -PassThru
         if ($Scenario) { $proc.WaitForExit() }
+        # The machine phase's progress is copied to the user's file as it runs.
+        $machineRunEnd = $null
+        if ($progressTo) {
+            # Holding the handle keeps the exit code readable in Windows PowerShell.
+            $null = $proc.Handle
+            $machineRunEnd = (Copy-DevConfigMachineProgress -Process $proc -From $progressFrom -To $progressTo -RunId $phaseRunId).RunEnd
+            $proc.WaitForExit()
+        }
+        if ($phaseRunId -and $proc.ExitCode -in @(0, 3010)) {
+            # A payload from before the split ran all of setup elevated and left no record of a machine phase.
+            $handoffPath = Join-Path $InstallRoot "$Workload-handoff-$phaseRunId.json"
+            $handoffRunId = $null
+            try {
+                if (Test-Path -LiteralPath $handoffPath -PathType Leaf) {
+                    $handoffRunId = ([IO.File]::ReadAllText($handoffPath) | ConvertFrom-Json).runId
+                }
+            } catch {
+                Write-Verbose "Could not read the machine phase's record: $($_.Exception.Message)"
+            }
+            if ($handoffRunId -eq $phaseRunId) {
+                $userArguments = @('-NoProfile')
+                if (-not $AllowUnsigned) { $userArguments += '-ExecutionPolicy', 'RemoteSigned' }
+                $userArguments += '-File', "`"$(Join-Path $InstallRoot 'dev-config.ps1')`"", '-Action', $Action
+                if ($Workload -ne 'devconfig') { $userArguments += '-Workload', $Workload }
+                if ($Skip.Count -gt 0) { $userArguments += '-Skip', ($Skip -join ',') }
+                if ($RestartWhenNeeded) { $userArguments += '-RestartWhenNeeded' }
+                if ($NoRestart) { $userArguments += '-NoRestart' }
+                if ($AllowUnsigned) { $userArguments += '-AllowUnsigned' }
+                if ($Progress) { $userArguments += '-Progress' }
+                if ($NoWait) { $userArguments += '-NoWait' }
+                $userArguments += '-Scope', 'User', '-RunId', $phaseRunId
+                # The machine phase may just have installed PowerShell 7.
+                $userShell = Get-DevConfigPwshExe
+                if (-not $userShell) { $userShell = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe' }
+                $proc = Start-Process -FilePath $userShell -ArgumentList $userArguments -NoNewWindow -Wait -PassThru
+                if ($proc.ExitCode -eq 3010) {
+                    $global:LASTEXITCODE = 3010
+                    return
+                }
+                if ($proc.ExitCode -ne 0) {
+                    throw "Setup finished with exit code $($proc.ExitCode). The logs are in $InstallRoot and $([IO.Path]::Combine([Environment]::GetFolderPath('LocalApplicationData'), 'CalmOS'))."
+                }
+                return
+            }
+        }
+        if ($progressTo -and $machineRunEnd -and $proc.ExitCode -notin @(0, 3010)) {
+            # The run ends here, so the machine phase's run.end is the run's.
+            $stream = [IO.FileStream]::new($progressTo, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete')
+            try {
+                $bytes = [Text.UTF8Encoding]::new($false).GetBytes($machineRunEnd + "`n")
+                $stream.Write($bytes, 0, $bytes.Length)
+            } finally {
+                $stream.Dispose()
+            }
+        }
         # 3010 is "succeeded, restart required": report it through $LASTEXITCODE instead of throwing.
         if ($proc.ExitCode -eq 3010 -and -not $Scenario) {
             Write-Host ''
@@ -1127,6 +1333,11 @@ function Invoke-CalmOsBootstrap {
         if ($AllowUnsigned) { $arguments += '-AllowUnsigned' }
         if ($Progress) { $arguments += '-Progress' }
         if ($NoWait) { $arguments += '-NoWait' }
+        # Started for an unelevated bootstrap: only the machine phase runs here, and that process ends the run.
+        if ($MachinePhaseRunId) {
+            if (-not $NoWait) { $arguments += '-NoWait' }
+            $arguments += '-Scope', 'Machine', '-RunId', $MachinePhaseRunId
+        }
         $start = @{ FilePath = $shell; ArgumentList = $arguments; Wait = $true; PassThru = $true }
         if ($Action -ne 'Uninstall') { $start.NoNewWindow = $true }
         $proc = Start-Process @start

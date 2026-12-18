@@ -8,9 +8,16 @@ Set-StrictMode -Version Latest
 
 $Script:DevConfigRunMutex = $null
 
-# The mutex prevents concurrent machine-wide WinGet and registry changes from overlapping.
+# The mutex prevents concurrent machine-wide WinGet and registry changes from overlapping. The user phase changes only
+# its own account, so each signed-in user has their own lock for it.
 function Enter-DevConfigSingleInstance {
-    $mutex = [System.Threading.Mutex]::new($false, 'Global\WindowsDevConfigSetup')
+    $name = if ($Script:DevConfigScope -eq 'User') { 'Local\WindowsDevConfigSetup-User' } else { 'Global\WindowsDevConfigSetup' }
+    try {
+        $mutex = [System.Threading.Mutex]::new($false, $name)
+    } catch [System.UnauthorizedAccessException] {
+        # Another account's run holds a lock this account can't open.
+        return $false
+    }
     try {
         $acquired = $mutex.WaitOne(0)
     } catch [System.Threading.AbandonedMutexException] {
@@ -476,6 +483,10 @@ function Invoke-DevConfigUserTool {
         [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 900
     )
     if ((Test-DevConfigIsAdmin) -and (Test-DevConfigRunsForSignedInUser)) {
+        # Setup runs every per-user tool in its user phase, as the user; only cleanup still reaches them from here.
+        if ((Test-Path Variable:Script:DevConfigAction) -and $Script:DevConfigAction -ne 'Uninstall') {
+            throw "$Name runs in setup's user phase, as the signed-in user, never with administrator rights."
+        }
         if ((Get-DevConfigSessionId) -eq 0) {
             throw "$Name runs as the signed-in user, and this session has no desktop to run it in. Run setup from a desktop sign-in."
         }
@@ -539,7 +550,10 @@ function Get-DevConfigRelaunchArguments {
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
         [string[]] $Skip = @(),
         [switch] $RestartWhenNeeded,
-        [switch] $NoRestart
+        [switch] $NoRestart,
+        [ValidateSet('All', 'Machine', 'User')] [string] $Scope = 'All',
+        [string] $RunId,
+        [switch] $RelayMachineProgress
     )
     $arguments = @('-NoProfile')
     if (-not $AllowUnsigned) {
@@ -581,6 +595,16 @@ function Get-DevConfigRelaunchArguments {
         if ($NoWait) {
             $arguments += '-NoWait'
         }
+        # The default scope is omitted so these command lines match releases that predate the split.
+        if ($Scope -ne 'All') {
+            $arguments += '-Scope', $Scope
+        }
+        if ($RunId) {
+            $arguments += '-RunId', $RunId
+        }
+        if ($RelayMachineProgress) {
+            $arguments += '-RelayMachineProgress'
+        }
     }
     if ($AllowUnsigned) {
         $arguments += '-AllowUnsigned'
@@ -600,7 +624,9 @@ function Invoke-DevConfigElevate {
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
         [string[]] $Skip = @(),
         [switch] $RestartWhenNeeded,
-        [switch] $NoRestart
+        [switch] $NoRestart,
+        [ValidateSet('All', 'Machine')] [string] $Scope = 'All',
+        [string] $RunId
     )
 
     if (Test-DevConfigIsAdmin) {
@@ -619,7 +645,7 @@ function Invoke-DevConfigElevate {
         Get-DevConfigShellExe
     }
     # Preserve -Resumed so the elevated process continues after the WSL reboot.
-    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Progress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Progress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart -Scope $Scope -RunId $RunId
     try {
         $proc = Start-Process -FilePath $shell -ArgumentList $relaunchArgs -Verb RunAs -Wait -PassThru
     } catch {
