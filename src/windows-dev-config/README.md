@@ -189,7 +189,7 @@ Installed silently via winget, with license agreements accepted. A flaky WinGet 
 <details>
 <summary><strong>WinGet retry and fallback details</strong></summary>
 
-Setup checks the WinGet module's connection first — a failure triggers a repair and retry, then falls back to `winget.exe` if it can query packages; if neither works, setup stops with a repair message. Install and query retries happen up to three times on a recognized source failure; if recovery still fails, the remaining package operations are skipped and flagged for that run (other settings keep applying) — check your connection and WinGet source configuration, then re-run setup. Package-specific install failures retry on their own.
+Setup checks the WinGet module's connection first — a failure triggers a repair and retry, then falls back to `winget.exe` if it can query packages; if neither works, setup stops with a repair message. Install and query retries happen up to three times on a recognized source failure; if recovery still fails, the remaining package operations are skipped and flagged for that run (other settings keep applying) — check your connection and WinGet source configuration, then re-run setup. Package-specific install failures retry on their own. Module installs and upgrades run in a separate PowerShell process, because the WinGet module can keep running after the installer has finished. When winget list has shown the package in place for five minutes and the module still hasn't returned, setup stops it and continues. After an hour, setup stops it anyway and flags the package unless winget list shows it. If that process can't start, for example while a PowerShell 7 upgrade is finishing, setup uses winget.exe for that package instead.
 
 </details>
 

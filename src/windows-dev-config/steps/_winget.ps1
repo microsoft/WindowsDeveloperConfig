@@ -558,8 +558,218 @@ function Get-DevConfigWingetUpgradeArguments {
     )
 }
 
-function Install-DevConfigWingetPackage {
+# Microsoft.WinGet.Client can keep a thread spinning after the installer has exited 0, so Install-WinGetPackage or
+# Update-WinGetPackage never returns. Module installs and upgrades therefore run in a child PowerShell process with a
+# deadline. A `winget list` read-back decides whether a stuck or timed-out operation actually finished: setup stops the
+# child and continues when the package has been in place for a while, and fails the step when it never shows up.
+$Script:DevConfigWinGetModuleTimeoutSeconds    = 3600
+$Script:DevConfigWinGetReadBackStartSeconds    = 120
+$Script:DevConfigWinGetReadBackIntervalSeconds = 30
+$Script:DevConfigWinGetStuckSeconds            = 300
+
+# The script the child process runs. It writes the module's result, or the exception chain, to a JSON file.
+function Get-DevConfigWinGetModuleScript {
     param(
+        [Parameter(Mandatory)] [ValidateSet('Install', 'Update')] [string] $Operation,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Manifest,
+        [Parameter(Mandatory)] [string] $ResultPath
+    )
+    $quote = { param($Value) "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value) + "'" }
+    return @"
+`$ErrorActionPreference = 'Stop'
+`$result = [ordered]@{ Succeeded = `$false; Status = ''; Message = ''; Code = 0; HResults = @(); Types = @() }
+try {
+    Import-Module -Name $(& $quote $Manifest) -ErrorAction Stop
+    `$r = $Operation-WinGetPackage -Id $(& $quote $Id) -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+    `$result.Succeeded = [bool]`$r.Succeeded()
+    `$result.Status = [string]`$r.Status
+    if (-not `$result.Succeeded) {
+        `$result.Message = [string]`$r.ErrorMessage()
+        if (`$null -ne `$r.ExtendedErrorCode) { `$result.Code = [int]`$r.ExtendedErrorCode.HResult }
+    }
+} catch {
+    `$result.Status = 'Exception'
+    `$result.Message = `$_.Exception.Message
+    for (`$e = `$_.Exception; `$null -ne `$e; `$e = `$e.InnerException) {
+        `$result.HResults += [int]`$e.HResult
+        `$result.Types += `$e.GetType().FullName
+    }
+}
+[IO.File]::WriteAllText($(& $quote $ResultPath), (`$result | ConvertTo-Json -Compress))
+"@
+}
+
+# Whether winget.exe lists the package as done: installed for an install, installed and current for an upgrade.
+# $null when it can't tell, for example because winget.exe isn't usable.
+function Test-DevConfigWinGetReadBack {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('Install', 'Update')] [string] $Operation,
+        [Parameter(Mandatory)] [string] $Id
+    )
+    try {
+        # App Installer can update while setup runs, leaving the folder PATH named at the start unrunnable, so the
+        # read-back finds the current copy each time.
+        $winget = if (Get-Command -Name Get-DevConfigSystemToolPath -CommandType Function -ErrorAction SilentlyContinue) { Get-DevConfigSystemToolPath -Name 'winget.exe' }
+        if (-not $winget) {
+            if (-not (Test-DevConfigWingetCliUsable)) { return $null }
+            $winget = 'winget.exe'
+        }
+        $listed = Invoke-DevConfigNativeCommand -FilePath $winget -TimeoutSeconds 120 `
+            -Arguments @('list', '--id', $Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+        if ($listed.ExitCode -eq $Script:DevConfigWingetNotFound) { return $false }
+        if ($listed.ExitCode -ne 0) { return $null }
+        if ($Operation -eq 'Install') { return $true }
+        $upgrade = Invoke-DevConfigNativeCommand -FilePath $winget -TimeoutSeconds 120 `
+            -Arguments @('list', '--id', $Id, '--exact', '--source', 'winget', '--upgrade-available', '--accept-source-agreements', '--disable-interactivity')
+        if ($upgrade.ExitCode -eq $Script:DevConfigWingetNotFound) { return $true }
+        if ($upgrade.ExitCode -ne 0) { return $null }
+        return @($upgrade.Output -split '\r?\n' | Where-Object { $_ -match ('(^|\s)' + [regex]::Escape($Id) + '(\s|$)') }).Count -eq 0
+    } catch {
+        Write-Verbose "winget list read-back for $Id failed: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+# A result shaped like the module's, so callers handle a child's answer and a read-back the same way.
+function New-DevConfigWinGetModuleResult {
+    param([bool] $Succeeded, [string] $Status, [string] $Message, [int] $Code)
+    $result = [pscustomobject]@{
+        Status            = $Status
+        Message           = $Message
+        IsSucceeded       = $Succeeded
+        ExtendedErrorCode = if ($Code) { [Runtime.InteropServices.COMException]::new($Message, $Code) } else { $null }
+    }
+    $result | Add-Member -MemberType ScriptMethod -Name Succeeded -Value { $this.IsSucceeded }
+    $result | Add-Member -MemberType ScriptMethod -Name ErrorMessage -Value { $this.Message }
+    return $result
+}
+
+# Stops the child and waits for it to go, so nothing it holds outlives the step.
+function Stop-DevConfigWinGetChild {
+    param([Parameter(Mandatory)] [Diagnostics.Process] $Process)
+    try {
+        if (-not $Process.HasExited) { $Process.Kill() }
+        $null = $Process.WaitForExit(10000)
+    } catch {
+        Write-Verbose "Could not stop the WinGet process: $($_.Exception.Message)"
+    }
+}
+
+# winget.exe install or upgrade, for when the module's child process can't run. The same deadline and read-back apply.
+# Returns a module-shaped result.
+function Invoke-DevConfigWinGetCliFallback {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('Install', 'Update')] [string] $Operation,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Reason
+    )
+    $verb = if ($Operation -eq 'Install') { 'install' } else { 'upgrade' }
+    $winget = if (Get-Command -Name Get-DevConfigSystemToolPath -CommandType Function -ErrorAction SilentlyContinue) { Get-DevConfigSystemToolPath -Name 'winget.exe' }
+    if (-not $winget) {
+        if (-not (Test-DevConfigWingetCliUsable)) {
+            throw [InvalidOperationException]::new("The WinGet module process for $verb $Id $Reason, and winget.exe isn't usable.")
+        }
+        $winget = 'winget.exe'
+    }
+    Write-Host "  The WinGet module process for $verb $Id $Reason Using winget.exe instead." -ForegroundColor Yellow
+    $arguments = if ($Operation -eq 'Install') { Get-DevConfigWingetInstallArguments -Id $Id -DisableInteractivity } else { Get-DevConfigWingetUpgradeArguments -Id $Id -DisableInteractivity }
+    try {
+        $r = Invoke-DevConfigNativeCommand -FilePath $winget -Arguments $arguments -TimeoutSeconds $Script:DevConfigWinGetModuleTimeoutSeconds
+    } catch [TimeoutException] {
+        if (Test-DevConfigWinGetReadBack -Operation $Operation -Id $Id) {
+            return New-DevConfigWinGetModuleResult -Succeeded $true -Status 'ConfirmedByReadBack'
+        }
+        throw
+    }
+    if ($r.ExitCode -eq 0) { return New-DevConfigWinGetModuleResult -Succeeded $true -Status 'Ok' }
+    if ($r.ExitCode -eq $Script:DevConfigWingetNoUpgrade) { return New-DevConfigWinGetModuleResult -Succeeded $false -Status 'NoApplicableUpgrade' }
+    return New-DevConfigWinGetModuleResult -Succeeded $false -Status 'InstallError' -Message "winget.exe exit code $($r.ExitCode)" -Code $r.ExitCode
+}
+# Runs Install-WinGetPackage or Update-WinGetPackage in a child process and returns its result. Throws what the
+# module threw, with the HRESULT that tells a source outage from a package failure, or a TimeoutException when the
+# child neither finished nor left the package in place.
+function Invoke-DevConfigWinGetModuleCall {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('Install', 'Update')] [string] $Operation,
+        [Parameter(Mandatory)] [string] $Id
+    )
+    $manifest = Get-DevConfigWinGetModuleManifest
+    if (-not $manifest) { throw 'The WinGet module is not installed for all users.' }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('devconfig-winget-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $work -Force
+    $resultPath = Join-Path $work 'result.json'
+    $script = Get-DevConfigWinGetModuleScript -Operation $Operation -Id $Id -Manifest $manifest -ResultPath $resultPath
+    $shell = Join-Path $PSHOME $(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' })
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    $verb = if ($Operation -eq 'Install') { 'install' } else { 'upgrade' }
+    $process = $null
+    try {
+        $process = Start-Process -FilePath $shell -PassThru -NoNewWindow `
+            -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded) `
+            -RedirectStandardOutput (Join-Path $work 'out.txt') -RedirectStandardError (Join-Path $work 'err.txt')
+        # Hold the handle so Windows PowerShell can still read the exit code.
+        try { $null = $process.Handle } catch { Write-Verbose 'Could not hold a handle on the WinGet process.' }
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $nextBeat = 60
+        $nextReadBack = $Script:DevConfigWinGetReadBackStartSeconds
+        $doneSince = $null
+        while (-not $process.HasExited) {
+            $elapsed = $timer.Elapsed.TotalSeconds
+            if ($elapsed -ge $Script:DevConfigWinGetModuleTimeoutSeconds) {
+                Stop-DevConfigWinGetChild -Process $process
+                if (Test-DevConfigWinGetReadBack -Operation $Operation -Id $Id) {
+                    Write-Host "  WinGet didn't return after $verb $Id, but winget list shows it in place; continuing." -ForegroundColor DarkYellow
+                    return New-DevConfigWinGetModuleResult -Succeeded $true -Status 'ConfirmedByReadBack'
+                }
+                throw [TimeoutException]::new("winget $verb $Id didn't finish within $([Math]::Round($Script:DevConfigWinGetModuleTimeoutSeconds / 60)) minutes, so it was stopped, and winget list doesn't show it in place.")
+            }
+            if ($elapsed -ge $nextReadBack) {
+                $nextReadBack = $elapsed + $Script:DevConfigWinGetReadBackIntervalSeconds
+                if (Test-DevConfigWinGetReadBack -Operation $Operation -Id $Id) {
+                    if ($null -eq $doneSince) { $doneSince = $elapsed }
+                    if ($elapsed - $doneSince -ge $Script:DevConfigWinGetStuckSeconds) {
+                        Stop-DevConfigWinGetChild -Process $process
+                        Write-Host "  WinGet kept running after $verb $Id finished; winget list shows it in place, so setup stopped it and continues." -ForegroundColor DarkYellow
+                        return New-DevConfigWinGetModuleResult -Succeeded $true -Status 'ConfirmedByReadBack'
+                    }
+                } else {
+                    $doneSince = $null
+                }
+            }
+            if ($elapsed -ge $nextBeat) {
+                Write-Host "  still working -- $([int]$timer.Elapsed.TotalMinutes)m so far" -ForegroundColor DarkGray
+                $nextBeat += 60
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        $process.WaitForExit()
+        if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+            # The child couldn't run, for example because a PowerShell 7 upgrade earlier in this run is still replacing
+            # its files. winget.exe does the same work without it.
+            $errorText = (Get-Content -LiteralPath (Join-Path $work 'err.txt') -Raw -ErrorAction SilentlyContinue)
+            $reason = "exited ($($process.ExitCode)) without a result. $([string]$errorText)".Trim()
+            return Invoke-DevConfigWinGetCliFallback -Operation $Operation -Id $Id -Reason $reason
+        }
+        $answer = [IO.File]::ReadAllText($resultPath) | ConvertFrom-Json
+        if ($answer.Status -ne 'Exception') {
+            return New-DevConfigWinGetModuleResult -Succeeded ([bool]$answer.Succeeded) -Status $answer.Status -Message $answer.Message -Code ([int]$answer.Code)
+        }
+        # Keep the HRESULT that Test-DevConfigWingetSourceFailure and the RPC fallback look for.
+        $hresults = @($answer.HResults | ForEach-Object { [int]$_ })
+        $code = @($hresults | Where-Object { $_ -in @(-1978335217, -1978335163, -1978335157, -2147023174) } | Select-Object -First 1)
+        if ($code.Count -eq 0 -and @($answer.Types) -contains 'Microsoft.WinGet.Client.Engine.Exceptions.CatalogConnectException') { $code = @(-1978335217) }
+        if ($code.Count -eq 0) { $code = @($hresults | Select-Object -First 1) }
+        throw [Runtime.InteropServices.COMException]::new([string]$answer.Message, $(if ($code.Count) { $code[0] } else { -2147467259 }))
+    } finally {
+        if ($process -and -not $process.HasExited) {
+            Stop-DevConfigWinGetChild -Process $process
+        }
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Install-DevConfigWingetPackage {    param(
         [Parameter(Mandatory)] [string] $Id,
         [switch] $AllowCliFallback,
         [switch] $DisableInteractivity
@@ -574,7 +784,7 @@ function Install-DevConfigWingetPackage {
         }
 
         try {
-            $result = Install-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+            $result = Invoke-DevConfigWinGetModuleCall -Operation Install -Id $Id
             # NoApplicableUpgrade means the package is already installed and current.
             if (-not $result.Succeeded() -and $result.Status -ne 'NoApplicableUpgrade') {
                 throw [InvalidOperationException]::new("winget install $Id failed: $($result.ErrorMessage())", $result.ExtendedErrorCode)
@@ -611,7 +821,7 @@ function Update-DevConfigWingetPackage {
         }
 
         try {
-            $result = Update-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+            $result = Invoke-DevConfigWinGetModuleCall -Operation Update -Id $Id
             if (-not $result.Succeeded() -and $result.Status -ne 'NoApplicableUpgrade') {
                 throw [InvalidOperationException]::new("winget module upgrade $Id failed: $($result.ErrorMessage())", $result.ExtendedErrorCode)
             }

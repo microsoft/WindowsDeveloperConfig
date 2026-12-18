@@ -244,6 +244,12 @@ function Install-WinGetPackage {
     return $result
 }
 function Update-WinGetPackage { throw 'module upgrade error' }
+# The module call runs in a child process in setup; here it runs in-process, so the mocks above stand in for the module.
+function Invoke-DevConfigWinGetModuleCall {
+    param($Operation, $Id)
+    if ($Operation -eq 'Install') { return Install-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop }
+    return Update-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+}
 function Invoke-DevConfigWingetCli {
     param([string[]] $Arguments)
     $script:cliCalls++

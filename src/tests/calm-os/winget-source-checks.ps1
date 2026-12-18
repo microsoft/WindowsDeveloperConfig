@@ -82,6 +82,12 @@ function Update-WinGetPackage($Id, $Source, $Mode, $MatchOption, $ErrorAction) {
     Assert ($Source -eq 'winget') 'Module upgrade must target winget.'
     Read-MockResult "Update-WinGetPackage $Id"
 }
+# The module call runs in a child process in setup; here it runs in-process, so the mocks above stand in for the module.
+function Invoke-DevConfigWinGetModuleCall {
+    param($Operation, $Id)
+    if ($Operation -eq 'Install') { return Install-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop }
+    return Update-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+}
 function Test-DevConfigWingetCliUsable { $Script:CliChecks++; return $Script:CliUsable }
 function Start-Sleep($Seconds) { $Script:Delays += $Seconds }
 function Initialize-DevConfigWinGet {}
