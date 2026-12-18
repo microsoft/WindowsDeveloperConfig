@@ -76,9 +76,9 @@ Setup doesn't restart Windows from inside a step. A step that can only finish af
 | 5 | Taskbar, search & start tweaks | 11 | WSL + Ubuntu |
 | 6 | Microsoft Edge tweaks |  |  |
 
-Adding a phase means adding one file and one entry in a workload's phase list. Adding a step to an existing phase means one `New-DevConfigStep` call. Keep every step's check cheap and side-effect free — it runs on every invocation, including the fast path where nothing needs doing.
+Adding a phase means adding one file, `steps/<id>.ps1`, and one entry in `phases` and in a workload's phase list. Adding a step to an existing phase means listing it in `definitions.json`, where it should run, and one `New-DevConfigOperation` call in the phase file; the definitions decide whether and when it runs, and a phase that implements an operation they don't declare, or leaves one out, fails. Keep every step's check cheap and side-effect free — it runs on every invocation, including the fast path where nothing needs doing.
 
-Step and setting names, phase file names, and package WinGet ids are also the [`-Skip` ids](../windows-dev-config/README.md#leave-items-out) callers pass, such as `registry-system/Sudo`. Renaming one breaks those callers; `skip-checks.ps1` lists every id and fails when one changes. A step that applies a setting someone can skip on its own, like `terminal/DarkTheme` or `registry-explorer/ExplorerDisplayReset`, lists that setting with `-SettingIds` and leaves it alone when it's skipped. A step in another phase that configures or cleans up a package, like the Copilot plugin steps, names the package's WinGet id with `-PackageIds` so skipping the package skips the step too. Phases build their step lists before any slow preparation and call `Test-DevConfigStepsToRun` first, because `-Skip` validation builds every phase's steps without running them.
+Step and setting names, phase ids, and package names and WinGet ids are also the [`-Skip` ids](../windows-dev-config/README.md#leave-items-out) callers pass, such as `registry-system/Sudo`. Renaming one breaks those callers; `skip-checks.ps1` lists every id and fails when one changes. A step that applies a setting someone can skip on its own, like `terminal/DarkTheme` or `registry-explorer/ExplorerDisplayReset`, lists that setting with `-SettingIds` and leaves it alone when it's skipped. A step in another phase that configures or cleans up a package, like the Copilot plugin steps, names the package's WinGet id with `-PackageIds` so skipping the package skips the step too. Phases build their step lists before any slow preparation and call `Test-DevConfigStepsToRun` first, because `-Skip` validation builds every phase's steps without running them.
 
 Run the isolated WSL probe checks from the repository root in Windows PowerShell 5.1 and PowerShell 7; they do not install WSL:
 
@@ -170,4 +170,4 @@ Problems stop before anything changes:
 - When setup loads the definitions: a file that doesn't match the pinned digest, an unknown major `schemaVersion`,
   the action, and the minimum Windows version.
 - Before anything changes, when `-Skip` is passed: every id must be one of the workload's settings, steps, or packages.
-- When a phase runs: a phase that builds steps its definitions don't list, or misses one, fails.
+- When a phase runs: a phase that implements an operation its definitions don't declare, implements one twice, or misses one, fails.

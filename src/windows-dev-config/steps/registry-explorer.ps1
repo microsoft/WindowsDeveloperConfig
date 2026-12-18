@@ -93,24 +93,21 @@ public static class DevConfigExplorerSettings
 }
 
 function Invoke-RegistryExplorerPhase {
-    # The settings, and which actions apply or reset them, are in definitions.json.
-    $steps = @(New-DevConfigDefinedRegistrySteps)
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        # ExplorerDisplayReset leaves a skipped display setting as it is; with all three skipped it is skipped too.
-        $displayNames = @('ShowFileExtensions', 'ShowHiddenFiles', 'FullPathTitlebar')
-        $displayIds = @($displayNames | ForEach-Object { Get-DevConfigSkipId -Name $_ })
-        $displaySettings = @($displayNames | Where-Object { -not (Test-DevConfigSkipped -Id (Get-DevConfigSkipId -Name $_)) })
-        $displaySkipIds = if ($displaySettings.Count -gt 0) {
-            @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset')
-        } else {
-            @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset') + $displayIds
-        }
-        $steps += New-DevConfigStep -Name 'ExplorerDisplayReset' -Description 'Reset hidden files, file extensions, and full-path titles' -BestEffort `
-            -SkipIds $displaySkipIds -SettingIds $displayIds `
-            -Check { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings -CheckOnly } `
-            -Apply { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings } `
-            -ArgumentList @(, $displaySettings)
+    # The settings, and which actions apply or reset them, are in definitions.json. ExplorerDisplayReset leaves a
+    # skipped display setting as it is; with all three skipped it is skipped too.
+    $displayNames = @('ShowFileExtensions', 'ShowHiddenFiles', 'FullPathTitlebar')
+    $displayIds = @($displayNames | ForEach-Object { Get-DevConfigSkipId -Name $_ })
+    $displaySettings = @($displayNames | Where-Object { -not (Test-DevConfigSkipped -Id (Get-DevConfigSkipId -Name $_)) })
+    $displaySkipIds = if ($displaySettings.Count -gt 0) {
+        @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset')
+    } else {
+        @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset') + $displayIds
     }
-
-    Invoke-DevConfigSteps -Steps $steps
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'ExplorerDisplayReset' `
+            -Uninstall (New-DevConfigStep -Name 'ExplorerDisplayReset' -SkipIds $displaySkipIds -SettingIds $displayIds `
+                -Check { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings -CheckOnly } `
+                -Apply { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings } `
+                -ArgumentList @(, $displaySettings))
+    )
 }

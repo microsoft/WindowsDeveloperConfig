@@ -7,6 +7,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 # Workloads come from definitions.json (see _definitions.ps1); this turns one into the phases to run for an action.
+# How each phase is implemented stays here, not in the definitions: steps\<phase id>.ps1 defines Invoke-<phase id
+# without dashes>Phase (PowerShell names ignore case, so registry-system is Invoke-RegistrySystemPhase), and a phase
+# that takes a workload's list receives it in the parameter named for its input.
+function Get-DevConfigPhaseFunctionName {
+    param([Parameter(Mandatory)] [string] $Id)
+    return "Invoke-$(($Id -split '-' | ForEach-Object { $_.Substring(0, 1).ToUpperInvariant() + $_.Substring(1) }) -join '')Phase"
+}$Script:DevConfigPhaseInputParameters = @{ packages = 'Packages'; components = 'Components'; extensions = 'Extensions' }
+
 function Get-DevConfigWorkload {
     param(
         [Parameter(Mandatory)] [string] $Workload,
@@ -38,15 +46,16 @@ function Get-DevConfigWorkload {
     }
     $phases = foreach ($entry in $entries) {
         $phase = Get-DevConfigPhaseDefinition -Id $entry['phase']
+
         $title = $entry['title']
         if ($entry.Contains('titles') -and $entry['titles'].Contains($Action)) { $title = $entry['titles'][$Action] }
-        $resolved = @{ File = $phase['file']; Function = $phase['function']; Title = $title }
+        $resolved = @{ Id = $entry['phase']; File = "$($entry['phase']).ps1"; Function = Get-DevConfigPhaseFunctionName -Id $entry['phase']; Title = $title }
         if ($entry.Contains('steps')) { $resolved.Steps = @($entry['steps']) }
-        if ($phase.Contains('parameter')) {
-            $field = ([string]$phase['parameter']).ToLowerInvariant()
+        if ($phase.Contains('input')) {
+            $field = [string]$phase['input']
             if (-not $entry.Contains($field)) { throw "The $name workload's $($entry['phase']) phase lists no $field." }
             # A value can depend on the machine, such as the MSVC tools for its architecture.
-            $resolved.Parameters = @{ $phase['parameter'] = @($entry[$field] | ForEach-Object { Resolve-DevConfigAlternative -Value $_ -What "the $name workload's $field" }) }
+            $resolved.Parameters = @{ $Script:DevConfigPhaseInputParameters[$field] = @($entry[$field] | ForEach-Object { Resolve-DevConfigAlternative -Value $_ -What "the $name workload's $field" }) }
         }
         $resolved
     }
@@ -102,7 +111,7 @@ function Invoke-DevConfigWorkloadPhase {
     $parameters = $resolved.Parameters
 
     $Script:DevConfigPhaseSteps = $Phase['Steps']
-    $Script:DevConfigPhaseName = [IO.Path]::GetFileNameWithoutExtension($Phase['File'])
+    $Script:DevConfigPhaseName = $Phase['Id']
     try {
         & $resolved.Command @parameters
     } finally {
@@ -111,9 +120,9 @@ function Invoke-DevConfigWorkloadPhase {
     }
 }
 
-# Lists every id -Skip accepts for a workload: the steps, settings, and packages any of its actions can run.
-# Phases only build their step lists here; Invoke-DevConfigSteps stops each one before a step is checked or applied.
-function Get-DevConfigWorkloadSkipIds {
+# The ordered plan a workload runs for each action, as phases record it without checking or changing anything. Each
+# record has the step's id, its action, and the -Skip ids that leave it out.
+function Get-DevConfigWorkloadPlan {
     param(
         [Parameter(Mandatory)] [string] $Workload,
         [Parameter(Mandatory)] [string[]] $Actions,
@@ -121,7 +130,7 @@ function Get-DevConfigWorkloadSkipIds {
     )
     $scriptPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OrchestratorPath)
     $stepsDir = Join-Path (Split-Path -Parent $scriptPath) 'steps'
-    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $records = [Collections.Generic.List[object]]::new()
     $savedAction = $Script:DevConfigAction
     try {
         foreach ($action in $Actions) {
@@ -135,13 +144,13 @@ function Get-DevConfigWorkloadSkipIds {
                 $resolved = Resolve-DevConfigWorkloadPhase -Phase $phase -OrchestratorPath $OrchestratorPath
                 $parameters = $resolved.Parameters
                 $Script:DevConfigPhaseSteps = $phase['Steps']
-                $Script:DevConfigPhaseName = [IO.Path]::GetFileNameWithoutExtension($phase['File'])
-                $Script:DevConfigSkipCatalog = $ids
-                $Script:DevConfigSkipCatalogDone = $false
+                $Script:DevConfigPhaseName = $phase['Id']
+                $Script:DevConfigPlanRecord = $records
+                $Script:DevConfigPlanRecordDone = $false
                 try {
                     & $resolved.Command @parameters
                 } catch {
-                    if (-not $Script:DevConfigSkipCatalogDone) { throw }
+                    if (-not $Script:DevConfigPlanRecordDone) { throw }
                 }
             }
         }
@@ -149,8 +158,22 @@ function Get-DevConfigWorkloadSkipIds {
         $Script:DevConfigAction = $savedAction
         $Script:DevConfigPhaseSteps = $null
         $Script:DevConfigPhaseName = ''
-        $Script:DevConfigSkipCatalog = $null
-        $Script:DevConfigSkipCatalogDone = $false
+        $Script:DevConfigPlanRecord = $null
+        $Script:DevConfigPlanRecordDone = $false
+    }
+    return $records.ToArray()
+}
+
+# Lists every id -Skip accepts for a workload: the steps, settings, and packages any of its actions can run.
+function Get-DevConfigWorkloadSkipIds {
+    param(
+        [Parameter(Mandatory)] [string] $Workload,
+        [Parameter(Mandatory)] [string[]] $Actions,
+        [Parameter(Mandatory)] [string] $OrchestratorPath
+    )
+    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($record in @(Get-DevConfigWorkloadPlan -Workload $Workload -Actions $Actions -OrchestratorPath $OrchestratorPath)) {
+        foreach ($id in $record.SkipIds) { [void]$ids.Add($id) }
     }
     return @($ids | Sort-Object)
 }

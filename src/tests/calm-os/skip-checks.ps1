@@ -113,6 +113,7 @@ function Reset-Fakes {
 }
 function Invoke-Phase {
     param([hashtable] $Phase)
+    if (-not $Phase.Contains('Id')) { $Phase.Id = $Phase.File -replace '\.ps1$', '' }
     $Script:DevConfigPhaseTitle = $Phase.Title
     $Script:DevConfigPhaseHeaderShown = $false
     return @(Invoke-DevConfigWorkloadPhase -Phase $Phase -OrchestratorPath $orchestrator 6>&1 | ForEach-Object { "$_" })
@@ -142,12 +143,14 @@ $contractIds = @(
     'edge/EdgeNewTab', 'edge/EdgeOOBE'
     'prerequisites/PowerShell7', 'prerequisites/WinGet'
     'fonts/CascadiaFonts', 'fonts/CascadiaDefaultFont'
-    'terminal/DarkTheme', 'terminal/AppsTheme', 'terminal/SystemTheme', 'terminal/Ps7DefaultProfile', 'terminal/TerminalReset'
-    'powershell-profile/OhMyPoshProfile', 'powershell-profile/OhMyPoshProfileCleanup'
+    'terminal/DarkTheme', 'terminal/AppsTheme', 'terminal/SystemTheme', 'terminal/Ps7DefaultProfile'
+    'powershell-profile/OhMyPoshProfile'
     'copilot/GitHubCopilotProfile', 'copilot/WinUITemplates', 'copilot/WinSkillsMarketplace', 'copilot/WinUIPlugin'
-    'copilot/CopilotFragmentCleanup', 'copilot/WinUIPluginCleanup', 'copilot/WinSkillsMarketplaceCleanup', 'copilot/WinUITemplatesCleanup'
-    'wsl/WslComponents', 'wsl/WslUbuntu', 'wsl/WslFirstRun', 'wsl/WslCleanup'
+    'wsl/WslComponents', 'wsl/WslUbuntu', 'wsl/WslFirstRun'
     'packages/PowerToysAOT', 'packages/PythonRuntime', 'packages/NvmPathVariables'
+    'packages/AzureCLI', 'packages/Coreutils', 'packages/DotnetSdk', 'packages/Git', 'packages/GitHubCLI', 'packages/GitHubCopilot'
+    'packages/IntelligentTerminal', 'packages/NodeJS', 'packages/nvmForNode', 'packages/OhMyPosh', 'packages/PowerShell'
+    'packages/PowerToys', 'packages/Python', 'packages/Terminal', 'packages/UV', 'packages/VCRedist', 'packages/VSCode', 'packages/winappCli'
     'Microsoft.WindowsTerminal', 'Microsoft.IntelligentTerminal', 'Microsoft.PowerShell', 'Git.Git', 'GitHub.cli'
     'Microsoft.AzureCLI', 'GitHub.Copilot', 'Microsoft.VisualStudioCode', 'Microsoft.DotNet.SDK.10', 'Python.PythonInstallManager'
     'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.arm64', 'astral-sh.uv', 'OpenJS.NodeJS.LTS'
@@ -163,7 +166,7 @@ Check 'Every Windows Dev Config setting, step, and package id is accepted, and n
     Assert ($missing.Count -eq 0) "Missing ids: $($missing -join ', ')"
     Assert ($extra.Count -eq 0) "Unexpected ids: $($extra -join ', ')"
     Assert ($script:Calls.Count -eq 0) "Listing ids checked or changed something: $($script:Calls -join '; ')"
-    Assert ($null -eq $Script:DevConfigSkipCatalog -and $Script:DevConfigAction -eq 'Full' -and -not $Script:DevConfigPhaseName) 'Listing ids left run state behind.'
+    Assert ($null -eq $Script:DevConfigPlanRecord -and $Script:DevConfigAction -eq 'Full' -and -not $Script:DevConfigPhaseName) 'Listing ids left run state behind.'
 }
 
 Check 'Every workload lists its ids without running a phase' {

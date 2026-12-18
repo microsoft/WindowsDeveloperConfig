@@ -12,12 +12,17 @@
     The check validates definitions.json against catalog/definitions.schema.json (with unknown properties
     rejected), and fails when:
       - a workload names a phase, package, or step that isn't defined, or a step for an action it doesn't run;
+      - two operations share an id, or an operation's cleanup isn't described the way its actions need;
       - a launcher passes bootstrap arguments other than the ones its workload lists, a workload id that isn't
-        its own, an action the workload doesn't support, or a value bootstrap.ps1 rejects;
+        its own, or an action the workload doesn't support, or bootstrap.ps1 rejects them (checked with the
+        bootstrap's own Assert-DevConfigBootstrapArguments, not a copy of its rules);
       - a launcher script exists that no workload lists, or bootstrap.ps1's parameters differ from
         bootstrap.parameters;
-      - a phase file is missing or branches on the action itself, which definitions.json decides;
+      - a phase has no steps/<phase id>.ps1;
       - the digest in steps/_definitions.ps1 or a generated docs table is stale.
+
+    Which operations a phase runs, and in what order, is checked by running the phases in plan-only mode and
+    comparing their plans with the definitions (src/tests/catalog/unit.ps1).
 
     Without -Check it rewrites the digest and the generated docs tables. With -Check nothing is written.
 
@@ -70,8 +75,28 @@ foreach ($dup in @($packageNames | Group-Object | Where-Object Count -gt 1)) { $
 foreach ($dup in @($d.phases.id | Group-Object | Where-Object Count -gt 1)) { $problems.Add("phase $($dup.Name) is defined more than once") }
 foreach ($dup in @($d.workloads.id | Group-Object | Where-Object Count -gt 1)) { $problems.Add("workload $($dup.Name) is defined more than once") }
 foreach ($p in $d.phases) {
-    if (-not $p.Contains('items')) { continue }
-    foreach ($dup in @($p.items.name | Group-Object | Where-Object Count -gt 1)) { $problems.Add("phase $($p.id) defines $($dup.Name) more than once") }
+    if (-not $p.Contains('items')) {
+        if (-not $p.Contains('input')) { $problems.Add("phase $($p.id) declares no items") }
+        continue
+    }
+    # One id, <phase>/<name>, names an item, and each setting a step applies, for every action.
+    $names = @($p.items.name) + @($p.items | ForEach-Object { if ($_.Contains('settings')) { $_.settings.name } })
+    foreach ($dup in @($names | Group-Object | Where-Object Count -gt 1)) { $problems.Add("phase $($p.id) defines $($dup.Name) more than once") }
+    foreach ($item in $p.items) {
+        $label = "item $($p.id)/$($item.name)"
+        $uninstall = @($item.actions) -contains 'Uninstall'
+        if ($item.Contains('uninstallDescription') -and ($item.kind -ne 'step' -or -not $uninstall)) { $problems.Add("$label has an uninstallDescription but no cleanup to describe") }
+        if ($item.kind -eq 'step' -and $uninstall -and -not $item.Contains('uninstallDescription') -and -not $item.Contains('settings')) { $problems.Add("$label runs for Uninstall but describes no cleanup and has no settings to reset") }
+    }
+}
+# Package names, operations, and settings share the packages/<name> ids.
+$packageIds = @($d.packages.name) + @($d.packages | ForEach-Object { if ($_.Contains('operations')) { $_.operations.name } }) + @($d.packages | ForEach-Object { if ($_.Contains('settings')) { $_.settings.name } })
+foreach ($dup in @($packageIds | Group-Object | Where-Object Count -gt 1)) { $problems.Add("packages/$($dup.Name) names more than one package, operation, or setting") }
+foreach ($package in $d.packages) {
+    foreach ($operation in @($(if ($package.Contains('operations')) { $package.operations }))) {
+        $uninstall = @($operation.actions) -contains 'Uninstall'
+        if ($uninstall -ne $operation.Contains('uninstallDescription')) { $problems.Add("package $($package.name) operation $($operation.name) needs an uninstallDescription exactly when it runs for Uninstall") }
+    }
 }
 
 foreach ($w in $d.workloads | Where-Object { $_.kind -eq 'devconfig' }) {
@@ -82,12 +107,9 @@ foreach ($w in $d.workloads | Where-Object { $_.kind -eq 'devconfig' }) {
         $phase = $phaseById[$entry.phase]
         $entryActions = if ($entry.Contains('actions')) { @($entry.actions) } else { $actions }
         foreach ($a in $entryActions) { if ($actions -notcontains $a) { $problems.Add("$label runs for $a, which the workload doesn't support") } }
-        if ($phase.Contains('parameter')) {
-            $field = $phase.parameter.ToLowerInvariant()
-            if (-not $entry.Contains($field)) { $problems.Add("$label lists no $field") }
-        }
+        if ($phase.Contains('input') -and -not $entry.Contains($phase.input)) { $problems.Add("$label lists no $($phase.input)") }
         foreach ($field in 'packages', 'components', 'extensions') {
-            if ($entry.Contains($field) -and (-not $phase.Contains('parameter') -or $phase.parameter.ToLowerInvariant() -ne $field)) { $problems.Add("$label lists $field, which that phase doesn't take") }
+            if ($entry.Contains($field) -and (-not $phase.Contains('input') -or $phase.input -ne $field)) { $problems.Add("$label lists $field, which that phase doesn't take") }
         }
         foreach ($name in @($(if ($entry.Contains('packages')) { $entry.packages }))) {
             if ($packageNames -notcontains $name) { $problems.Add("$label installs package $name, which isn't defined") }
@@ -113,14 +135,14 @@ foreach ($w in $d.workloads | Where-Object { $_.kind -eq 'devconfig' }) {
     }
 }
 
-# ---- phase files: they exist, define their function, and leave the action to definitions.json
+# ---- phase files: each phase is implemented in steps/<phase id>.ps1
 foreach ($p in $d.phases) {
-    $path = Join-Path $engine "steps\$($p.file)"
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $problems.Add("phase $($p.id) file steps/$($p.file) doesn't exist"); continue }
-    $source = [IO.File]::ReadAllText($path)
-    if ($source -notmatch "(?m)^function $([regex]::Escape($p.function)) \{") { $problems.Add("steps/$($p.file) doesn't define $($p.function)") }
-    if ($p.Contains('parameter') -and $p.parameter -ne 'Packages' -and -not $p.Contains('effect')) { $problems.Add("phase $($p.id) takes $($p.parameter) but names no effect") }
-    if ($source -match "DevConfigAction -(eq|ne) '(Full|Partial)'") { $problems.Add("steps/$($p.file) decides by action itself; list the actions in definitions.json instead") }
+    $path = Join-Path $engine "steps\$($p.id).ps1"
+    # Invoke-<id without dashes>Phase, as steps\_workload.ps1 names it; PowerShell names ignore case.
+    $function = "Invoke-$($p.id -replace '-', '')Phase"
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $problems.Add("phase $($p.id) has no steps/$($p.id).ps1") }
+    elseif ([IO.File]::ReadAllText($path) -notmatch "(?mi)^function $([regex]::Escape($function)) \{") { $problems.Add("steps/$($p.id).ps1 doesn't define $function") }
+    if ($p.Contains('input') -and $p.input -ne 'packages' -and -not $p.Contains('effect')) { $problems.Add("phase $($p.id) takes $($p.input) but names no effect") }
 }
 
 # ---- bootstrap parameters, from bootstrap.ps1's param block
@@ -156,6 +178,11 @@ function Get-LauncherArguments([string] $Path) {
     }
     return $arguments
 }
+# The bootstrap's own argument rules: its Assert-DevConfigBootstrapArguments, loaded from bootstrap.ps1's text without
+# running the bootstrap.
+$assert = @($bootstrapAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Assert-DevConfigBootstrapArguments' }, $true))
+if ($assert.Count -ne 1) { throw 'bootstrap.ps1 defines no Assert-DevConfigBootstrapArguments to check launchers with.' }
+. ([scriptblock]::Create($assert[0].Extent.Text))
 $listed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $devconfigIds = @($d.workloads | Where-Object { $_.kind -eq 'devconfig' } | ForEach-Object { $_.id })
 $scenarioIds = @($d.workloads | Where-Object { $_.kind -eq 'ai-scenario' } | ForEach-Object { $_.id })
@@ -181,15 +208,18 @@ foreach ($w in $d.workloads) {
             if ($p.Contains('pattern') -and $v -cnotmatch $p.pattern) { $problems.Add("$label passes -$k $v, which bootstrap.ps1's pattern rejects") }
         }
         $launcherArgs = $l.arguments
+        try {
+            Assert-DevConfigBootstrapArguments -Bound $launcherArgs
+        } catch {
+            $problems.Add("$label passes arguments bootstrap.ps1 rejects: $($_.Exception.Message)")
+        }
         if ($w.kind -eq 'devconfig') {
             $id = if ($launcherArgs.Contains('Workload')) { $launcherArgs.Workload } else { 'devconfig' }
             if ($id -ne $w.id) { $problems.Add("$label runs workload $id, not $($w.id)") }
-            if ($launcherArgs.Contains('Scenario')) { $problems.Add("$label passes -Scenario to a Windows Dev Config workload") }
             $action = if ($launcherArgs.Contains('Action')) { $launcherArgs.Action } else { $parameters.Action.default }
             if (@($w.actions) -notcontains $action) { $problems.Add("$label runs -Action $action; $($w.id) supports $(@($w.actions) -join ', ')") }
         } elseif ($w.kind -eq 'ai-scenario') {
             if (-not $launcherArgs.Contains('Scenario') -or $launcherArgs.Scenario -ne $w.id) { $problems.Add("$label runs scenario $(if ($launcherArgs.Contains('Scenario')) { $launcherArgs.Scenario } else { '(none)' }), not $($w.id)") }
-            if ($launcherArgs.Contains('Workload') -or $launcherArgs.Contains('Action')) { $problems.Add("$label passes -Workload or -Action to a scenario") }
         }
     }
 }
@@ -235,6 +265,9 @@ $workloadOnly = @($d.packages | Where-Object {
 function Get-PackageTable($packages) {
     @('| Package | winget id |', '| --- | --- |') + @($packages | ForEach-Object {
             $name = if ($_.Contains('displayName') -and $_.displayName) { $_.displayName } else { $_.name }
+            # The runtime version comes from the package's own operation, so the docs can't fall behind it.
+            $runtime = @($(if ($_.Contains('operations')) { $_.operations | Where-Object { $_.kind -eq 'python-runtime' } }))
+            if ($runtime.Count) { $name = "$name, with Python $($runtime[0].inputs.version)" }
             "| $(Format-Cell $name) | $(Format-Ids $_) |"
         })
 }

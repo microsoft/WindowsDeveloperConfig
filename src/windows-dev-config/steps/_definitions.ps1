@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Script:DevConfigDefinitionsSha256 = '09ffd61af408d47135e6abc6a737ee68f418f8dc8b593132334603cd7b68d572'
+$Script:DevConfigDefinitionsSha256 = 'b0cbc4cf1b66a2bf37864828241ccd6c28559f61a0af9b56a9325088ad337cdd'
 $Script:DevConfigDefinitionsMajor = 1
 $Script:DevConfigDefinitionsPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'definitions.json'
 $Script:DevConfigDefinitions = $null
@@ -162,54 +162,251 @@ function Get-DevConfigStepSettings {
         })
 }
 
-# Steps for every registry item of a phase that runs for the current action: applied, or reset on Uninstall.
-function New-DevConfigDefinedRegistrySteps {
-    param([string] $Phase = $Script:DevConfigPhaseName)
-    foreach ($item in @((Get-DevConfigPhaseDefinition -Id $Phase)['items'])) {
-        if ($item['kind'] -ne 'registry' -or -not (Test-DevConfigItemAction -Item $item)) { continue }
-        $step = New-DevConfigRegistryStep -Setting (ConvertTo-DevConfigRegistrySetting -Item $item) -Reset:($Script:DevConfigAction -eq 'Uninstall')
-        $step | Add-Member -NotePropertyName 'Defined' -NotePropertyValue $true
-        $step
+function Test-DevConfigInstallAction {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Item)
+    return @(@($Item['actions']) | Where-Object { $_ -ne 'Uninstall' }).Count -gt 0
+}
+
+function Test-DevConfigDefinedFlag {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Record, [Parameter(Mandatory)] [string] $Name)
+    return [bool]($Record.Contains($Name) -and $Record[$Name])
+}
+
+# The winget id a package installs on this machine: the first alternative whose condition matches.
+function Resolve-DevConfigPackageId {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Package)
+    foreach ($alternative in @($Package['ids'])) {
+        if (Test-DevConfigCondition -When $alternative['when']) { return [string]$alternative['id'] }
+    }
+    throw "Package $($Package['name']) has no winget id for this machine ($(Get-DevConfigMachineFact -Name 'architecture'))."
+}
+
+# -Skip ids that leave a package out, with its operations, settings, and cleanup: its own id, its winget id, and
+# any others it lists.
+function Get-DevConfigPackageSkipIds {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Package)
+    return @(@("packages/$($Package['name'])", (Resolve-DevConfigPackageId -Package $Package)) + @($Package['skipIds'] | Where-Object { $_ }) | Select-Object -Unique)
+}
+
+function Get-DevConfigPackageDefinitions {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Name)
+    $duplicates = @($Name | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($duplicates.Count -gt 0) {
+        throw "Packages listed more than once: $($duplicates -join ', ')."
+    }
+    $records = @((Get-DevConfigDefinitions)['packages'])
+    foreach ($packageName in $Name) {
+        $match = @($records | Where-Object { $_['name'] -eq $packageName })
+        if ($match.Count -ne 1) {
+            throw "Package '$packageName' is not in the packages in definitions.json."
+        }
+        $match[0]
     }
 }
 
-# A phase must build exactly the code steps its definitions list for this kind of run (install or Uninstall); the
-# definitions then pick which of them run for the current action and set their description.
-function Select-DevConfigDefinedSteps {
-    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps)
-    if (-not $Script:DevConfigPhaseName -or -not (Test-Path -LiteralPath $Script:DevConfigDefinitionsPath -PathType Leaf)) {
-        return $Steps
+function New-DevConfigPlanEntry {
+    param(
+        [Parameter(Mandatory)] [string] $Phase,
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [ValidateSet('registry', 'step', 'setting', 'package', 'operation', 'package-setting')] [string] $Kind,
+        [Parameter(Mandatory)] [bool] $Uninstall,
+        [System.Collections.IDictionary] $Item,
+        [System.Collections.IDictionary] $Setting,
+        [System.Collections.IDictionary] $Package
+    )
+    $record = if ($Setting) { $Setting } else { $Item }
+    $description = $null
+    if ($record -and $Kind -in @('step', 'operation')) {
+        $description = if ($Uninstall) { $record['uninstallDescription'] } else { $record['description'] }
     }
-    $phase = Get-DevConfigPhaseDefinition -Id $Script:DevConfigPhaseName
-    if (-not $phase.Contains('items')) {
-        return $Steps
+    [pscustomobject]@{
+        Id          = "$Phase/$Name"
+        Name        = $Name
+        Kind        = $Kind
+        Uninstall   = $Uninstall
+        Item        = $Item
+        Setting     = $Setting
+        Package     = $Package
+        Description = $description
+        # Every cleanup is best-effort, so one that fails leaves the rest of Uninstall running.
+        BestEffort  = $Uninstall -or ($record -and (Test-DevConfigDefinedFlag -Record $record -Name 'bestEffort'))
     }
-    $uninstall = $Script:DevConfigAction -eq 'Uninstall'
-    $codeItems = @($phase['items'] | Where-Object { $_['kind'] -eq 'step' })
-    $expected = @($codeItems | Where-Object {
-            $actions = @($_['actions'])
-            if ($uninstall) { $actions -contains 'Uninstall' } else { @($actions | Where-Object { $_ -ne 'Uninstall' }).Count -gt 0 }
-        })
-    # Settings a step applies itself are reset on Uninstall by registry steps named <setting>Reset.
-    $resets = @($codeItems | ForEach-Object { @($_['settings']) | Where-Object { $_ } | ForEach-Object { "$($_['name'])Reset" } })
-    $built = @($Steps | Where-Object { -not $_.PSObject.Properties['Defined'] })
-    $builtNames = @($built | ForEach-Object { $_.Name })
-    $unknown = @($builtNames | Where-Object { @($expected | ForEach-Object { $_['name'] }) -notcontains $_ -and -not ($uninstall -and $resets -contains $_) })
-    $missing = @($expected | ForEach-Object { $_['name'] } | Where-Object { $builtNames -notcontains $_ })
-    if ($unknown.Count -gt 0 -or $missing.Count -gt 0) {
-        $detail = @()
-        if ($unknown.Count -gt 0) { $detail += "builds $($unknown -join ', '), which the definitions don't list" }
-        if ($missing.Count -gt 0) { $detail += "doesn't build $($missing -join ', '), which the definitions list" }
-        throw "The $Script:DevConfigPhaseName phase $($detail -join ', and '). Update definitions.json or the phase."
+}
+
+# The ordered operations a phase runs for an action, from definitions.json alone. Setup runs a phase's items in the
+# order they're listed; Uninstall undoes them in reverse. A step item's settings are reset on Uninstall before the
+# step's own cleanup, which runs when the item has an uninstallDescription. The packages phase runs each package the
+# workload lists, then its operations and settings; Uninstall resets those first, then removes the packages in
+# uninstall.order. Every entry keeps one id, <phase>/<name>, for every action.
+function Get-DevConfigPhasePlan {
+    param(
+        [Parameter(Mandatory)] [string] $Phase,
+        [Parameter(Mandatory)] [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action,
+        [AllowEmptyCollection()] [string[]] $Packages = @(),
+        # A workload's step names; only these items (and their settings) run.
+        [AllowEmptyCollection()] [string[]] $Steps = @()
+    )
+    $definition = Get-DevConfigPhaseDefinition -Id $Phase
+    $uninstall = $Action -eq 'Uninstall'
+    if ($definition['input'] -eq 'packages') {
+        if (@($Steps).Count -gt 0) { throw 'A workload names the packages it installs, not packages steps.' }
+        $records = @(Get-DevConfigPackageDefinitions -Name $Packages)
+        if (-not $uninstall) {
+            foreach ($package in $records) {
+                New-DevConfigPlanEntry -Phase $Phase -Name $package['name'] -Kind 'package' -Uninstall $false -Package $package
+                foreach ($operation in @($package['operations'] | Where-Object { $_ })) {
+                    if (Test-DevConfigItemAction -Item $operation -Action $Action) {
+                        New-DevConfigPlanEntry -Phase $Phase -Name $operation['name'] -Kind 'operation' -Uninstall $false -Item $operation -Package $package
+                    }
+                }
+                foreach ($setting in @($package['settings'] | Where-Object { $_ })) {
+                    if (Test-DevConfigItemAction -Item $setting -Action $Action) {
+                        New-DevConfigPlanEntry -Phase $Phase -Name $setting['name'] -Kind 'package-setting' -Uninstall $false -Setting $setting -Package $package
+                    }
+                }
+            }
+            return
+        }
+        foreach ($package in $records) {
+            $extras = @(@($package['operations'] | Where-Object { $_ }) | ForEach-Object { @{ Kind = 'operation'; Record = $_ } }) +
+                @(@($package['settings'] | Where-Object { $_ }) | ForEach-Object { @{ Kind = 'package-setting'; Record = $_ } })
+            [array]::Reverse($extras)
+            foreach ($extra in $extras) {
+                if (-not (Test-DevConfigItemAction -Item $extra.Record -Action $Action)) { continue }
+                if ($extra.Kind -eq 'operation') {
+                    New-DevConfigPlanEntry -Phase $Phase -Name $extra.Record['name'] -Kind 'operation' -Uninstall $true -Item $extra.Record -Package $package
+                } else {
+                    New-DevConfigPlanEntry -Phase $Phase -Name $extra.Record['name'] -Kind 'package-setting' -Uninstall $true -Setting $extra.Record -Package $package
+                }
+            }
+        }
+        $removed = @($records | Where-Object { -not (Test-DevConfigDefinedFlag -Record $_['uninstall'] -Name 'keep') })
+        # Packages that share an order keep the workload's order (Windows PowerShell's Sort-Object isn't stable).
+        $indexed = for ($index = 0; $index -lt $removed.Count; $index++) {
+            $order = if ($removed[$index]['uninstall'].Contains('order')) { [int]$removed[$index]['uninstall']['order'] } else { 0 }
+            [pscustomobject]@{ Order = $order; Index = $index; Package = $removed[$index] }
+        }
+        foreach ($package in @($indexed | Sort-Object Order, Index | ForEach-Object { $_.Package })) {
+            New-DevConfigPlanEntry -Phase $Phase -Name $package['name'] -Kind 'package' -Uninstall $true -Package $package
+        }
+        return
     }
-    $selected = foreach ($step in $Steps) {
-        if ($step.PSObject.Properties['Defined']) { $step; continue }
-        $item = @($expected | Where-Object { $_['name'] -eq $step.Name })
-        if ($item.Count -eq 0) { $step; continue }
-        if (-not (Test-DevConfigItemAction -Item $item[0])) { continue }
-        $step.Description = $item[0]['description']
-        $step.BestEffort = [bool]($item[0].Contains('bestEffort') -and $item[0]['bestEffort'])
+
+    $items = @($definition['items'] | Where-Object { $_ })
+    $names = @($items | ForEach-Object { $_['name'] })
+    $unknown = @($Steps | Where-Object { $names -notcontains $_ })
+    if ($unknown.Count -gt 0) {
+        throw "The $Phase phase has no item named $($unknown -join ', '). Its items are $($names -join ', ')."
+    }
+    if ($uninstall) { [array]::Reverse($items) }
+    foreach ($item in $items) {
+        if (@($Steps).Count -gt 0 -and $Steps -notcontains $item['name']) { continue }
+        if (-not (Test-DevConfigItemAction -Item $item -Action $Action)) { continue }
+        if ($item['kind'] -eq 'registry') {
+            New-DevConfigPlanEntry -Phase $Phase -Name $item['name'] -Kind 'registry' -Uninstall $uninstall -Item $item
+            continue
+        }
+        if (-not $uninstall) {
+            New-DevConfigPlanEntry -Phase $Phase -Name $item['name'] -Kind 'step' -Uninstall $false -Item $item
+            continue
+        }
+        $settings = @($item['settings'] | Where-Object { $_ })
+        [array]::Reverse($settings)
+        foreach ($setting in $settings) {
+            New-DevConfigPlanEntry -Phase $Phase -Name $setting['name'] -Kind 'setting' -Uninstall $true -Item $item -Setting $setting
+        }
+        if ($item.Contains('uninstallDescription')) {
+            New-DevConfigPlanEntry -Phase $Phase -Name $item['name'] -Kind 'step' -Uninstall $true -Item $item
+        }
+    }
+}
+
+# The implementations a phase must register: one per step item and package operation, with a setup side for setup
+# actions and a cleanup side when the definitions describe one; one per package, with a cleanup side unless it's kept.
+function Get-DevConfigPhaseImplementationShape {
+    param([Parameter(Mandatory)] [string] $Phase, [AllowEmptyCollection()] [string[]] $Packages = @())
+    $definition = Get-DevConfigPhaseDefinition -Id $Phase
+    $shape = [ordered]@{}
+    if ($definition['input'] -eq 'packages') {
+        foreach ($package in @(Get-DevConfigPackageDefinitions -Name $Packages)) {
+            $shape[$package['name']] = @{ Install = $true; Uninstall = -not (Test-DevConfigDefinedFlag -Record $package['uninstall'] -Name 'keep') }
+            foreach ($operation in @($package['operations'] | Where-Object { $_ })) {
+                $shape[$operation['name']] = @{ Install = (Test-DevConfigInstallAction -Item $operation); Uninstall = $operation.Contains('uninstallDescription') }
+            }
+        }
+        return $shape
+    }
+    foreach ($item in @($definition['items'] | Where-Object { $_ -and $_['kind'] -eq 'step' })) {
+        $shape[$item['name']] = @{ Install = (Test-DevConfigInstallAction -Item $item); Uninstall = $item.Contains('uninstallDescription') }
+    }
+    return $shape
+}
+
+# Builds the steps for the current phase and action: the definitions decide which operations run and in what order;
+# the phase supplies how. A phase that implements something the definitions don't declare, or leaves out something
+# they do, fails before any step runs.
+function Resolve-DevConfigPlanSteps {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Operations,
+        [AllowEmptyCollection()] [string[]] $Packages = @()
+    )
+    $phase = $Script:DevConfigPhaseName
+    $implementations = @{}
+    foreach ($operation in $Operations) {
+        if (-not $operation.PSObject.Properties['IsDevConfigOperation']) {
+            throw "The $phase phase passed a step that isn't an operation; build it with New-DevConfigOperation."
+        }
+        if ($implementations.ContainsKey($operation.Name)) {
+            throw "The $phase phase implements $($operation.Name) more than once."
+        }
+        $implementations[$operation.Name] = $operation
+    }
+    $shape = Get-DevConfigPhaseImplementationShape -Phase $phase -Packages $Packages
+    $problems = @()
+    foreach ($name in $implementations.Keys) {
+        if (-not $shape.Contains($name)) { $problems += "implements $name, which the definitions don't declare" }
+    }
+    foreach ($name in $shape.Keys) {
+        $implementation = $implementations[$name]
+        foreach ($side in 'Install', 'Uninstall') {
+            $has = $implementation -and $null -ne $implementation.$side
+            if ($shape[$name][$side] -and -not $has) { $problems += "doesn't implement the $($side.ToLowerInvariant()) side of $name, which the definitions declare" }
+            if ($has -and -not $shape[$name][$side]) { $problems += "implements an $($side.ToLowerInvariant()) side of $name, which the definitions don't declare" }
+        }
+    }
+    if ($problems.Count -gt 0) {
+        throw "The $phase phase $($problems -join '; '). Update definitions.json or the phase."
+    }
+
+    $keepDescription = [bool](Get-DevConfigPhaseDefinition -Id $phase)['input']
+    foreach ($entry in @(Get-DevConfigPhasePlan -Phase $phase -Action $Script:DevConfigAction -Packages $Packages -Steps @($Script:DevConfigPhaseSteps | Where-Object { $_ }))) {
+        $step = switch ($entry.Kind) {
+            'registry' {
+                New-DevConfigRegistryStep -Setting (ConvertTo-DevConfigRegistrySetting -Item $entry.Item) -Reset:$entry.Uninstall
+            }
+            'setting' {
+                New-DevConfigRegistryStep -Setting (ConvertTo-DevConfigRegistrySetting -Item $entry.Setting) -Reset `
+                    -SkipIds @($entry.Id, "$phase/$($entry.Item['name'])")
+            }
+            'package-setting' {
+                New-DevConfigRegistryStep -Setting (ConvertTo-DevConfigRegistrySetting -Item $entry.Setting) -Reset:$entry.Uninstall `
+                    -SkipIds (@($entry.Id) + (Get-DevConfigPackageSkipIds -Package $entry.Package))
+            }
+            default {
+                $implementation = $implementations[$entry.Name]
+                $built = if ($entry.Uninstall) { $implementation.Uninstall } else { $implementation.Install }
+                if ($entry.Kind -eq 'package') {
+                    $built.SkipIds = @(@($built.SkipIds) + (Get-DevConfigPackageSkipIds -Package $entry.Package) | Select-Object -Unique)
+                } elseif ($entry.Kind -eq 'operation') {
+                    $built.SkipIds = @(@($built.SkipIds) + (Get-DevConfigPackageSkipIds -Package $entry.Package) | Select-Object -Unique)
+                }
+                if ($entry.Description -and -not ($keepDescription -and $entry.Kind -eq 'step')) { $built.Description = $entry.Description }
+                $built
+            }
+        }
+        $step.Name = $entry.Name
+        if ($entry.Kind -ne 'package') { $step.BestEffort = [bool]$entry.BestEffort }
+        $step | Add-Member -NotePropertyName 'PlanId' -NotePropertyValue $entry.Id -Force
         $step
     }
-    return $selected
 }

@@ -145,18 +145,11 @@ function Invoke-VisualStudioPhase {
     param(
         [Parameter(Mandatory)] [string[]] $Components
     )
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        throw 'The Visual Studio phase has no cleanup steps yet, so no workload can include it in Uninstall.'
-    }
-
     $shortNames = @($Components | ForEach-Object { $_ -replace '^Microsoft\.VisualStudio\.(Workload|ComponentGroup|Component)\.', '' })
-    # BestEffort lets later phases run when Visual Studio itself could not be installed.
-    $steps = @(
-        New-DevConfigStep -Name 'VisualStudioWorkloads' -Description "Add to Visual Studio: $($shortNames -join ', ')" -BestEffort -PackageIds 'Microsoft.VisualStudio.Community' `
-            -Check { param($Components) Test-DevConfigVisualStudioComponents -Components $Components } `
-            -Apply { param($Components) Add-DevConfigVisualStudioComponents -Components $Components } `
-            -ArgumentList @(, $Components)
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'VisualStudioWorkloads' -Install (New-DevConfigStep -Name 'VisualStudioWorkloads' -Description "Add to Visual Studio: $($shortNames -join ', ')" -PackageIds 'Microsoft.VisualStudio.Community' `
+                -Check { param($Components) Test-DevConfigVisualStudioComponents -Components $Components } `
+                -Apply { param($Components) Add-DevConfigVisualStudioComponents -Components $Components } `
+                -ArgumentList @(, $Components))
     )
-
-    Invoke-DevConfigSteps -Steps $steps
 }

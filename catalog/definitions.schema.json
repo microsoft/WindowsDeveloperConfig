@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/microsoft/WindowsDeveloperConfig/catalog/definitions.schema.json",
   "title": "Windows Dev Config definitions",
-  "description": "The packages, settings, steps, and workloads Windows Dev Config applies. The setup scripts read this file; consumers read the same bytes at the same commit. schemaVersion is major.minor: accept any minor of a major you support, and ignore properties you don't know. Minor versions only add.",
+  "description": "The packages, settings, steps, and workloads Windows Dev Config applies, and the order it applies them in. The setup scripts read this file to decide what runs; the scripts only implement each operation. Consumers read the same bytes at the same commit. schemaVersion is major.minor: accept any minor of a major you support, and ignore properties you don't know. Minor versions only add.",
   "type": "object",
   "required": ["schemaVersion", "repository", "bootstrap", "packages", "phases", "workloads"],
   "properties": {
@@ -65,13 +65,14 @@
       "properties": { "name": { "$ref": "#/$defs/name" }, "registry": { "$ref": "#/$defs/registry" } }
     },
     "item": {
-      "description": "A registry setting or a step the phase file implements. Its id (for -Skip and progress) is <phase id>/<name>.",
+      "description": "One operation of a phase: a registry setting, or a step the scripts implement. Setup runs a phase's items in the order listed; Uninstall runs them in reverse. Its id, <phase id>/<name>, is the same for every action: -Skip, a workload's steps, and progress events use it.",
       "type": "object",
       "required": ["name", "kind", "description", "actions"],
       "properties": {
         "name": { "$ref": "#/$defs/name" },
         "kind": { "enum": ["registry", "step"] },
         "description": { "$ref": "#/$defs/text" },
+        "uninstallDescription": { "$ref": "#/$defs/text", "description": "A step's cleanup, which Uninstall runs. Absent: Uninstall only resets the step's settings." },
         "actions": { "$ref": "#/$defs/actions" },
         "bestEffort": { "type": "boolean", "description": "A failure is flagged and the run continues." },
         "registry": { "$ref": "#/$defs/registry" },
@@ -82,12 +83,10 @@
     },
     "phase": {
       "type": "object",
-      "required": ["id", "file", "function"],
+      "required": ["id"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "file": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.ps1$" },
-        "function": { "type": "string", "pattern": "^Invoke-[A-Za-z]+Phase$" },
-        "parameter": { "description": "What the workload passes the phase: its packages, Visual Studio components, or VS Code extensions.", "enum": ["Packages", "Components", "Extensions"] },
+        "input": { "description": "The list a workload passes the phase, by its key in the workload's phase entry. Absent: the phase runs its items.", "enum": ["packages", "components", "extensions"] },
         "effect": { "description": "What a phase that takes workload components or extensions does with them.", "enum": ["visualstudio.components", "vscode.extensions"] },
         "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
       }
@@ -110,14 +109,13 @@
           "required": ["method", "intent"],
           "properties": {
             "method": { "const": "winget" },
-            "intent": { "description": "install-or-upgrade: installed and current counts as done. install-if-missing: any installed version counts as done, because the package updates itself.", "enum": ["install-or-upgrade", "install-if-missing"] },
-            "runtime": {
-              "type": "object",
-              "required": ["manager", "version"],
-              "properties": { "manager": { "const": "pymanager" }, "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" } }
-            },
-            "operations": { "type": "array", "items": { "enum": ["nvm-path-variables"] } }
+            "intent": { "description": "install-or-upgrade: installed and current counts as done. install-if-missing: any installed version counts as done, because the package updates itself.", "enum": ["install-or-upgrade", "install-if-missing"] }
           }
+        },
+        "operations": {
+          "description": "The package's own work after it installs, in order. Each has the id packages/<name>.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/packageOperation" }
         },
         "uninstall": {
           "type": "object",
@@ -135,6 +133,24 @@
         },
         "settings": { "type": "array", "items": { "$ref": "#/$defs/item" } }
       }
+    },
+    "packageOperation": {
+      "type": "object",
+      "required": ["name", "kind", "description", "actions"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "kind": { "description": "python-runtime: installs a Python runtime with Python Install Manager. nvm-path-variables: stores NVM_HOME and NVM_SYMLINK as plain strings, so new terminals find nvm on PATH.", "enum": ["python-runtime", "nvm-path-variables"] },
+        "description": { "$ref": "#/$defs/text" },
+        "uninstallDescription": { "$ref": "#/$defs/text" },
+        "actions": { "$ref": "#/$defs/actions" },
+        "bestEffort": { "type": "boolean" },
+        "inputs": {
+          "type": "object",
+          "properties": { "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "python-runtime: the Python version." } }
+        }
+      },
+      "if": { "properties": { "kind": { "const": "python-runtime" } } },
+      "then": { "required": ["inputs"], "properties": { "inputs": { "required": ["version"] } } }
     },
     "workloadPhase": {
       "type": "object",

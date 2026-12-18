@@ -26,17 +26,10 @@ function Set-DevConfigRustStableToolchain {
 }
 
 function Invoke-RustToolchainPhase {
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        throw 'The Rust toolchain phase has no cleanup steps yet, so no workload can include it in Uninstall.'
-    }
-
     Show-DevConfigPhaseHeader
-
-    $steps = @(
-        New-DevConfigStep -Name 'RustStableToolchain' -Description 'Install and default the stable Rust toolchain' -PackageIds 'Rustlang.Rustup' `
-            -Check { Test-DevConfigRustStableToolchain } `
-            -Apply { Set-DevConfigRustStableToolchain }
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'RustStableToolchain' -Install (New-DevConfigStep -Name 'RustStableToolchain' -PackageIds 'Rustlang.Rustup' `
+                -Check { Test-DevConfigRustStableToolchain } `
+                -Apply { Set-DevConfigRustStableToolchain })
     )
-
-    Invoke-DevConfigSteps -Steps $steps
 }

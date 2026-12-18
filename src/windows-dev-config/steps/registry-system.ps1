@@ -8,5 +8,5 @@ Set-StrictMode -Version Latest
 
 function Invoke-RegistrySystemPhase {
     # The settings, and which actions apply them, are in definitions.json.
-    Invoke-DevConfigSteps -Steps @(New-DevConfigDefinedRegistrySteps)
+    Invoke-DevConfigSteps -Steps @()
 }

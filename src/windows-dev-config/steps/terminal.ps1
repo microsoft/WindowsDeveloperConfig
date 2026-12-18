@@ -72,21 +72,8 @@ function Set-DevConfigPs7DefaultProfile {
 }
 
 function Invoke-TerminalPhase {
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        $steps = @(
-            foreach ($setting in $Script:DevConfigThemeSettings) {
-                New-DevConfigRegistryStep -Setting $setting -Reset
-            }
-            New-DevConfigStep -Name 'TerminalReset' -Description 'Remove Terminal defaults and PowerShell, Copilot, and Ubuntu profiles' -BestEffort `
-                -Check { param($DistributionName) Reset-DevConfigTerminal -DistributionName $DistributionName -CheckOnly } `
-                -Apply { param($DistributionName) Reset-DevConfigTerminal -DistributionName $DistributionName } `
-                -ArgumentList @($Script:DevConfigWslDistributionName)
-        )
-        Invoke-DevConfigSteps -Steps $steps
-        return
-    }
-
     # DarkTheme leaves a skipped theme setting as it is; with both skipped it has nothing to set, so it is skipped too.
+    # Uninstall resets its settings from definitions.json.
     $themeIds = @($Script:DevConfigThemeSettings | ForEach-Object { Get-DevConfigSkipId -Name $_.Name })
     $themeSettings = @($Script:DevConfigThemeSettings | Where-Object { -not (Test-DevConfigSkipped -Id (Get-DevConfigSkipId -Name $_.Name)) })
     $darkThemeSkipIds = if ($themeSettings.Count -gt 0) {
@@ -95,17 +82,19 @@ function Invoke-TerminalPhase {
         @(Get-DevConfigSkipId -Name 'DarkTheme') + $themeIds
     }
 
-    # These user preferences are best-effort so later setup phases can continue.
-    $steps = @(
-        New-DevConfigStep -Name 'DarkTheme' -Description 'Force dark app/system theme' -BestEffort `
-            -SkipIds $darkThemeSkipIds -SettingIds $themeIds `
-            -Check { param($Settings) Test-DevConfigDarkThemeSet -Settings $Settings } `
-            -Apply { param($Settings) Set-DevConfigDarkTheme -Settings $Settings } `
-            -ArgumentList @(, $themeSettings)
-        New-DevConfigStep -Name 'Ps7DefaultProfile' -Description 'Set PowerShell 7 as the default Windows Terminal profile' -BestEffort `
-            -Check { Test-DevConfigPs7DefaultProfile } `
-            -Apply { Set-DevConfigPs7DefaultProfile }
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'DarkTheme' `
+            -Install (New-DevConfigStep -Name 'DarkTheme' -SkipIds $darkThemeSkipIds -SettingIds $themeIds `
+                -Check { param($Settings) Test-DevConfigDarkThemeSet -Settings $Settings } `
+                -Apply { param($Settings) Set-DevConfigDarkTheme -Settings $Settings } `
+                -ArgumentList @(, $themeSettings))
+        New-DevConfigOperation -Name 'Ps7DefaultProfile' `
+            -Install (New-DevConfigStep -Name 'Ps7DefaultProfile' `
+                -Check { Test-DevConfigPs7DefaultProfile } `
+                -Apply { Set-DevConfigPs7DefaultProfile }) `
+            -Uninstall (New-DevConfigStep -Name 'Ps7DefaultProfile' `
+                -Check { param($DistributionName) Reset-DevConfigTerminal -DistributionName $DistributionName -CheckOnly } `
+                -Apply { param($DistributionName) Reset-DevConfigTerminal -DistributionName $DistributionName } `
+                -ArgumentList @($Script:DevConfigWslDistributionName))
     )
-
-    Invoke-DevConfigSteps -Steps $steps
 }

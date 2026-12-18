@@ -17,7 +17,7 @@ $uninstall = Get-DevConfigWorkload -Workload devconfig -Action Uninstall
 $cleanupFiles = @($uninstall.Phases | ForEach-Object { $_.File })
 $record = (Get-DevConfigDefinitions)['workloads'] | Where-Object { $_['id'] -eq 'devconfig' }
 $uninstallFiles = @($record['phases'] | Where-Object { -not $_.Contains('actions') -or @($_['actions']) -contains 'Uninstall' } |
-        ForEach-Object { (Get-DevConfigPhaseDefinition -Id $_['phase'])['file'] })
+        ForEach-Object { "$($_['phase']).ps1" })
 $eligible = @($full.Phases | Where-Object { $uninstallFiles -contains $_.File })
 
 Assert-PhaseOrder ($cleanupFiles[-1] -eq 'terminal.ps1') 'Terminal cleanup must run last.'

@@ -31,9 +31,10 @@ $Script:DevConfigNotes            = @()
 $Script:DevConfigPhaseName        = ''
 # -Skip ids. A step whose id is listed is never checked or applied.
 $Script:DevConfigSkip             = @()
-# While set, phases only report their step ids here; Invoke-DevConfigSteps stops them before any step runs.
-$Script:DevConfigSkipCatalog      = $null
-$Script:DevConfigSkipCatalogDone  = $false
+# While set, phases only record the steps they would run, in order, here; Invoke-DevConfigSteps stops them before
+# any step is checked. Listing -Skip ids and the plan tests use it.
+$Script:DevConfigPlanRecord       = $null
+$Script:DevConfigPlanRecordDone   = $false
 # Keep identical to bootstrap.ps1: a phase/step id such as registry-system/Sudo, or a WinGet id such as Git.Git.
 $Script:DevConfigSkipIdPattern    = '^(?:[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+|[a-z0-9][a-z0-9._+-]*)$'
 # A step that can only finish after Windows restarts sets this instead of failing; the run finishes the rest.
@@ -57,7 +58,7 @@ function Write-DevConfigPhaseHeader {
 
 # The guard lets phases print early without a duplicate header.
 function Show-DevConfigPhaseHeader {
-    if ($Script:DevConfigPhaseHeaderShown -or -not $Script:DevConfigPhaseTitle -or $null -ne $Script:DevConfigSkipCatalog) {
+    if ($Script:DevConfigPhaseHeaderShown -or -not $Script:DevConfigPhaseTitle -or $null -ne $Script:DevConfigPlanRecord) {
         return
     }
     Write-DevConfigPhaseHeader -Index $Script:DevConfigPhaseIndex -Total $Script:DevConfigPhaseTotal -Title $Script:DevConfigPhaseTitle
@@ -189,15 +190,52 @@ function Get-DevConfigStepSkipIds {
 # Phases call this before slow preparation, such as WinGet setup, that only their steps need.
 function Test-DevConfigStepsToRun {
     param(
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps,
+        [AllowEmptyCollection()] [string[]] $Packages = @()
     )
-    if ($null -ne $Script:DevConfigSkipCatalog) {
+    if ($null -ne $Script:DevConfigPlanRecord) {
         return $false
     }
+    $Steps = @(Resolve-DevConfigStepList -Steps $Steps -Packages $Packages)
     if ($Script:DevConfigSkip.Count -eq 0) {
-        return $true
+        return $Steps.Count -gt 0
     }
     return @($Steps | Where-Object { -not (Test-DevConfigSkipped -Id (Get-DevConfigStepSkipIds -Step $_)) }).Count -gt 0
+}
+
+# A phase passes the operations it implements; the definitions turn them into the steps that run. Steps passed
+# outside a phase, as tests do, run as they are.
+function Resolve-DevConfigStepList {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps,
+        [AllowEmptyCollection()] [string[]] $Packages = @()
+    )
+    if ($Script:DevConfigPhaseName -and (Get-Command -Name 'Resolve-DevConfigPlanSteps' -CommandType Function -ErrorAction SilentlyContinue) -and
+        (Test-Path -LiteralPath $Script:DevConfigDefinitionsPath -PathType Leaf)) {
+        return @(Resolve-DevConfigPlanSteps -Operations $Steps -Packages $Packages)
+    }
+    return $Steps
+}
+
+# One operation a phase implements: how to set it up (-Install) and how to clean it up (-Uninstall). The definitions
+# decide whether and when either side runs, and its id, description, and best-effort setting.
+function New-DevConfigOperation {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        $Install,
+        $Uninstall
+    )
+    foreach ($side in @($Install, $Uninstall)) {
+        if ($null -ne $side -and $side.Name -ne $Name) {
+            throw "Operation $Name builds a step named $($side.Name); name both sides after the operation."
+        }
+    }
+    [pscustomobject]@{
+        Name                 = $Name
+        Install              = $Install
+        Uninstall            = $Uninstall
+        IsDevConfigOperation = $true
+    }
 }
 
 function New-DevConfigStep {
@@ -311,33 +349,26 @@ function Set-DevConfigStepTally {
 
 function Invoke-DevConfigSteps {
     param(
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Steps,
+        # The packages phase passes the workload's packages, which decide its operations.
+        [AllowEmptyCollection()] [string[]] $Packages = @()
     )
 
-    # definitions.json decides which steps run for the action; a phase that builds other steps fails here.
-    if (Get-Command -Name 'Select-DevConfigDefinedSteps' -CommandType Function -ErrorAction SilentlyContinue) {
-        $Steps = @(Select-DevConfigDefinedSteps -Steps $Steps)
-    }
+    # definitions.json decides which operations run, in what order; the phase only implements them.
+    $Steps = @(Resolve-DevConfigStepList -Steps $Steps -Packages $Packages)
 
-    if ($Script:DevConfigPhaseSteps) {
-        # Every selected name must exist, so a misspelled step fails instead of being skipped.
-        $names = @($Steps | ForEach-Object { $_.Name })
-        $unknown = @($Script:DevConfigPhaseSteps | Where-Object { $names -notcontains $_ })
-        if ($unknown.Count -gt 0) {
-            throw "The '$Script:DevConfigPhaseTitle' phase has no step named $($unknown -join ', '). Its steps are $($names -join ', ')."
-        }
-        $Steps = @($Steps | Where-Object { $Script:DevConfigPhaseSteps -contains $_.Name })
-    }
-
-    if ($null -ne $Script:DevConfigSkipCatalog) {
+    if ($null -ne $Script:DevConfigPlanRecord) {
         foreach ($step in $Steps) {
             $settingIds = $step.PSObject.Properties['SettingIds']
-            foreach ($id in @(Get-DevConfigStepSkipIds -Step $step) + @(if ($settingIds) { $settingIds.Value })) {
-                if ($id) { [void]$Script:DevConfigSkipCatalog.Add($id) }
-            }
+            $planId = $step.PSObject.Properties['PlanId']
+            $Script:DevConfigPlanRecord.Add([pscustomobject]@{
+                    Id      = if ($planId) { $planId.Value } else { Get-DevConfigSkipId -Name $step.Name }
+                    Action  = $Script:DevConfigAction
+                    SkipIds = @(@(Get-DevConfigStepSkipIds -Step $step) + @(if ($settingIds) { $settingIds.Value }) | Where-Object { $_ })
+                })
         }
-        $Script:DevConfigSkipCatalogDone = $true
-        throw 'The phase was stopped after listing its -Skip ids.'
+        $Script:DevConfigPlanRecordDone = $true
+        throw 'The phase was stopped after recording its plan.'
     }
 
     # Skipped steps are never checked, so nothing they own is read or changed.

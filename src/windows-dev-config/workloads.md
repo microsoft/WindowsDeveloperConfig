@@ -19,7 +19,7 @@ Run from any PowerShell window. Each one elevates, verifies signatures, and inst
 | Java | PowerShell 7 and Microsoft Build of OpenJDK 25 LTS | `irm https://aka.ms/devconfig/java/setup.ps1 \| iex` |
 | PHP | PowerShell 7, the Visual C++ Redistributable, and PHP | `irm https://aka.ms/devconfig/php/setup.ps1 \| iex` |
 | PowerShell | PowerShell 7, VS Code, PowerShell and Pester extensions, and PSScriptAnalyzer settings | `irm https://aka.ms/devconfig/powershell/setup.ps1 \| iex` |
-| Python | PowerShell 7, Python 3.14, and uv | `irm https://aka.ms/devconfig/python/setup.ps1 \| iex` |
+| Python | PowerShell 7, Python, and uv | `irm https://aka.ms/devconfig/python/setup.ps1 \| iex` |
 | Rust | PowerShell 7, rustup, the stable toolchain, and Visual Studio Community 2026 with the C++ workload, MSVC build tools, and Windows 11 SDK (for the MSVC linker) | `irm https://aka.ms/devconfig/rust/setup.ps1 \| iex` |
 | SQL Developer | PowerShell 7, SQL Server Developer 2025, sqlcmd, SQL Server Management Studio 22, VS Code, and SQL Database Projects | `irm https://aka.ms/devconfig/sql/setup.ps1 \| iex` |
 | TypeScript | PowerShell 7, Node.js LTS, and the global TypeScript compiler | `irm https://aka.ms/devconfig/typescript/setup.ps1 \| iex` |

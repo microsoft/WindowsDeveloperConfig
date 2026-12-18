@@ -571,7 +571,7 @@ Check 'A resumed run without evidence of a restart exits by itself at once, with
         # The copy's definitions gain a workload whose only phase does nothing, pinned like the real file.
         $definitionsCopy = Join-Path $copy 'definitions.json'
         $definitions = [IO.File]::ReadAllText($definitionsCopy) | ConvertFrom-Json
-        $definitions.phases += [pscustomobject]@{ id = 'noop'; file = 'noop.ps1'; function = 'Invoke-NoopPhase'; items = @() }
+        $definitions.phases += [pscustomobject]@{ id = 'noop'; items = @() }
         $definitions.workloads += [pscustomobject]@{ id = 'gatetest'; kind = 'devconfig'; name = 'Gate test'; actions = @('Full'); phases = @([pscustomobject]@{ phase = 'noop'; title = 'No-op' }) }
         [IO.File]::WriteAllText($definitionsCopy, ($definitions | ConvertTo-Json -Depth 32))
         $pinCopy = Join-Path $copy 'steps\_definitions.ps1'

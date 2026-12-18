@@ -303,29 +303,21 @@ function Remove-DevConfigWsl {
 }
 
 function Invoke-WslPhase {
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        $steps = @(
-            New-DevConfigRegistryStep -Setting $Script:DevConfigWslFirstRunSetting -Reset
-            New-DevConfigStep -Name 'WslCleanup' -Description "Delete $Script:DevConfigWslDistributionName and its data, then uninstall WSL" -BestEffort `
-                -Check { -not (Test-DevConfigWslDistributionRegistered) -and -not (Test-DevConfigWslPackageInstalled) } `
-                -Apply { Remove-DevConfigWsl }
-        )
-        Invoke-DevConfigSteps -Steps $steps
-        return
-    }
-
-    # BestEffort preserves prior phases if WSL cannot start. Only WslUbuntu depends on the restart WslComponents may need.
+    # Only WslUbuntu depends on the restart WslComponents may need. Uninstall resets WslUbuntu's first-run setting,
+    # then removes the distribution and WSL itself.
     $firstRunId = Get-DevConfigSkipId -Name $Script:DevConfigWslFirstRunSetting.Name
-    $steps = @(
-        New-DevConfigStep -Name 'WslComponents' -Description 'Install WSL platform components' -BestEffort `
-            -Check { Test-DevConfigWslComponentsReady } `
-            -Apply { Install-DevConfigWslPlatform }
-        New-DevConfigStep -Name 'WslUbuntu' -Description 'Install the default Ubuntu distro' -BestEffort `
-            -SettingIds @($firstRunId) `
-            -Check { Test-DevConfigUbuntuInstalled } `
-            -Apply { param($SkipFirstRunSetting) Install-DevConfigUbuntu -SkipFirstRunSetting:$SkipFirstRunSetting } `
-            -ArgumentList @(Test-DevConfigSkipped -Id $firstRunId)
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'WslComponents' `
+            -Install (New-DevConfigStep -Name 'WslComponents' `
+                -Check { Test-DevConfigWslComponentsReady } `
+                -Apply { Install-DevConfigWslPlatform }) `
+            -Uninstall (New-DevConfigStep -Name 'WslComponents' `
+                -Check { -not (Test-DevConfigWslDistributionRegistered) -and -not (Test-DevConfigWslPackageInstalled) } `
+                -Apply { Remove-DevConfigWsl })
+        New-DevConfigOperation -Name 'WslUbuntu' `
+            -Install (New-DevConfigStep -Name 'WslUbuntu' -SettingIds @($firstRunId) `
+                -Check { Test-DevConfigUbuntuInstalled } `
+                -Apply { param($SkipFirstRunSetting) Install-DevConfigUbuntu -SkipFirstRunSetting:$SkipFirstRunSetting } `
+                -ArgumentList @(Test-DevConfigSkipped -Id $firstRunId))
     )
-
-    Invoke-DevConfigSteps -Steps $steps
 }

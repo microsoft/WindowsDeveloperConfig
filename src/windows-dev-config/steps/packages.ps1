@@ -306,35 +306,26 @@ function Set-DevConfigNvmPathVariables {
 
 # Every package any workload installs comes from definitions.json; a workload lists the names it wants, in its
 # own install order. This maps each one to the keys the install and cleanup code below reads.
-# KeepOnUninstall, AdditionalUninstallIds, UninstallOrder, and InnoUninstall shape cleanup. Settings are
-# registry values that go with the package: applied after installs and reset first during cleanup.
-$Script:DevConfigPackageInstallOperations = @('nvm-path-variables')
+# KeepOnUninstall, AdditionalUninstallIds, and InnoUninstall shape cleanup. Operations are the package's own extra
+# work, such as installing a Python runtime; the definitions give each one its id, actions, and inputs, and say
+# when it runs. Settings are registry values that go with the package; the definitions apply and reset them.
+$Script:DevConfigPackageOperationKinds = @('python-runtime', 'nvm-path-variables')
 $Script:DevConfigPackageUninstallOperations = @('uv-cleanup', 'nvm-cleanup', 'python-cleanup')
 
 function Get-DevConfigPackageCatalog {
     foreach ($record in @((Get-DevConfigDefinitions)['packages'])) {
         $name = $record['name']
-        $id = $null
-        foreach ($alternative in @($record['ids'])) {
-            if (Test-DevConfigCondition -When $alternative['when']) { $id = $alternative['id']; break }
-        }
-        if (-not $id) {
-            throw "Package $name has no winget id for this machine ($(Get-DevConfigMachineFact -Name 'architecture'))."
-        }
-        $package = @{ Name = $name; Id = $id }
+        $package = @{ Name = $name; Id = (Resolve-DevConfigPackageId -Package $record) }
         if ($record.Contains('large') -and $record['large']) { $package.Large = $true }
-        if ($record.Contains('skipIds')) { $package.SkipIds = @($record['skipIds']) }
         $install = $record['install']
         # A package that updates itself counts as done at any installed version, so a rerun doesn't start an upgrade.
         if ($install['intent'] -eq 'install-if-missing') { $package.AnyVersion = $true }
-        if ($install.Contains('runtime')) { $package.PythonVersion = [string]$install['runtime']['version'] }
-        $package.InstallOperations = @($install['operations'] | Where-Object { $_ })
-        foreach ($operation in $package.InstallOperations) {
-            if ($Script:DevConfigPackageInstallOperations -notcontains $operation) { throw "Package $name names install operation '$operation', which packages.ps1 doesn't implement." }
-        }
+        $package.Operations = @(foreach ($operation in @($record['operations'] | Where-Object { $_ })) {
+                if ($Script:DevConfigPackageOperationKinds -notcontains $operation['kind']) { throw "Package $name names operation kind '$($operation['kind'])', which packages.ps1 doesn't implement." }
+                @{ Name = $operation['name']; Kind = $operation['kind']; Inputs = $(if ($operation.Contains('inputs')) { $operation['inputs'] } else { @{} }) }
+            })
         $uninstall = $record['uninstall']
         if ($uninstall.Contains('keep') -and $uninstall['keep']) { $package.KeepOnUninstall = $true }
-        if ($uninstall.Contains('order')) { $package.UninstallOrder = [int]$uninstall['order'] }
         if ($uninstall.Contains('additionalIds')) { $package.AdditionalUninstallIds = @($uninstall['additionalIds']) }
         if ($uninstall.Contains('innoUninstall')) {
             $package.InnoUninstall = @{ DisplayName = $uninstall['innoUninstall']['displayName']; Publisher = $uninstall['innoUninstall']['publisher'] }
@@ -343,140 +334,103 @@ function Get-DevConfigPackageCatalog {
             if ($Script:DevConfigPackageUninstallOperations -notcontains $uninstall['operation']) { throw "Package $name names cleanup operation '$($uninstall['operation'])', which packages.ps1 doesn't implement." }
             $package.UninstallOperation = $uninstall['operation']
         }
-        if ($record.Contains('settings')) {
-            $package.Settings = @(foreach ($item in @($record['settings'])) { ConvertTo-DevConfigRegistrySetting -Item $item })
-        }
         $package
     }
 }
 
-# Returns catalog entries in the requested order so each workload controls its own install order.
+# Returns catalog entries in the requested order.
 function Get-DevConfigPackage {
     param(
         [Parameter(Mandatory)] [string[]] $Name
     )
-    $duplicates = @($Name | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
-    if ($duplicates.Count -gt 0) {
-        throw "Packages listed more than once: $($duplicates -join ', ')."
-    }
     $catalog = @(Get-DevConfigPackageCatalog)
-    $selected = foreach ($packageName in $Name) {
-        $match = @($catalog | Where-Object { $_.Name -eq $packageName })
-        if ($match.Count -ne 1) {
-            throw "Package '$packageName' is not in the packages in definitions.json."
-        }
-        $match[0]
+    $selected = foreach ($packageName in @(Get-DevConfigPackageDefinitions -Name $Name | ForEach-Object { $_['name'] })) {
+        @($catalog | Where-Object { $_.Name -eq $packageName })[0]
     }
     return $selected
 }
 
-# -Skip names a package by its WinGet id; skipping it also leaves its settings and its cleanup alone.
-function Get-DevConfigPackageSkipIds {
-    param(
-        [Parameter(Mandatory)] [hashtable] $Package
-    )
-    return @(@($Package.Id) + @($Package['SkipIds'] | Where-Object { $_ }) | Select-Object -Unique)
+# How to remove a package, by the cleanup operation its definition names.
+function New-DevConfigPackageCleanupStep {
+    param([Parameter(Mandatory)] [hashtable] $Package)
+    switch ($Package['UninstallOperation']) {
+        'uv-cleanup' {
+            New-DevConfigStep -Name $Package.Name -Description 'Remove uv executables, caches, and local data' -BestEffort `
+                -Check {
+                    param($Id)
+                    @(Get-DevConfigUvCleanupPath).Count -eq 0 -and
+                        (Invoke-DevConfigPackageCleanup -Ids @($Id) -CheckOnly)
+                } `
+                -Apply { param($Id) Remove-DevConfigUv -Id $Id } `
+                -ArgumentList @($Package.Id)
+        }
+        'nvm-cleanup' {
+            New-DevConfigStep -Name $Package.Name -Description 'Uninstall NVM for Windows' -BestEffort `
+                -Check { param($Id) Invoke-DevConfigPackageCleanup -Ids @($Id) -CheckOnly } `
+                -Apply { param($Id) Remove-DevConfigNvm } `
+                -ArgumentList @($Package.Id)
+        }
+        'python-cleanup' {
+            New-DevConfigStep -Name $Package.Name -Description 'Remove Python runtimes and uninstall Python (user, machine, and MSIX)' -BestEffort `
+                -Check { param($Id, $Ids) Test-DevConfigPythonRemoved -Ids $Ids } `
+                -Apply { param($Id, $Ids) Remove-DevConfigPython -ManagerId $Id -Ids $Ids } `
+                -ArgumentList @($Package.Id, @(@($Package.Id) + $Package.AdditionalUninstallIds))
+        }
+        default {
+            $ids = @($Package.Id)
+            if ($Package['AdditionalUninstallIds']) {
+                $ids += $Package.AdditionalUninstallIds
+            }
+            New-DevConfigStep -Name $Package.Name -Description "Uninstall $($Package.Name) (user, machine, and MSIX)" -BestEffort `
+                -Check { param($Ids, $InnoUninstall) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall -CheckOnly } `
+                -Apply { param($Ids, $InnoUninstall) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall } `
+                -ArgumentList @($ids, $Package['InnoUninstall'])
+        }
+    }
 }
 
 function Invoke-PackagesPhase {
     param(
         [Parameter(Mandatory)] [string[]] $Packages
     )
-    $selected = @(Get-DevConfigPackage -Name $Packages)
-
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        $cleanupPackages = $selected | Where-Object { -not $_['KeepOnUninstall'] } |
-            Sort-Object { [int]$_['UninstallOrder'] }
-        $steps = @(
-            foreach ($package in $selected) {
-                foreach ($setting in @($package['Settings'] | Where-Object { $_ })) {
-                    New-DevConfigRegistryStep -Setting $setting -Reset `
-                        -SkipIds (@(Get-DevConfigSkipId -Name $setting.Name) + (Get-DevConfigPackageSkipIds -Package $package))
-                }
-            }
-            foreach ($package in $cleanupPackages) {
-                $packageIds = Get-DevConfigPackageSkipIds -Package $package
-                switch ($package['UninstallOperation']) {
-                    'uv-cleanup' {
-                        New-DevConfigStep -Name 'UvCleanup' -Description 'Remove uv executables, caches, and local data' -BestEffort -SkipIds $packageIds `
-                            -Check {
-                                param($Id)
-                                @(Get-DevConfigUvCleanupPath).Count -eq 0 -and
-                                    (Invoke-DevConfigPackageCleanup -Ids @($Id) -CheckOnly)
-                            } `
-                            -Apply { param($Id) Remove-DevConfigUv -Id $Id } `
-                            -ArgumentList @($package.Id)
-                    }
-                    'nvm-cleanup' {
-                        New-DevConfigStep -Name 'NvmCleanup' -Description 'Uninstall NVM for Windows' -BestEffort -SkipIds $packageIds `
-                            -Check { param($Id) Invoke-DevConfigPackageCleanup -Ids @($Id) -CheckOnly } `
-                            -Apply { param($Id) Remove-DevConfigNvm } `
-                            -ArgumentList @($package.Id)
-                    }
-                    'python-cleanup' {
-                        New-DevConfigStep -Name 'PythonCleanup' -Description 'Remove Python runtimes and uninstall Python (user, machine, and MSIX)' -BestEffort -SkipIds $packageIds `
-                            -Check { param($Id, $Ids) Test-DevConfigPythonRemoved -Ids $Ids } `
-                            -Apply { param($Id, $Ids) Remove-DevConfigPython -ManagerId $Id -Ids $Ids } `
-                            -ArgumentList @($package.Id, @(@($package.Id) + $package.AdditionalUninstallIds))
-                    }
-                    default {
-                        $ids = @($package.Id)
-                        if ($package['AdditionalUninstallIds']) {
-                            $ids += $package.AdditionalUninstallIds
-                        }
-                        New-DevConfigStep -Name "$($package.Name)Cleanup" -Description "Uninstall $($package.Name) (user, machine, and MSIX)" -BestEffort -SkipIds $packageIds `
-                            -Check { param($Ids, $InnoUninstall) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall -CheckOnly } `
-                            -Apply { param($Ids, $InnoUninstall) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall } `
-                            -ArgumentList @($ids, $package['InnoUninstall'])
-                    }
-                }
-            }
-        )
-        Invoke-DevConfigSteps -Steps $steps
-        return
-    }
-
     # ArgumentList binds each package's Id at call time instead of relying on closure capture.
     # BestEffort lets independent packages continue; dependent phases verify packages before use.
-    $steps = @(
-        foreach ($package in $selected) {
-            New-DevConfigStep -Name $package.Name -Description "winget install $($package.Id)" -BestEffort `
-                -SkipIds (Get-DevConfigPackageSkipIds -Package $package) `
-                -Check { param($Id, $Large, $AnyVersion) Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion } `
-                -Apply {
-                    param($Id, $Large, $AnyVersion)
-                    # Large packages can have several quiet download minutes because WinGet reports no progress here.
-                    if ($Large) { Write-Host '  (Large download -- several quiet minutes here are normal.)' -ForegroundColor DarkGray }
-                    Install-DevConfigWingetPackage -Id $Id
-                    Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
-                } `
-                -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'])
-            if ($package['PythonVersion']) {
-                New-DevConfigStep -Name 'PythonRuntime' -Description "pymanager install $($package.PythonVersion)" -BestEffort `
-                    -SkipIds (@(Get-DevConfigSkipId -Name 'PythonRuntime') + (Get-DevConfigPackageSkipIds -Package $package)) `
-                    -Check { param($Version) Test-DevConfigPythonRuntime -Version $Version } `
-                    -Apply { param($Version) Install-DevConfigPythonRuntime -Version $Version } `
-                    -ArgumentList @($package.PythonVersion)
-            }
-        }
-        $nvm = @($selected | Where-Object { @($_['InstallOperations']) -contains 'nvm-path-variables' })
-        if ($nvm.Count -gt 0) {
-            New-DevConfigStep -Name 'NvmPathVariables' -Description 'Let new terminals find nvm on PATH' -BestEffort `
-                -SkipIds (@(Get-DevConfigSkipId -Name 'NvmPathVariables') + (Get-DevConfigPackageSkipIds -Package $nvm[0])) `
-                -Check { param($Id) Test-DevConfigNvmPathVariables -PackageId $Id } `
-                -Apply { param($Id) Set-DevConfigNvmPathVariables } `
-                -ArgumentList @($nvm[0].Id)
-        }
-        foreach ($package in $selected) {
-            foreach ($setting in @($package['Settings'] | Where-Object { $_ })) {
-                New-DevConfigRegistryStep -Setting $setting `
-                    -SkipIds (@(Get-DevConfigSkipId -Name $setting.Name) + (Get-DevConfigPackageSkipIds -Package $package))
+    $operations = @(
+        foreach ($package in @(Get-DevConfigPackage -Name $Packages)) {
+            $cleanup = if (-not $package['KeepOnUninstall']) { New-DevConfigPackageCleanupStep -Package $package }
+            New-DevConfigOperation -Name $package.Name -Uninstall $cleanup `
+                -Install (New-DevConfigStep -Name $package.Name -Description "winget install $($package.Id)" -BestEffort `
+                    -Check { param($Id, $Large, $AnyVersion) Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion } `
+                    -Apply {
+                        param($Id, $Large, $AnyVersion)
+                        # Large packages can have several quiet download minutes because WinGet reports no progress here.
+                        if ($Large) { Write-Host '  (Large download -- several quiet minutes here are normal.)' -ForegroundColor DarkGray }
+                        Install-DevConfigWingetPackage -Id $Id
+                        Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
+                    } `
+                    -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion']))
+            foreach ($operation in @($package.Operations)) {
+                $step = switch ($operation.Kind) {
+                    'python-runtime' {
+                        New-DevConfigStep -Name $operation.Name `
+                            -Check { param($Version) Test-DevConfigPythonRuntime -Version $Version } `
+                            -Apply { param($Version) Install-DevConfigPythonRuntime -Version $Version } `
+                            -ArgumentList @([string]$operation.Inputs['version'])
+                    }
+                    'nvm-path-variables' {
+                        New-DevConfigStep -Name $operation.Name `
+                            -Check { param($Id) Test-DevConfigNvmPathVariables -PackageId $Id } `
+                            -Apply { param($Id) Set-DevConfigNvmPathVariables } `
+                            -ArgumentList @($package.Id)
+                    }
+                }
+                New-DevConfigOperation -Name $operation.Name -Install $step
             }
         }
     )
 
     # WinGet setup is slow, so it is skipped when -Skip leaves no package step to check.
-    if (Test-DevConfigStepsToRun -Steps $steps) {
+    if ($Script:DevConfigAction -ne 'Uninstall' -and (Test-DevConfigStepsToRun -Steps $operations -Packages $Packages)) {
         # Show the header before WinGet setup; skip it when a resumed run summarizes this phase.
         if (-not $Script:DevConfigResumed) {
             Show-DevConfigPhaseHeader
@@ -490,5 +444,5 @@ function Invoke-PackagesPhase {
         }
     }
 
-    Invoke-DevConfigSteps -Steps $steps
+    Invoke-DevConfigSteps -Steps $operations -Packages $Packages
 }
