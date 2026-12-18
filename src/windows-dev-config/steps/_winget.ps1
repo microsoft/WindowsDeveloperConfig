@@ -567,21 +567,41 @@ $Script:DevConfigWinGetReadBackStartSeconds    = 120
 $Script:DevConfigWinGetReadBackIntervalSeconds = 30
 $Script:DevConfigWinGetStuckSeconds            = 300
 
-# The script the child process runs. It writes the module's result, or the exception chain, to a JSON file.
+# The script the child process runs. It writes the module's result, or the exception chain, to a JSON file, and the
+# module's progress records, as they arrive, to a JSON Lines file. The module writes them from its own threads, so the
+# cmdlet runs in a nested runspace whose progress stream the child polls.
 function Get-DevConfigWinGetModuleScript {
     param(
         [Parameter(Mandatory)] [ValidateSet('Install', 'Update')] [string] $Operation,
         [Parameter(Mandatory)] [string] $Id,
         [Parameter(Mandatory)] [string] $Manifest,
-        [Parameter(Mandatory)] [string] $ResultPath
+        [Parameter(Mandatory)] [string] $ResultPath,
+        [Parameter(Mandatory)] [string] $ProgressPath
     )
     $quote = { param($Value) "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value) + "'" }
     return @"
 `$ErrorActionPreference = 'Stop'
+# The module formats download sizes with the current culture; invariant keeps the decimal point a point.
+[Globalization.CultureInfo]::DefaultThreadCurrentCulture = [Globalization.CultureInfo]::InvariantCulture
+[Globalization.CultureInfo]::CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
 `$result = [ordered]@{ Succeeded = `$false; Status = ''; Message = ''; Code = 0; HResults = @(); Types = @() }
+`$progressPath = $(& $quote $ProgressPath)
+`$ps = [PowerShell]::Create()
+`$seen = 0
+`$flush = {
+    while (`$seen -lt `$ps.Streams.Progress.Count) {
+        `$record = `$ps.Streams.Progress[`$seen]
+        `$seen++
+        `$line = [ordered]@{ status = [string]`$record.StatusDescription; percent = [int]`$record.PercentComplete } | ConvertTo-Json -Compress
+        [IO.File]::AppendAllText(`$progressPath, `$line + "``n")
+    }
+}
 try {
-    Import-Module -Name $(& $quote $Manifest) -ErrorAction Stop
-    `$r = $Operation-WinGetPackage -Id $(& $quote $Id) -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+    `$null = `$ps.AddScript('param(`$Manifest, `$Id) Import-Module -Name `$Manifest -ErrorAction Stop; $Operation-WinGetPackage -Id `$Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop').AddArgument($(& $quote $Manifest)).AddArgument($(& $quote $Id))
+    `$pending = `$ps.BeginInvoke()
+    while (-not `$pending.IsCompleted) { . `$flush; Start-Sleep -Milliseconds 200 }
+    . `$flush
+    `$r = @(`$ps.EndInvoke(`$pending))[-1]
     `$result.Succeeded = [bool]`$r.Succeeded()
     `$result.Status = [string]`$r.Status
     if (-not `$result.Succeeded) {
@@ -645,6 +665,62 @@ function New-DevConfigWinGetModuleResult {
     return $result
 }
 
+# Relays the child's progress records that arrived since the last call as step.progress events (see -Progress).
+# Only complete lines are read; the rest waits for the next call.
+function Send-DevConfigWinGetProgress {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [ref] $Offset
+    )
+    if (-not (Get-Command -Name Write-DevConfigStepProgress -CommandType Function -ErrorAction SilentlyContinue)) { return }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    try {
+        $stream = [IO.FileStream]::new($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+        try {
+            if ($stream.Length -le $Offset.Value) { return }
+            $null = $stream.Seek($Offset.Value, [IO.SeekOrigin]::Begin)
+            $buffer = [byte[]]::new($stream.Length - $Offset.Value)
+            $read = $stream.Read($buffer, 0, $buffer.Length)
+        } finally {
+            $stream.Dispose()
+        }
+        $text = [Text.Encoding]::UTF8.GetString($buffer, 0, $read)
+        $end = $text.LastIndexOf("`n")
+        if ($end -lt 0) { return }
+        $Offset.Value += [Text.Encoding]::UTF8.GetByteCount($text.Substring(0, $end + 1))
+        foreach ($line in $text.Substring(0, $end).Split("`n")) {
+            if (-not $line.Trim()) { continue }
+            $record = $line | ConvertFrom-Json
+            $progress = ConvertFrom-DevConfigWinGetProgressRecord -Status $record.status -Percent $record.percent
+            if ($progress) { Write-DevConfigStepProgress @progress }
+        }
+    } catch {
+        Write-Verbose "Could not relay WinGet progress: $($_.Exception.Message)"
+    }
+}
+
+# Microsoft.WinGet.Client's progress record status is the install state ("Downloading", "Installing", ...), or, while
+# downloading with a known size, "<downloaded> MB / <total> MB" with one decimal. Returns the stage, percent and
+# bytes, or $null for states other than downloading and installing.
+function ConvertFrom-DevConfigWinGetProgressRecord {
+    param([string] $Status, [int] $Percent = -1)
+    $progress = @{}
+    if ($Status -match '^\s*([0-9]+(?:[.,][0-9]+)?) MB / ([0-9]+(?:[.,][0-9]+)?) MB\s*$') {
+        $progress.Stage = 'downloading'
+        $mb = 1MB
+        $progress.Bytes = [long][Math]::Round([double]::Parse($Matches[1].Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) * $mb)
+        $progress.Total = [long][Math]::Round([double]::Parse($Matches[2].Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) * $mb)
+    } elseif ($Status -eq 'Downloading') {
+        $progress.Stage = 'downloading'
+    } elseif ($Status -eq 'Installing') {
+        $progress.Stage = 'installing'
+    } else {
+        return $null
+    }
+    if ($Percent -ge 0 -and $Percent -le 100) { $progress.Percent = $Percent }
+    return $progress
+}
+
 # Stops the child and waits for it to go, so nothing it holds outlives the step.
 function Stop-DevConfigWinGetChild {
     param([Parameter(Mandatory)] [Diagnostics.Process] $Process)
@@ -699,7 +775,9 @@ function Invoke-DevConfigWinGetModuleCall {
     $work = Join-Path ([IO.Path]::GetTempPath()) ('devconfig-winget-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $work -Force
     $resultPath = Join-Path $work 'result.json'
-    $script = Get-DevConfigWinGetModuleScript -Operation $Operation -Id $Id -Manifest $manifest -ResultPath $resultPath
+    $progressPath = Join-Path $work 'progress.jsonl'
+    $script = Get-DevConfigWinGetModuleScript -Operation $Operation -Id $Id -Manifest $manifest -ResultPath $resultPath -ProgressPath $progressPath
+    $progressRead = [ref]0L
     $shell = Join-Path $PSHOME $(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' })
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     $verb = if ($Operation -eq 'Install') { 'install' } else { 'upgrade' }
@@ -741,9 +819,11 @@ function Invoke-DevConfigWinGetModuleCall {
                 Write-Host "  still working -- $([int]$timer.Elapsed.TotalMinutes)m so far" -ForegroundColor DarkGray
                 $nextBeat += 60
             }
-            Start-Sleep -Milliseconds 500
+            Send-DevConfigWinGetProgress -Path $progressPath -Offset $progressRead
+            Start-Sleep -Milliseconds 250
         }
         $process.WaitForExit()
+        Send-DevConfigWinGetProgress -Path $progressPath -Offset $progressRead
         if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
             # The child couldn't run, for example because a PowerShell 7 upgrade earlier in this run is still replacing
             # its files. winget.exe does the same work without it.

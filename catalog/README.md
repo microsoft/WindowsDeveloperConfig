@@ -59,7 +59,7 @@ The file says what setup does, not what state the machine is in. Show it; don't 
 - **`oneLiner` is for display.** Run the bootstrap with `-Ref <sha>` instead, so what runs matches the catalog.
 - **Not here yet:** the AI support matrix stays in [`Workloads/_common/ai-catalog.psd1`](../Workloads/_common/ai-catalog.psd1) for now.
 
-## Run progress events (v1)
+## Run progress events (v1.1)
 
 `bootstrap.ps1 -Progress` (or `dev-config.ps1 -Progress`) makes a preset or workload run
 write machine-readable progress. It is opt-in and additive: the console text and the
@@ -81,10 +81,11 @@ log stay as they are. `-Progress` cannot be combined with `-Scenario`.
 
 | `event` | Extra fields | When |
 | --- | --- | --- |
-| `run.start` | `action`, `workload`, `phaseCount` | The elevated worker starts a fresh run. |
-| `run.resume` | `action`, `workload`, `phaseCount` | The run continues after the reboot. |
+| `run.start` | `action`, `workload`, `phaseCount`, `minor` | The elevated worker starts a fresh run. |
+| `run.resume` | `action`, `workload`, `phaseCount`, `minor` | The run continues after the reboot. |
 | `phase.start` | `index` (1-based), `count`, `id` (phase file name, such as `registry-system`), `title` | Before each phase. |
 | `step.start` | `id`, `title` | Before a step that isn't already done is applied (the console's `->` line). |
+| `step.progress` | `id`, `phase`, `stage` (`downloading` or `installing`), optional `percent` (0-100), optional `bytes` and `total` (downloaded and expected bytes) | While a package installs or upgrades, between its `step.start` and `step.end`. At most four a second per step; a new `stage` is always written. |
 | `step.end` | `id`, `status`, optional `message`, optional `hresult` | Each step's result. |
 | `reboot.pending` | `reason` (`restartRequired`) | Setup is about to restart Windows, after `run.end`. A `-RestartWhenNeeded` resume task appends `run.resume` with the same `runId`; running the same command again starts a new file. |
 | `run.end` | `status` (`completed` or `failed`), `exitCode` (`0`, `1`, or `3010` when a restart is needed), `changed`, `alreadyOk`, `flagged`, `restartRequired`, optional `message` | The run finished or stopped. Counts are the console summary's and include steps before the reboot. |
@@ -102,7 +103,14 @@ still reports a `step.end` with `alreadyOk` for each step. If the saved run stat
 missing after the reboot, the resumed run starts a new file with a new `runId`,
 beginning with `run.resume`.
 
-Compatibility: within `v: 1`, changes are additive only. New events and new optional
+`step.progress` comes from the WinGet module's own progress, so a run that falls back to `winget.exe`
+reports none, and a package step can go from `step.start` straight to `step.end`. `bytes` and
+`total` are only present while a download's size is known; the module reports them in
+tenths of a MB, so they are approximate. `percent` is absent when the module doesn't report one.
+
+Compatibility: within `v: 1`, changes are additive only. `minor` on `run.start` and
+`run.resume` says which additions a run can write: `1` adds `step.progress`; a run
+without `minor` writes none of them. New events and new optional
 fields may appear, so ignore ones you don't know. Existing fields keep their names,
 types and meaning. Anything else is `v: 2`. Treat `message` and `title` as untrusted
 display text. The signed release carries `-Progress` only after these scripts are signed

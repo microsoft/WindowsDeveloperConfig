@@ -222,7 +222,7 @@ if ($Script:DevConfigProgress) {
     }
     Start-DevConfigProgress -Path (Join-Path $PSScriptRoot "$Workload-progress.jsonl") -Append:$continueProgress
     $runEvent = if ($Script:DevConfigResumed) { 'run.resume' } else { 'run.start' }
-    Write-DevConfigProgress -Event $runEvent -Data ([ordered]@{ action = $Action; workload = $Workload; phaseCount = $phases.Count })
+    Write-DevConfigProgress -Event $runEvent -Data ([ordered]@{ action = $Action; workload = $Workload; phaseCount = $phases.Count; minor = $Script:DevConfigProgressMinor })
 }
 
 $operation = if ($Action -eq 'Uninstall') { 'cleanup' } else { 'setup' }

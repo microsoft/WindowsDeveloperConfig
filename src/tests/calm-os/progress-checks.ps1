@@ -129,6 +129,90 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# ---- step.progress: package progress between a step's start and end, throttled, never after its end
+. (Join-Path $sourceRoot 'steps\_environment.ps1')
+. (Join-Path $sourceRoot 'steps\_retry.ps1')
+. (Join-Path $sourceRoot 'steps\_winget.ps1')
+$progressWork = Join-Path ([IO.Path]::GetTempPath()) ('devconfig-step-progress-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $progressWork
+try {
+    $progressPath = Join-Path $progressWork 'devconfig-progress.jsonl'
+    $Script:DevConfigRunId = [guid]::NewGuid().ToString('N')
+    Start-DevConfigProgress -Path $progressPath
+    $Script:DevConfigPhaseId = 'packages'
+    $script:downloaded = $false
+    $download = New-DevConfigStep -Name 'Git' -Check { $script:downloaded } -Apply {
+        Write-DevConfigStepProgress -Stage downloading -Percent 0 -Bytes 0 -Total 1000
+        foreach ($i in 1..50) { Write-DevConfigStepProgress -Stage downloading -Percent $i -Bytes ($i * 10) -Total 1000 }
+        Start-Sleep -Milliseconds 300
+        Write-DevConfigStepProgress -Stage downloading -Percent 60 -Bytes 600 -Total 1000
+        Write-DevConfigStepProgress -Stage downloading -Percent 60 -Bytes 600 -Total 1000
+        Write-DevConfigStepProgress -Stage installing -Percent 10
+        $script:downloaded = $true
+    }
+    Invoke-DevConfigSteps -Steps @($download)
+    Write-DevConfigStepProgress -Stage installing -Percent 100
+    $events = Read-ProgressEvent $progressPath
+    $progress = @($events | Where-Object event -eq 'step.progress')
+    $endAt = [array]::IndexOf(@($events.event), 'step.end')
+    Assert-Check ($events[0].event -eq 'step.start' -and $endAt -eq $events.Count - 1) 'step.progress events sit between step.start and step.end, and none is written after step.end'
+    $first = $progress[0]
+    Assert-Check ((@($first.PSObject.Properties.Name) -join ',') -eq 'v,ts,runId,event,id,phase,stage,percent,bytes,total' -and
+        $first.v -eq 1 -and $first.id -eq 'packages/Git' -and $first.phase -eq 'packages' -and $first.stage -eq 'downloading' -and
+        $first.percent -eq 0 -and $first.bytes -eq 0 -and $first.total -eq 1000) "step.progress has id, phase, stage, percent, bytes and total: $($first | ConvertTo-Json -Compress)"
+    $installing = @($progress | Where-Object stage -eq 'installing')
+    Assert-Check ($installing.Count -eq 1 -and $installing[0].percent -eq 10 -and -not $installing[0].PSObject.Properties['bytes']) 'A new stage is written at once, without fields it lacks'
+    Assert-Check ($progress.Count -ge 3 -and $progress.Count -le 8) "Fifty-odd updates in well under a second are throttled ($($progress.Count) written)"
+    $downloads = @($progress | Where-Object stage -eq 'downloading')
+    $tooClose = for ($i = 1; $i -lt $downloads.Count; $i++) {
+        # PowerShell 7's ConvertFrom-Json already turns ts into a DateTime; 5.1 leaves the string. A cast handles both.
+        $gap = ([DateTime]$downloads[$i].ts - [DateTime]$downloads[$i - 1].ts).TotalMilliseconds
+        if ($gap -lt 240) { $gap }
+    }
+    Assert-Check (@($tooClose).Count -eq 0 -and @($downloads | Where-Object percent -eq 60).Count -eq 1) 'Updates of one stage are at least a quarter second apart, and a repeat is dropped'
+
+    # Microsoft.WinGet.Client's records: "<MB> MB / <MB> MB" while downloading, else the state name.
+    $parsed = ConvertFrom-DevConfigWinGetProgressRecord -Status '12.5 MB / 100.0 MB' -Percent 12
+    Assert-Check ($parsed.Stage -eq 'downloading' -and $parsed.Bytes -eq 13107200 -and $parsed.Total -eq 104857600 -and $parsed.Percent -eq 12) 'A download record gives bytes and total'
+    Assert-Check ((ConvertFrom-DevConfigWinGetProgressRecord -Status '1,5 MB / 2,0 MB' -Percent 75).Bytes -eq 1572864) 'A decimal comma still parses'
+    $installRecord = ConvertFrom-DevConfigWinGetProgressRecord -Status 'Installing' -Percent 30
+    Assert-Check ($installRecord.Stage -eq 'installing' -and $installRecord.Percent -eq 30 -and -not $installRecord.ContainsKey('Bytes')) 'An installing record gives its percent'
+    Assert-Check ($null -eq (ConvertFrom-DevConfigWinGetProgressRecord -Status 'Queued' -Percent -1) -and
+        -not (ConvertFrom-DevConfigWinGetProgressRecord -Status 'Downloading' -Percent -1).ContainsKey('Percent')) 'Other states are dropped, and an unknown percent is left out'
+
+    # End to end: the module's progress records cross from the child process to step.progress events.
+    $moduleFolder = Join-Path $progressWork 'module'
+    $null = New-Item -ItemType Directory -Path $moduleFolder
+    $moduleCode = @(
+        'function Install-WinGetPackage {'
+        '    param($Id, $Source, $Mode, $MatchOption)'
+        '    Write-Progress -Activity "Installing $Id" -Status "1.0 MB / 4.0 MB" -PercentComplete 25'
+        '    Start-Sleep -Milliseconds 400'
+        '    Write-Progress -Activity "Installing $Id" -Status "Installing" -PercentComplete 50'
+        '    Start-Sleep -Milliseconds 400'
+        '    $r = [pscustomobject]@{ Status = "Ok"; ExtendedErrorCode = $null }'
+        '    $r | Add-Member ScriptMethod Succeeded { $true }'
+        '    $r | Add-Member ScriptMethod ErrorMessage { "" }'
+        '    $r'
+        '}'
+    )
+    Set-Content -LiteralPath (Join-Path $moduleFolder 'Microsoft.WinGet.Client.psm1') -Value $moduleCode
+    $script:fakeManifest = Join-Path $moduleFolder 'Microsoft.WinGet.Client.psd1'
+    New-ModuleManifest -Path $script:fakeManifest -RootModule 'Microsoft.WinGet.Client.psm1' -FunctionsToExport '*'
+    function Get-DevConfigWinGetModuleManifest { $script:fakeManifest }
+    $Script:DevConfigWinGetMode = 'Module'
+    Start-DevConfigProgress -Path $progressPath
+    $script:installed = $false
+    $install = New-DevConfigStep -Name 'Fake' -Check { $script:installed } -Apply { Install-DevConfigWingetPackage -Id 'Example.Fake'; $script:installed = $true }
+    Invoke-DevConfigSteps -Steps @($install)
+    $relayed = @(Read-ProgressEvent $progressPath | Where-Object event -eq 'step.progress')
+    Assert-Check ($relayed.Count -eq 2 -and $relayed[0].id -eq 'packages/Fake' -and $relayed[0].stage -eq 'downloading' -and $relayed[0].percent -eq 25 -and
+        $relayed[0].bytes -eq 1048576 -and $relayed[0].total -eq 4194304 -and $relayed[1].stage -eq 'installing' -and $relayed[1].percent -eq 50) "The WinGet module's progress reaches step.progress: $($relayed | ConvertTo-Json -Compress)"
+} finally {
+    $Script:DevConfigProgressPath = $null
+    Remove-Item -LiteralPath $progressWork -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # Relaunches keep -Progress; the Terminal font helper never gets it.
 $arguments = Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -Action Partial -Progress
 Assert-Check (($arguments -join ' ') -ceq '-NoProfile -ExecutionPolicy RemoteSigned -File "C:\Setup\dev-config.ps1" -Action Partial -NoElevate -Progress') "Relaunch keeps -Progress: $($arguments -join ' ')"

@@ -49,6 +49,13 @@ $Script:DevConfigRestartRequestPending = $false
 $Script:DevConfigProgress         = $false
 $Script:DevConfigProgressPath     = $null
 $Script:DevConfigRunId            = $null
+# Minor version of the v1 progress contract: 1 adds step.progress. run.start and run.resume carry it.
+$Script:DevConfigProgressMinor    = 1
+# The step being applied, which step.progress events belong to; empty outside a step's apply.
+$Script:DevConfigProgressStepId   = $null
+$Script:DevConfigStepProgressLast = $null
+# At most this many step.progress events a second for a step; a new stage is always written.
+$Script:DevConfigStepProgressPerSecond = 4
 # Phase file base name, so step ids match the catalog's <phase>/<step> ids.
 $Script:DevConfigPhaseId          = ''
 
@@ -118,6 +125,33 @@ function Write-DevConfigProgress {
     } catch {
         Write-Verbose "Could not write a progress event: $($_.Exception.Message)"
     }
+}
+
+# How far the step being applied has got, such as a package download. Throttled; written only while a step applies,
+# so a step's progress never follows its step.end.
+function Write-DevConfigStepProgress {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('downloading', 'installing')] [string] $Stage,
+        [ValidateRange(0, 100)] [Nullable[int]] $Percent,
+        [Nullable[long]] $Bytes,
+        [Nullable[long]] $Total
+    )
+    $id = $Script:DevConfigProgressStepId
+    if (-not $Script:DevConfigProgressPath -or -not $id) {
+        return
+    }
+    $now = [DateTime]::UtcNow
+    $last = $Script:DevConfigStepProgressLast
+    if ($last -and $last.Id -eq $id -and $last.Stage -eq $Stage) {
+        if ($last.Percent -eq $Percent -and $last.Bytes -eq $Bytes -and $last.Total -eq $Total) { return }
+        if (($now - $last.At).TotalMilliseconds -lt (1000 / $Script:DevConfigStepProgressPerSecond)) { return }
+    }
+    $Script:DevConfigStepProgressLast = @{ Id = $id; Stage = $Stage; Percent = $Percent; Bytes = $Bytes; Total = $Total; At = $now }
+    $data = [ordered]@{ id = $id; phase = $Script:DevConfigPhaseId; stage = $Stage }
+    if ($null -ne $Percent) { $data.percent = [int]$Percent }
+    if ($null -ne $Bytes) { $data.bytes = [long]$Bytes }
+    if ($null -ne $Total) { $data.total = [long]$Total }
+    Write-DevConfigProgress -Event 'step.progress' -Data $data
 }
 
 function Get-DevConfigStepId {
@@ -555,7 +589,13 @@ function Invoke-DevConfigSteps {
         $Script:DevConfigStepUnverified = $null
         $Script:DevConfigStepRestartPending = $null
         try {
-            & $step.Apply @stepArgs
+            $Script:DevConfigProgressStepId = $stepId
+            try {
+                & $step.Apply @stepArgs
+            } finally {
+                $Script:DevConfigProgressStepId = $null
+                $Script:DevConfigStepProgressLast = $null
+            }
             if ($Script:DevConfigStepRestartPending) {
                 if ($Script:DevConfigRestartPendingSteps -notcontains $step.Name) {
                     $Script:DevConfigRestartPendingSteps += $step.Name
