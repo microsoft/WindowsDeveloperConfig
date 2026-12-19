@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Script:DevConfigDefinitionsSha256 = '38df4607ab5258b2ee0dbeb1ba80a6caed76e7d9b0e67001cf15fe4496ab6a35'
+$Script:DevConfigDefinitionsSha256 = '8766a45f56af2ad9f6076a2a1f811b28f249816890e10c7416eadcb5d9c06f9b'
 $Script:DevConfigDefinitionsMajor = 1
 $Script:DevConfigDefinitionsPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'definitions.json'
 $Script:DevConfigDefinitions = $null
