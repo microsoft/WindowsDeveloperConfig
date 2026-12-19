@@ -74,7 +74,7 @@ irm https://raw.githubusercontent.com/microsoft/WindowsDeveloperConfig/main/wind
 1. Requests UAC consent if needed, using the pinned commit with no ref lookup.
 2. Verifies the downloaded security helper, then downloads the repository ZIP into a protected temp directory.
 3. Verifies the Microsoft signature on every `.ps1` in the repository-root `windows-dev-config/` folder.
-4. Copies [`bootstrap.ps1`](./bootstrap.ps1), [`dev-config.ps1`](./dev-config.ps1), [`steps/`](./steps), and [`workloads/`](./workloads) to `%ProgramData%\CalmOS`, owned by Administrators/SYSTEM with read/execute for everyone else.
+4. Copies [`bootstrap.ps1`](./bootstrap.ps1), [`dev-config.ps1`](./dev-config.ps1), [`steps/`](./steps), and [`definitions.json`](./definitions.json) to `%ProgramData%\CalmOS`, owned by Administrators/SYSTEM with read/execute for everyone else.
 5. Rechecks permissions and signatures, unblocks files, cleans up temp downloads, and launches setup.
 
 Files stay on disk so setup can resume after a reboot. Each entry point prefers its running shell's built-in modules, so switching between PowerShell 7 and Windows PowerShell doesn't break signature verification.
@@ -109,14 +109,16 @@ Both `bootstrap.ps1` and `dev-config.ps1` also accept `-Skip` with the ids of se
 
 | Item | Id | Example |
 | --- | --- | --- |
-| Setting or step | Phase file name, a slash, and the setting or step `Name` from that file | `registry-system/Sudo`, `terminal/DarkTheme`, `wsl/WslUbuntu` |
-| Package | Its WinGet id | `Microsoft.AzureCLI`, `Git.Git` |
+| Setting or step | The phase id, a slash, and the item's `name` in [`definitions.json`](./definitions.json) | `registry-system/Sudo`, `terminal/DarkTheme`, `wsl/WslUbuntu` |
+| Package | Its WinGet id, or `packages/` and its name | `Microsoft.AzureCLI`, `Git.Git`, `packages/Git` |
+| A package's own operation or setting | `packages/` and its name | `packages/PythonRuntime`, `packages/PowerToysAOT` |
 
 - Pass the ids as an array or as one comma-separated string, for example from `powershell.exe -File`. Ids are not case-sensitive.
 - An id the workload doesn't have stops `dev-config.ps1` before it changes any setting, step, or package, and the message lists every id it accepts. The accepted ids come from the downloaded setup files, so `bootstrap.ps1` only rejects malformed ids before the UAC prompt; it still elevates and downloads the setup files before an unknown id is caught. With `-NoLaunch`, the printed command checks the ids when you run it.
 - Skipping a package also leaves its settings (`packages/PowerToysAOT` for PowerToys), the steps in other phases that configure it (the Copilot profile, marketplace, and plugin for `GitHub.Copilot`, the Oh My Posh profile line for `JanDeDobbeleer.OhMyPosh`), and its removal during `Uninstall` alone.
 - `prerequisites/PowerShell7` and `Microsoft.PowerShell` both decline PowerShell 7: setup never installs it, but still uses a copy that's already there.
 - Skipping one of `terminal/AppsTheme` and `terminal/SystemTheme` leaves that value alone while `terminal/DarkTheme` sets the other. `wsl/WslFirstRun` leaves the WSL first-run setting alone while Ubuntu still installs.
+- An id names the same item for every action: skipping `terminal/Ps7DefaultProfile` also leaves its Uninstall reset alone.
 - `-Skip` can't be combined with `-Scenario`.
 
 ### Restarts
@@ -187,10 +189,11 @@ Installed silently via winget, with license agreements accepted. A flaky WinGet 
 <details>
 <summary><strong>WinGet retry and fallback details</strong></summary>
 
-Setup checks the WinGet module's connection first — a failure triggers a repair and retry, then falls back to `winget.exe` if it can query packages; if neither works, setup stops with a repair message. Install and query retries happen up to three times on a recognized source failure; if recovery still fails, the remaining package operations are skipped and flagged for that run (other settings keep applying) — check your connection and WinGet source configuration, then re-run setup. Package-specific install failures retry on their own.
+Setup checks the WinGet module's connection first — a failure triggers a repair and retry, then falls back to `winget.exe` if it can query packages; if neither works, setup stops with a repair message. Install and query retries happen up to three times on a recognized source failure; if recovery still fails, the remaining package operations are skipped and flagged for that run (other settings keep applying) — check your connection and WinGet source configuration, then re-run setup. Package-specific install failures retry on their own. Module installs and upgrades run in a separate PowerShell process, because the WinGet module can keep running after the installer has finished. When winget list has shown the package in place for five minutes and the module still hasn't returned, setup stops it and continues. After an hour, setup stops it anyway and flags the package unless winget list shows it. If that process can't start, for example while a PowerShell 7 upgrade is finishing, setup uses winget.exe for that package instead.
 
 </details>
 
+<!-- generated from definitions.json: packages -->
 | Package | winget id |
 | --- | --- |
 | Windows Terminal | `Microsoft.WindowsTerminal` |
@@ -202,7 +205,7 @@ Setup checks the WinGet module's connection first — a failure triggers a repai
 | GitHub Copilot CLI | `GitHub.Copilot` |
 | Visual Studio Code | `Microsoft.VisualStudioCode` |
 | .NET SDK 10 | `Microsoft.DotNet.SDK.10` |
-| Python install manager | `Python.PythonInstallManager` |
+| Python install manager, with Python 3.14 | `Python.PythonInstallManager` |
 | Visual C++ Redistributable | `Microsoft.VCRedist.2015+.x64` or `Microsoft.VCRedist.2015+.arm64` |
 | uv | `astral-sh.uv` |
 | Node.js LTS | `OpenJS.NodeJS.LTS` |
@@ -211,10 +214,11 @@ Setup checks the WinGet module's connection first — a failure triggers a repai
 | Oh My Posh | `JanDeDobbeleer.OhMyPosh` |
 | Windows App CLI | `Microsoft.WinAppCli` |
 | PowerToys | `Microsoft.PowerToys` |
+<!-- end generated -->
 
 A package counts as done only when winget reports it installed **and** current, so a re-run also picks up available updates.
 
-Python 3.14 itself comes from the Python install manager: setup runs `pymanager install --update 3.14` as your user and adds the manager's commands folder (`%LOCALAPPDATA%\Python\bin`, home of `pip` and `python3.14`) to your user `PATH`. Like the packages, the runtime counts as done only when it's the newest 3.14 release. Python installed earlier by other installers, such as `Python.Python.3.14` from previous versions of setup, is left in place.
+The Python runtime comes from the Python install manager: setup runs `pymanager install --update <version>` as your user, with the version from the `PythonRuntime` operation in [`definitions.json`](./definitions.json), and adds the manager's commands folder (`%LOCALAPPDATA%\Python\bin`, home of `pip` and `python3.14`) to your user `PATH`. Like the packages, the runtime counts as done only when it's the newest 3.14 release. Python installed earlier by other installers, such as `Python.Python.3.14` from previous versions of setup, is left in place.
 
 The Visual C++ runtime is installed before uv, matching Windows' native architecture.
 
@@ -596,21 +600,21 @@ Edit the files under `src\windows-dev-config` in your clone, then run the [unsig
 
 | To... | Edit |
 | --- | --- |
-| Add or remove a package | Add it to the catalog in [`steps/packages.ps1`](./steps/packages.ps1), then list or remove its name in the packages phase of [`workloads/devconfig.ps1`](./workloads/devconfig.ps1) |
-| Change or drop a Windows setting | The shared `$tweaks` list in the matching `steps/registry-*.ps1` |
-| Skip the Edge policies entirely | Remove the `edge.ps1` entry from the phase list in [`workloads/devconfig.ps1`](./workloads/devconfig.ps1) |
-| Keep Remote Desktop off | Delete the `RemoteDesktop` entry in [`steps/registry-system.ps1`](./steps/registry-system.ps1) |
+| Add or remove a package | Add it to `packages` in [`definitions.json`](./definitions.json), then list or remove its name in the `devconfig` workload's packages phase there |
+| Change or drop a Windows setting | Its item under the matching `registry-*` phase in [`definitions.json`](./definitions.json); `actions` says whether Standard, Full, and Uninstall apply it |
+| Skip the Edge policies entirely | Remove the `edge` phase from the `devconfig` workload in [`definitions.json`](./definitions.json) |
+| Keep Remote Desktop off | Delete the `RemoteDesktop` item from the `registry-system` phase in [`definitions.json`](./definitions.json) |
 | Change the terminal font | `$Script:CascadiaDefaultFontFace` in [`steps/fonts.ps1`](./steps/fonts.ps1) |
 | Install a different distro | `$Script:DevConfigWslDistributionName` in [`steps/wsl.ps1`](./steps/wsl.ps1) |
-| Add something new | Copy the shape of any phase file: build steps with `New-DevConfigStep` and pass them to `Invoke-DevConfigSteps` |
+| Add something new | List the operation in its phase in [`definitions.json`](./definitions.json), where it should run, then implement it in that phase's file: `New-DevConfigOperation -Name <name> -Install (New-DevConfigStep ...)`, with `-Uninstall` when the item has an `uninstallDescription`, passed to `Invoke-DevConfigSteps` |
 | Add a single workload | See [Adding a workload](#adding-a-workload) |
 
-A phase is just a file plus an entry in a workload's phase list. Files prefixed with `_` are shared helpers, not phases.
+After editing `definitions.json`, run `pwsh -NoProfile -File .\src\tools\generate-catalog.ps1`: it checks the file, updates the digest the scripts pin, and regenerates the tables in these docs. A phase is an entry in `phases` plus `steps/<id>.ps1`, which defines `Invoke-<id without dashes>Phase`; files prefixed with `_` are shared helpers, not phases.
 
-Setup and cleanup use the same phase files and definitions. Phases marked `Uninstall = $true` provide cleanup steps.
-Package entries use `KeepOnUninstall`, `AdditionalUninstallIds`, `UninstallOrder`, and `InnoUninstall` for cleanup differences;
-registry entries are reset by default. `New-DevConfigRegistryStep -Reset` applies `ResetValue` when specified;
-otherwise it deletes only the named value. `PythonVersion` on the Python entry adds the `PythonRuntime` step, which installs that runtime with `pymanager`.
+Setup and cleanup use the same phase files and definitions: the definitions list each phase's operations in order, and Uninstall runs them in reverse under the same ids. A workload phase runs on Uninstall unless its `actions` leave it out.
+A package's `uninstall` (`keep`, `order`, `additionalIds`, `innoUninstall`, `operation`) shapes its cleanup;
+registry items with `Uninstall` in their `actions` are reset: to `resetValue` when set, otherwise by deleting only the named value. A step item with an `uninstallDescription` has a cleanup side.
+The Python package's `PythonRuntime` operation installs `inputs.version` with `pymanager`.
 
 ## Known limitations
 
@@ -625,7 +629,7 @@ See [Setup actions](#setup-actions) and [What it changes](#what-it-changes) for 
 | **Uninstall is destructive** | Deletes `Ubuntu` and its files and removes targeted tools, including pre-existing installs. Previous settings aren't restored. |
 | **WSL can need a restart** | The WSL platform genuinely requires one on most machines. By default setup asks before restarting, and never restarts without a console or with `-NoRestart`; only `-RestartWhenNeeded` restarts by itself. Until you restart and run it again, Ubuntu isn't installed. |
 | **Ubuntu's first launch is still manual** | You have to open Ubuntu once to create a Linux username and password. |
-| **Package versions move** | Packages are installed at whatever winget currently publishes, so two machines set up on different days can differ. `Microsoft.DotNet.SDK.10` and the Python `3.14` runtime (`PythonVersion` in `steps/packages.ps1`) pin a major version and will need bumping as those age. |
+| **Package versions move** | Packages are installed at whatever winget currently publishes, so two machines set up on different days can differ. `Microsoft.DotNet.SDK.10` and the Python runtime (`inputs.version` of `PythonRuntime` in `definitions.json`) pin a major version and will need bumping as those age. |
 | **The font release is pinned** | Cascadia Code `2407.24`, verified by hash. Newer releases need both the version and the hash updated in `steps/fonts.ps1`. |
 | **Terminal settings lose their comments** | `settings.json` is round-tripped through JSON, so comments don't survive. A `.bak` is written first. |
 | **No package selection prompt** | `Full` and `Partial` install every package unless you leave some out with [`-Skip`](#leave-items-out). There's no interactive selection prompt. |

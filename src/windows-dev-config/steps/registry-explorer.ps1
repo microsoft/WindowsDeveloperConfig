@@ -93,103 +93,21 @@ public static class DevConfigExplorerSettings
 }
 
 function Invoke-RegistryExplorerPhase {
-    $advanced = 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
-    $explorer = 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer'
-    $cabinet = "$explorer\CabinetState"
-
-    $tweaks = @(
-        @{
-            Name        = 'ShowFileExtensions'
-            KeyPath     = $advanced
-            ValueName   = 'HideFileExt'
-            Value       = 0
-            ResetValue  = 1
-            Description = 'Show file extensions in Explorer'
-        }
-        @{
-            Name        = 'ShowHiddenFiles'
-            KeyPath     = $advanced
-            ValueName   = 'Hidden'
-            Value       = 1
-            ResetValue  = 2
-            Description = 'Show hidden files in Explorer'
-        }
-        @{
-            Name        = 'FullPathTitlebar'
-            KeyPath     = $cabinet
-            ValueName   = 'FullPath'
-            Value       = 1
-            ResetValue  = 0
-            Description = 'Show full path in Explorer titlebar'
-        }
-        @{
-            Name        = 'OpenThisPC'
-            KeyPath     = $advanced
-            ValueName   = 'LaunchTo'
-            Value       = 1
-            Description = 'Open File Explorer to This PC'
-        }
-        @{
-            Name        = 'FrequentFolders'
-            KeyPath     = $explorer
-            ValueName   = 'ShowFrequent'
-            Value       = 0
-            Description = 'Disable frequent folders in Quick Access'
-        }
-        @{
-            Name        = 'FrequentFiles'
-            KeyPath     = $explorer
-            ValueName   = 'ShowRecent'
-            Value       = 0
-            Description = 'Disable frequent files in Quick Access'
-        }
-        @{
-            Name        = 'RecommendedFiles'
-            KeyPath     = $explorer
-            ValueName   = 'ShowCloudFilesInQuickAccess'
-            Value       = 0
-            Description = 'Disable recommended/cloud files in Quick Access'
-        }
-        @{
-            Name        = 'TipsOff'
-            KeyPath     = $advanced
-            ValueName   = 'ShowSyncProviderNotifications'
-            Value       = 0
-            Description = 'Disable sync provider notifications (tips)'
-        }
-        @{
-            Name        = 'DetailsContainer'
-            KeyPath     = "$explorer\Modules\GlobalSettings\DetailsContainer"
-            ValueName   = 'DetailsContainer'
-            Value       = [byte[]](0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00)
-            Type        = 'Binary'
-            Description = 'Configure Explorer Details pane state'
-        }
+    # The settings, and which actions apply or reset them, are in definitions.json. ExplorerDisplayReset leaves a
+    # skipped display setting as it is; with all three skipped it is skipped too.
+    $displayNames = @('ShowFileExtensions', 'ShowHiddenFiles', 'FullPathTitlebar')
+    $displayIds = @($displayNames | ForEach-Object { Get-DevConfigSkipId -Name $_ })
+    $displaySettings = @($displayNames | Where-Object { -not (Test-DevConfigSkipped -Id (Get-DevConfigSkipId -Name $_)) })
+    $displaySkipIds = if ($displaySettings.Count -gt 0) {
+        @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset')
+    } else {
+        @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset') + $displayIds
+    }
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'ExplorerDisplayReset' `
+            -Uninstall (New-DevConfigStep -Name 'ExplorerDisplayReset' -SkipIds $displaySkipIds -SettingIds $displayIds `
+                -Check { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings -CheckOnly } `
+                -Apply { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings } `
+                -ArgumentList @(, $displaySettings))
     )
-
-    if ($Script:DevConfigAction -eq 'Partial') {
-        $tweaks = @($tweaks | Where-Object { $_.Name -ne 'RecommendedFiles' })
-    }
-
-    $steps = foreach ($tweak in $tweaks) {
-        New-DevConfigRegistryStep -Setting $tweak -Reset:($Script:DevConfigAction -eq 'Uninstall')
-    }
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        # ExplorerDisplayReset leaves a skipped display setting as it is; with all three skipped it is skipped too.
-        $displayNames = @('ShowFileExtensions', 'ShowHiddenFiles', 'FullPathTitlebar')
-        $displayIds = @($displayNames | ForEach-Object { Get-DevConfigSkipId -Name $_ })
-        $displaySettings = @($displayNames | Where-Object { -not (Test-DevConfigSkipped -Id (Get-DevConfigSkipId -Name $_)) })
-        $displaySkipIds = if ($displaySettings.Count -gt 0) {
-            @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset')
-        } else {
-            @(Get-DevConfigSkipId -Name 'ExplorerDisplayReset') + $displayIds
-        }
-        $steps += New-DevConfigStep -Name 'ExplorerDisplayReset' -Description 'Reset hidden files, file extensions, and full-path titles' -BestEffort `
-            -SkipIds $displaySkipIds -SettingIds $displayIds `
-            -Check { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings -CheckOnly } `
-            -Apply { param($Settings) Reset-DevConfigExplorerDisplay -Settings $Settings } `
-            -ArgumentList @(, $displaySettings)
-    }
-
-    Invoke-DevConfigSteps -Steps $steps
 }

@@ -282,19 +282,14 @@ function Invoke-DevConfigPendingTerminalFont {
 }
 
 function Invoke-FontsPhase {
-    # BestEffort keeps later setup phases running if the font download or settings update cannot complete.
-    $steps = @(
-        New-DevConfigStep -Name 'CascadiaFonts' -Description 'Install Cascadia Code Nerd Fonts' `
-            -Check { Test-DevConfigCascadiaFontsInstalled } `
-            -Apply { Install-DevConfigCascadiaFonts } `
-            -BestEffort
-        New-DevConfigStep -Name 'CascadiaDefaultFont' -Description 'Configure Cascadia Mono NF for the next sign-in' `
-            -Check { Test-DevConfigCascadiaDefaultFont } `
-            -Apply { Set-DevConfigCascadiaDefaultFont } `
-            -BestEffort
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'CascadiaFonts' -Install (New-DevConfigStep -Name 'CascadiaFonts' `
+                -Check { Test-DevConfigCascadiaFontsInstalled } `
+                -Apply { Install-DevConfigCascadiaFonts })
+        New-DevConfigOperation -Name 'CascadiaDefaultFont' -Install (New-DevConfigStep -Name 'CascadiaDefaultFont' `
+                -Check { Test-DevConfigCascadiaDefaultFont } `
+                -Apply { Set-DevConfigCascadiaDefaultFont })
     )
-
-    Invoke-DevConfigSteps -Steps $steps
 
     if (Get-DevConfigTerminalFontRunOnceCommand) {
         Add-DevConfigNote -Message 'The Terminal font will change at your next sign-in; no setup rerun is needed.'

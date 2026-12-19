@@ -1,0 +1,45 @@
+name: Catalog
+
+# Checks src/windows-dev-config/definitions.json, the source of truth the setup
+# scripts read and the published catalog (see catalog/README.md): it matches
+# catalog/definitions.schema.json, its references and launchers agree, and the
+# digest the scripts pin and the generated docs tables are current.
+#
+# Runs on every PR (no path filter): a change to a launcher, a phase file, the
+# docs, or the definitions can each break the check.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  catalog:
+    name: Catalog matches the signed scripts
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the definitions
+        shell: pwsh
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          pwsh -NoProfile -File ./src/tools/generate-catalog.ps1 -Check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Definitions unit tests
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File ./src/tests/catalog/unit.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

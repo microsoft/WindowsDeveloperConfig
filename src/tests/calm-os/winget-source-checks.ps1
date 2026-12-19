@@ -49,6 +49,8 @@ function Reset-TestState([string] $Mode = 'Cli') {
     . (Join-Path $StepsDirectory '_winget.ps1')
     . (Join-Path $StepsDirectory '_step-runner.ps1')
     $Script:DevConfigWinGetMode = $Mode
+    $Script:DevConfigPhaseName = 'packages'
+    $Script:DevConfigAction = 'Full'
     $Script:Results = [Collections.Generic.Queue[object]]::new()
     $Script:Calls = @()
     $Script:Delays = @()
@@ -80,19 +82,33 @@ function Update-WinGetPackage($Id, $Source, $Mode, $MatchOption, $ErrorAction) {
     Assert ($Source -eq 'winget') 'Module upgrade must target winget.'
     Read-MockResult "Update-WinGetPackage $Id"
 }
+# The module call runs in a child process in setup; here it runs in-process, so the mocks above stand in for the module.
+function Invoke-DevConfigWinGetModuleCall {
+    param($Operation, $Id)
+    if ($Operation -eq 'Install') { return Install-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop }
+    return Update-WinGetPackage -Id $Id -Source winget -Mode Silent -MatchOption EqualsCaseInsensitive -ErrorAction Stop
+}
 function Test-DevConfigWingetCliUsable { $Script:CliChecks++; return $Script:CliUsable }
 function Start-Sleep($Seconds) { $Script:Delays += $Seconds }
 function Initialize-DevConfigWinGet {}
 function Invoke-DevConfigWinGetDeployment { $Script:Repairs++ }
-function Get-DevConfigPackageCatalog {
-    foreach ($index in 1..18) {
-        @{
-            Name = "Tool$index"
-            Id = "Example.Tool$index"
-            AnyVersion = $true
-            Settings = if ($index -eq 1) { @(@{ Name = 'LocalSetting' }) } else { @() }
-        }
-    }
+. (Join-Path $StepsDirectory '_definitions.ps1')
+# Eighteen packages in a definitions file of their own; the first has a local setting that needs no WinGet.
+$Script:DevConfigDefinitions = @{
+    phases   = @(@{ id = 'packages'; input = 'packages' })
+    packages = @(foreach ($index in 1..18) {
+            $package = @{
+                name      = "Tool$index"
+                ids       = @(@{ when = @{ default = $true }; id = "Example.Tool$index" })
+                install   = @{ method = 'winget'; intent = 'install-if-missing' }
+                uninstall = @{}
+            }
+            if ($index -eq 1) {
+                $package.settings = @(@{ name = 'LocalSetting'; kind = 'registry'; description = 'A local setting'; actions = @('Full', 'Partial', 'Uninstall')
+                        registry = @{ keyPath = 'HKCU\Software\DevConfigChecks'; valueName = 'Local'; type = 'DWord'; value = 1 } })
+            }
+            $package
+        })
 }
 function New-DevConfigRegistryStep($Setting) {
     New-DevConfigStep -Name $Setting.Name -Check { $Script:LocalApplied } -Apply { $Script:LocalApplied = $true }
@@ -126,6 +142,7 @@ foreach ($code in @(-1978335217, -1978335163, -1978335157)) {
         Assert $Script:LocalApplied 'Independent settings must still apply.'
         Assert (@($Script:Calls | Where-Object { $_ -notmatch '--source winget' }).Count -eq 0) 'CLI queries must target only winget.'
         $Script:LocalApplied = $false
+        $Script:DevConfigPhaseName = ''
         Invoke-DevConfigSteps -Steps @(New-DevConfigStep -Name 'LaterPhase' -Check { $Script:LocalApplied } -Apply { $Script:LocalApplied = $true })
         Assert $Script:LocalApplied 'Later local phases must still run.'
     }

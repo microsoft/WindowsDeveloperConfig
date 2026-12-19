@@ -168,14 +168,18 @@ function Test-DevConfigWinSkillsMarketplaceRegistered {
 }
 
 function Invoke-CopilotPhase {
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        $fragmentsDir = Get-DevConfigCopilotFragmentDir
-        $fragmentPaths = @(
-            (Join-Path $fragmentsDir 'github-copilot.fragment.json')
-            (Join-Path $fragmentsDir 'copilot.png')
-        )
-        $steps = @(
-            New-DevConfigStep -Name 'CopilotFragmentCleanup' -Description 'Remove the Copilot Terminal fragment and icon' -BestEffort -PackageIds 'GitHub.Copilot' `
+    $fragmentsDir = Get-DevConfigCopilotFragmentDir
+    $fragmentPaths = @(
+        (Join-Path $fragmentsDir 'github-copilot.fragment.json')
+        (Join-Path $fragmentsDir 'copilot.png')
+    )
+    # definitions.json decides which of these run for each action, and in what order.
+    $operations = @(
+        New-DevConfigOperation -Name 'GitHubCopilotProfile' `
+            -Install (New-DevConfigStep -Name 'GitHubCopilotProfile' -PackageIds 'GitHub.Copilot' `
+                -Check { Test-DevConfigCopilotTerminalProfile } `
+                -Apply { Set-DevConfigCopilotTerminalProfile }) `
+            -Uninstall (New-DevConfigStep -Name 'GitHubCopilotProfile' -PackageIds 'GitHub.Copilot' `
                 -Check { param($Paths) @($Paths | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0 } `
                 -Apply {
                     param($Paths)
@@ -185,51 +189,36 @@ function Invoke-CopilotPhase {
                         }
                     }
                 } `
-                -ArgumentList @(, $fragmentPaths)
-            New-DevConfigStep -Name 'WinUIPluginCleanup' -Description 'Uninstall the WinUI Copilot plugin' -BestEffort -PackageIds 'GitHub.Copilot' `
+                -ArgumentList @(, $fragmentPaths))
+        New-DevConfigOperation -Name 'WinUITemplates' `
+            -Install (New-DevConfigStep -Name 'WinUITemplates' `
+                -Check { Test-DevConfigWinUITemplatesInstalled } `
+                -Apply { Install-DevConfigWinUITemplates }) `
+            -Uninstall (New-DevConfigStep -Name 'WinUITemplates' `
+                -Check { -not (Test-DevConfigWinUITemplatePackageInstalled) } `
+                -Apply {
+                    Invoke-DevConfigCleanupCommand -FilePath 'dotnet' -Arguments @('new', 'uninstall', $Script:DevConfigWinUITemplatePackage) | Out-Null
+                })
+        New-DevConfigOperation -Name 'WinSkillsMarketplace' `
+            -Install (New-DevConfigStep -Name 'WinSkillsMarketplace' -PackageIds 'GitHub.Copilot' `
+                -Check { Test-DevConfigWinSkillsMarketplaceAdded } `
+                -Apply { Add-DevConfigWinSkillsMarketplace }) `
+            -Uninstall (New-DevConfigStep -Name 'WinSkillsMarketplace' -PackageIds 'GitHub.Copilot' `
+                -Check { -not (Test-DevConfigWinSkillsMarketplaceRegistered) } `
+                -Apply {
+                    Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'remove', $Script:DevConfigWinSkillsMarketplace) -Unelevated | Out-Null
+                })
+        New-DevConfigOperation -Name 'WinUIPlugin' `
+            -Install (New-DevConfigStep -Name 'WinUIPlugin' -PackageIds 'GitHub.Copilot' `
+                -Check { Test-DevConfigWinUIPluginInstalled } `
+                -Apply { Install-DevConfigWinUIPlugin }) `
+            -Uninstall (New-DevConfigStep -Name 'WinUIPlugin' -PackageIds 'GitHub.Copilot' `
                 -Check { @(Get-DevConfigInstalledWinUIPlugin).Count -eq 0 } `
                 -Apply {
                     foreach ($plugin in @(Get-DevConfigInstalledWinUIPlugin)) {
                         Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'uninstall', $plugin) -Unelevated | Out-Null
                     }
-                }
-            New-DevConfigStep -Name 'WinSkillsMarketplaceCleanup' -Description 'Remove the win-dev-skills Copilot marketplace' -BestEffort -PackageIds 'GitHub.Copilot' `
-                -Check { -not (Test-DevConfigWinSkillsMarketplaceRegistered) } `
-                -Apply {
-                    Invoke-DevConfigCleanupCommand -FilePath 'copilot' -Arguments @('plugin', 'marketplace', 'remove', $Script:DevConfigWinSkillsMarketplace) -Unelevated | Out-Null
-                }
-            New-DevConfigStep -Name 'WinUITemplatesCleanup' -Description 'Uninstall the WinUI dotnet-new template package' -BestEffort `
-                -Check { -not (Test-DevConfigWinUITemplatePackageInstalled) } `
-                -Apply {
-                    Invoke-DevConfigCleanupCommand -FilePath 'dotnet' -Arguments @('new', 'uninstall', $Script:DevConfigWinUITemplatePackage) | Out-Null
-                }
-        )
-        Invoke-DevConfigSteps -Steps $steps
-        return
-    }
-
-    # BestEffort keeps network-dependent integrations from blocking the WSL and reboot phase.
-    $steps = @(
-        New-DevConfigStep -Name 'GitHubCopilotProfile' -Description 'Add a GitHub Copilot profile to Windows Terminal' -PackageIds 'GitHub.Copilot' `
-            -Check { Test-DevConfigCopilotTerminalProfile } `
-            -Apply { Set-DevConfigCopilotTerminalProfile } `
-            -BestEffort
-        New-DevConfigStep -Name 'WinUITemplates' -Description 'Install WinUI dotnet-new templates' `
-            -Check { Test-DevConfigWinUITemplatesInstalled } `
-            -Apply { Install-DevConfigWinUITemplates } `
-            -BestEffort
-        New-DevConfigStep -Name 'WinSkillsMarketplace' -Description 'Add win-dev-skills to the Copilot plugin marketplace' -PackageIds 'GitHub.Copilot' `
-            -Check { Test-DevConfigWinSkillsMarketplaceAdded } `
-            -Apply { Add-DevConfigWinSkillsMarketplace } `
-            -BestEffort
-        New-DevConfigStep -Name 'WinUIPlugin' -Description 'Install the WinUI Copilot plugin from win-dev-skills' -PackageIds 'GitHub.Copilot' `
-            -Check { Test-DevConfigWinUIPluginInstalled } `
-            -Apply { Install-DevConfigWinUIPlugin } `
-            -BestEffort
+                })
     )
-    if ($Script:DevConfigAction -eq 'Partial') {
-        $steps = @($steps | Where-Object { $_.Name -ne 'WinUITemplates' })
-    }
-
-    Invoke-DevConfigSteps -Steps $steps
+    Invoke-DevConfigSteps -Steps $operations
 }

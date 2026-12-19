@@ -2,6 +2,11 @@
 *.psd1 text eol=crlf
 *.psm1 text eol=crlf
 
+# Catalog schema and definitions: LF on every OS, as raw.githubusercontent.com serves them.
+catalog/*.json text eol=lf
+src/windows-dev-config/definitions.json text eol=lf
+windows-dev-config/definitions.json -text
+
 # Preserve signed release bytes; line-ending changes break Authenticode.
 windows-dev-config/**/*.ps1 -text
 windows-dev-config/**/*.psd1 -text

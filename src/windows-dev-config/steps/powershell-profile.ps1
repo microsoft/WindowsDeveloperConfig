@@ -155,22 +155,13 @@ function Remove-DevConfigOhMyPoshProfile {
 }
 
 function Invoke-PowerShellProfilePhase {
-    if ($Script:DevConfigAction -eq 'Uninstall') {
-        $steps = @(
-            New-DevConfigStep -Name 'OhMyPoshProfileCleanup' -Description 'Remove managed Oh My Posh profile initialization' -BestEffort -PackageIds 'JanDeDobbeleer.OhMyPosh' `
+    Invoke-DevConfigSteps -Steps @(
+        New-DevConfigOperation -Name 'OhMyPoshProfile' `
+            -Install (New-DevConfigStep -Name 'OhMyPoshProfile' -PackageIds 'JanDeDobbeleer.OhMyPosh' `
+                -Check { Test-DevConfigOhMyPoshProfileConfigured } `
+                -Apply { Set-DevConfigOhMyPoshProfile }) `
+            -Uninstall (New-DevConfigStep -Name 'OhMyPoshProfile' -PackageIds 'JanDeDobbeleer.OhMyPosh' `
                 -Check { Remove-DevConfigOhMyPoshProfile -CheckOnly } `
-                -Apply { Remove-DevConfigOhMyPoshProfile }
-        )
-        Invoke-DevConfigSteps -Steps $steps
-        return
-    }
-
-    # BestEffort keeps prompt customization from blocking later phases.
-    $steps = @(
-        New-DevConfigStep -Name 'OhMyPoshProfile' -Description 'Add Oh My Posh init to the PowerShell 7 profile' -BestEffort -PackageIds 'JanDeDobbeleer.OhMyPosh' `
-            -Check { Test-DevConfigOhMyPoshProfileConfigured } `
-            -Apply { Set-DevConfigOhMyPoshProfile }
+                -Apply { Remove-DevConfigOhMyPoshProfile })
     )
-
-    Invoke-DevConfigSteps -Steps $steps
 }

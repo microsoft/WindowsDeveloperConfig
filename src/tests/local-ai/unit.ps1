@@ -287,6 +287,8 @@ $invokeElevation = [scriptblock]::Create($elevationBody.Substring(1, $elevationB
         [CmdletBinding()]
         param($Uri, $Method, $TimeoutSec, [switch] $UseBasicParsing)
         $script:preflightRequests += $Uri
+        # A ref with definitions.json lists its workloads there.
+        if ($Uri -like '*/definitions.json') { [pscustomobject]@{ Content = '{"workloads":[{"kind":"devconfig","id":"winui"}]}' } }
     }
     function Start-Process {
         param($FilePath, $ArgumentList, $Verb, [switch] $Wait, [switch] $PassThru)
@@ -371,6 +373,7 @@ $invokeElevation = [scriptblock]::Create($elevationBody.Substring(1, $elevationB
                 Assert-Equal $script:elevationProcess.Wait (-not $Scenario) 'Existing actions should wait for the full process tree'
                 Assert-Equal $script:elevationProcess.WaitForExitCalled ([bool]$Scenario) 'Only AI should allow persistent descendants to outlive setup'
                 Assert-Equal $script:preflightRequests.Count ([int]($Workload -eq 'winui')) 'WinUI should retain its pre-elevation workload check'
+        if ($Workload -eq 'winui') { Assert-True ($script:preflightRequests[0] -like '*/windows-dev-config/definitions.json') 'The pre-elevation check reads the workload from definitions.json' }
                 Assert-Equal $script:diagnosticRemovals.Count ([int][bool]$Scenario) 'Only AI should use diagnostic files'
                 $command = $script:elevationProcess.ArgumentList[-1]
                 Assert-True ($command.StartsWith('"function Invoke-DevConfigWebRequest {')) 'Every elevated command should embed the download retry helper'

@@ -17,7 +17,7 @@
 
       & ([scriptblock]::Create((irm <url>))) -Ref 'v1.2.3'
 
-  To apply one workload from workloads\ instead of the full Windows Dev Config setup:
+  To apply one workload from definitions.json instead of the full Windows Dev Config setup:
 
       & ([scriptblock]::Create((irm <url>))) -Workload winui
 
@@ -230,50 +230,64 @@ function Invoke-CalmOsBootstrap {
     # The default workload is omitted from command lines so refs that predate workloads still accept them.
     $workloadSuffix = if ($Workload -ne 'devconfig') { " -Workload $Workload" } else { '' }
 
-    $scenarioOptionNames = @('AiBackend', 'AiRuntime', 'RequireTriton', 'PlanOnly', 'ReportRoot')
-    if (-not $Scenario -and @($scenarioOptionNames | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count -gt 0) {
-        throw 'AI backend/runtime/report options require -Scenario with a supported AI workload.'
-    }
-    if ($Scenario -and $PSBoundParameters.ContainsKey('Action')) {
-        throw '-Action configures the full workstation and cannot be combined with -Scenario.'
-    }
-    if ($Scenario -and $Workload -ne 'devconfig') {
-        throw '-Workload cannot be combined with -Scenario.'
-    }
-    if ($Scenario -and $NoWait) {
-        throw '-NoWait applies to -Action and -Workload runs and cannot be combined with -Scenario.'
-    }
-    if ($Scenario -and $Scenario -ne 'local-ai' -and $AiRuntime -ne 'None') {
-        throw '-AiRuntime requires -Scenario local-ai.'
-    }
-    if ($Scenario -and $Scenario -notin @('local-ai', 'pytorch') -and ($AiBackend -ne 'Auto' -or $RequireTriton)) {
-        throw '-AiBackend and -RequireTriton require -Scenario local-ai or pytorch.'
-    }
+    # Rejects argument combinations setup can't run. src/tools/generate-catalog.ps1 checks every launcher in
+    # definitions.json with this same function, so the catalog can't list arguments the bootstrap refuses.
+    function Assert-DevConfigBootstrapArguments {
+        param([Parameter(Mandatory)] [System.Collections.IDictionary] $Bound)
+        # $PSBoundParameters has no Contains, and an ordered dictionary has no ContainsKey; key names work for both.
+        $boundNames = [System.Collections.Generic.HashSet[string]]::new([string[]]@($Bound.Keys), [StringComparer]::OrdinalIgnoreCase)
+        $scenario = if ($boundNames.Contains('Scenario')) { [string]$Bound['Scenario'] } else { '' }
+        $workload = if ($boundNames.Contains('Workload')) { ([string]$Bound['Workload']).ToLowerInvariant() } else { 'devconfig' }
+        $aiBackend = if ($boundNames.Contains('AiBackend')) { [string]$Bound['AiBackend'] } else { 'Auto' }
+        $aiRuntime = if ($boundNames.Contains('AiRuntime')) { [string]$Bound['AiRuntime'] } else { 'None' }
+        $switchSet = { param($Name) $boundNames.Contains($Name) -and [bool]$Bound[$Name] }
+        $skip = @(@($(if ($boundNames.Contains('Skip')) { $Bound['Skip'] })) | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
-    # -Skip arrives as an array from scripts and as one comma-separated string through -File.
-    # The workload's ids come from the downloaded files, so dev-config.ps1 rejects unknown ones after download
-    # and elevation but before setup changes anything; this only rejects malformed ids before UAC.
-    $Skip = @($Skip | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
-    if ($Scenario -and $Skip.Count -gt 0) {
-        throw '-Skip leaves out workstation setup items and cannot be combined with -Scenario.'
-    }
-    # Keep identical to $Script:DevConfigSkipIdPattern in steps/_step-runner.ps1.
-    foreach ($id in $Skip) {
-        if ($id -notmatch '^(?:[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+|[a-z0-9][a-z0-9._+-]*)$') {
-            throw "'$id' is not a -Skip id. Use ids such as registry-system/Sudo, fonts/CascadiaFonts, or a WinGet id such as Git.Git."
+        $scenarioOptionNames = @('AiBackend', 'AiRuntime', 'RequireTriton', 'PlanOnly', 'ReportRoot')
+        if (-not $scenario -and @($scenarioOptionNames | Where-Object { $boundNames.Contains($_) }).Count -gt 0) {
+            throw 'AI backend/runtime/report options require -Scenario with a supported AI workload.'
+        }
+        if ($scenario -and $boundNames.Contains('Action')) {
+            throw '-Action configures the full workstation and cannot be combined with -Scenario.'
+        }
+        if ($scenario -and $workload -ne 'devconfig') {
+            throw '-Workload cannot be combined with -Scenario.'
+        }
+        if ($scenario -and (& $switchSet 'NoWait')) {
+            throw '-NoWait applies to -Action and -Workload runs and cannot be combined with -Scenario.'
+        }
+        if ($scenario -and $scenario -ne 'local-ai' -and $aiRuntime -ne 'None') {
+            throw '-AiRuntime requires -Scenario local-ai.'
+        }
+        if ($scenario -and $scenario -notin @('local-ai', 'pytorch') -and ($aiBackend -ne 'Auto' -or (& $switchSet 'RequireTriton'))) {
+            throw '-AiBackend and -RequireTriton require -Scenario local-ai or pytorch.'
+        }
+        if ($scenario -and $skip.Count -gt 0) {
+            throw '-Skip leaves out workstation setup items and cannot be combined with -Scenario.'
+        }
+        # Keep identical to $Script:DevConfigSkipIdPattern in steps/_step-runner.ps1. The workload's ids come from
+        # the downloaded files, so dev-config.ps1 rejects unknown ones after download and elevation but before setup
+        # changes anything; this only rejects malformed ids before UAC.
+        foreach ($id in $skip) {
+            if ($id -notmatch '^(?:[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+|[a-z0-9][a-z0-9._+-]*)$') {
+                throw "'$id' is not a -Skip id. Use ids such as registry-system/Sudo, fonts/CascadiaFonts, or a WinGet id such as Git.Git."
+            }
+        }
+        if ($scenario -and (& $switchSet 'RestartWhenNeeded')) {
+            throw '-RestartWhenNeeded applies to workstation setup and cannot be combined with -Scenario.'
+        }
+        if ($scenario -and (& $switchSet 'NoRestart')) {
+            throw '-NoRestart applies to workstation setup and cannot be combined with -Scenario.'
+        }
+        if ((& $switchSet 'NoRestart') -and (& $switchSet 'RestartWhenNeeded')) {
+            throw '-NoRestart and -RestartWhenNeeded contradict each other; pass one or neither.'
         }
     }
-    $skipSuffix = if ($Skip.Count -gt 0) { " -Skip $($Skip -join ',')" } else { '' }
+    Assert-DevConfigBootstrapArguments -Bound $PSBoundParameters
 
-    if ($Scenario -and $RestartWhenNeeded) {
-        throw '-RestartWhenNeeded applies to workstation setup and cannot be combined with -Scenario.'
-    }
-    if ($Scenario -and $NoRestart) {
-        throw '-NoRestart applies to workstation setup and cannot be combined with -Scenario.'
-    }
-    if ($NoRestart -and $RestartWhenNeeded) {
-        throw '-NoRestart and -RestartWhenNeeded contradict each other; pass one or neither.'
-    }
+    # -Skip arrives as an array from scripts and as one comma-separated string through -File.
+    $Skip = @($Skip | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+    $skipSuffix = if ($Skip.Count -gt 0) { " -Skip $($Skip -join ',')" } else { '' }
     # Short links can't take parameters, so this variable opts them in the same way. An explicit -NoRestart wins.
     if (-not $Scenario -and -not $RestartWhenNeeded -and -not $NoRestart -and $env:DEVCONFIG_RESTART_WHEN_NEEDED -in @('1', 'true')) {
         $RestartWhenNeeded = [switch]$true
@@ -547,16 +561,35 @@ function Invoke-CalmOsBootstrap {
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         # The elevated window closes on errors, so a ref without the workload is reported here, before UAC.
         if (-not $Scenario -and $Workload -ne 'devconfig') {
+            # Refs with definitions.json list their workloads there; older refs have one file per workload.
+            $found = $null
             try {
-                $null = Invoke-DevConfigWebRequest -Parameters @{
-                    Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/workloads/$Workload.ps1"
-                    Method = 'Head'; TimeoutSec = 60
-                }
+                $definitionsText = (Invoke-DevConfigWebRequest -Parameters @{
+                        Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/definitions.json"; TimeoutSec = 60
+                    }).Content
+                $found = @((ConvertFrom-Json -InputObject $definitionsText).workloads | Where-Object { $_.kind -eq 'devconfig' -and $_.id -eq $Workload }).Count -gt 0
             } catch {
                 $failure = $_
                 $status = $null
                 try { $status = [int]$failure.Exception.Response.StatusCode } catch { }
                 if ($status -ne 404) { throw $failure }
+            }
+            if ($null -eq $found) {
+                try {
+                    $null = Invoke-DevConfigWebRequest -Parameters @{
+                        Uri = "https://raw.githubusercontent.com/$repo/$Ref/$flow/workloads/$Workload.ps1"
+                        Method = 'Head'; TimeoutSec = 60
+                    }
+                    $found = $true
+                } catch {
+                    $failure = $_
+                    $status = $null
+                    try { $status = [int]$failure.Exception.Response.StatusCode } catch { }
+                    if ($status -ne 404) { throw $failure }
+                    $found = $false
+                }
+            }
+            if (-not $found) {
                 throw "'$refName' doesn't contain the '$Workload' workload under $flow. Check the workload name, or pick a newer -Ref."
             }
         }
@@ -664,9 +697,15 @@ function Invoke-CalmOsBootstrap {
         if (-not ((Test-Path (Join-Path $setupDir 'bootstrap.ps1')) -and (Test-Path (Join-Path $setupDir 'dev-config.ps1')) -and (Test-Path (Join-Path $setupDir 'steps\_security.ps1')))) {
             throw "'$Ref' doesn't contain the requested setup under $flow. Use -AllowUnsigned only for the source copy."
         }
-        # Refs that predate workloads have no workloads folder but still run the default setup.
+        # Refs that predate workloads have no workloads folder but still run the default setup. Refs with
+        # definitions.json list their workloads there (dev-config.ps1 verifies the file before using it).
         $workloadsDir = Join-Path $setupDir 'workloads'
-        if ($Workload -ne 'devconfig' -and -not (Test-Path -LiteralPath (Join-Path $workloadsDir "$Workload.ps1") -PathType Leaf)) {
+        $definitionsPath = Join-Path $setupDir 'definitions.json'
+        $hasWorkload = if ($Workload -eq 'devconfig') { $true }
+        elseif (Test-Path -LiteralPath $definitionsPath -PathType Leaf) {
+            @((Get-Content -LiteralPath $definitionsPath -Raw | ConvertFrom-Json).workloads | Where-Object { $_.kind -eq 'devconfig' -and $_.id -eq $Workload }).Count -gt 0
+        } else { Test-Path -LiteralPath (Join-Path $workloadsDir "$Workload.ps1") -PathType Leaf }
+        if (-not $hasWorkload) {
             throw "'$Ref' doesn't contain the '$Workload' workload under $flow. Check the workload name, or pick a newer -Ref."
         }
         Assert-DevConfigProtectedTree -Directory $setupDir
@@ -750,6 +789,9 @@ function Invoke-CalmOsBootstrap {
         # Keep logs and progress when replacing setup scripts.
         Copy-Item -LiteralPath (Join-Path $setupDir 'bootstrap.ps1'), (Join-Path $setupDir 'dev-config.ps1') -Destination $InstallRoot -Force
         Copy-Item -LiteralPath (Join-Path $setupDir 'steps') -Destination $InstallRoot -Recurse -Force
+        if (Test-Path -LiteralPath $definitionsPath) {
+            Copy-Item -LiteralPath $definitionsPath -Destination $InstallRoot -Force
+        }
         if (Test-Path -LiteralPath $workloadsDir) {
             Copy-Item -LiteralPath $workloadsDir -Destination $InstallRoot -Recurse -Force
         }

@@ -76,9 +76,9 @@ Setup doesn't restart Windows from inside a step. A step that can only finish af
 | 5 | Taskbar, search & start tweaks | 11 | WSL + Ubuntu |
 | 6 | Microsoft Edge tweaks |  |  |
 
-Adding a phase means adding one file and one entry in a workload's phase list. Adding a step to an existing phase means one `New-DevConfigStep` call. Keep every step's check cheap and side-effect free — it runs on every invocation, including the fast path where nothing needs doing.
+Adding a phase means adding one file, `steps/<id>.ps1`, and one entry in `phases` and in a workload's phase list. Adding a step to an existing phase means listing it in `definitions.json`, where it should run, and one `New-DevConfigOperation` call in the phase file; the definitions decide whether and when it runs, and a phase that implements an operation they don't declare, or leaves one out, fails. Keep every step's check cheap and side-effect free — it runs on every invocation, including the fast path where nothing needs doing.
 
-Step and setting names, phase file names, and package WinGet ids are also the [`-Skip` ids](../windows-dev-config/README.md#leave-items-out) callers pass, such as `registry-system/Sudo`. Renaming one breaks those callers; `skip-checks.ps1` lists every id and fails when one changes. A step that applies a setting someone can skip on its own, like `terminal/DarkTheme` or `registry-explorer/ExplorerDisplayReset`, lists that setting with `-SettingIds` and leaves it alone when it's skipped. A step in another phase that configures or cleans up a package, like the Copilot plugin steps, names the package's WinGet id with `-PackageIds` so skipping the package skips the step too. Phases build their step lists before any slow preparation and call `Test-DevConfigStepsToRun` first, because `-Skip` validation builds every phase's steps without running them.
+Step and setting names, phase ids, and package names and WinGet ids are also the [`-Skip` ids](../windows-dev-config/README.md#leave-items-out) callers pass, such as `registry-system/Sudo`. Renaming one breaks those callers; `skip-checks.ps1` lists every id and fails when one changes. A step that applies a setting someone can skip on its own, like `terminal/DarkTheme` or `registry-explorer/ExplorerDisplayReset`, lists that setting with `-SettingIds` and leaves it alone when it's skipped. A step in another phase that configures or cleans up a package, like the Copilot plugin steps, names the package's WinGet id with `-PackageIds` so skipping the package skips the step too. Phases build their step lists before any slow preparation and call `Test-DevConfigStepsToRun` first, because `-Skip` validation builds every phase's steps without running them.
 
 Run the isolated WSL probe checks from the repository root in Windows PowerShell 5.1 and PowerShell 7; they do not install WSL:
 
@@ -89,7 +89,7 @@ Run the isolated WSL probe checks from the repository root in Windows PowerShell
 ## Publishing a release
 
 1. Complete a public-content and privacy review of source, documentation, examples, fixtures, generated reports, and release notes.
-2. Sign and publish the payload files as commit A.
+2. Sign and publish the payload files as commit A. The signed tree then carries `windows-dev-config/definitions.json`, the published [catalog](../../catalog/README.md), unchanged from `src`.
 3. Set `$payloadRef` to A's full SHA in the source launchers: `setup-full.ps1`, `setup-standard.ps1`, `uninstall.ps1`, and `Workloads/winui/setup.ps1`.
 4. Sign those updated launchers and publish their signed copies as commit B. Do not edit them after signing.
 
@@ -135,33 +135,39 @@ apply only to `local-ai` and `pytorch`; `-AiRuntime` applies only to `local-ai`.
 
 A workload reuses the shared engine, so it only describes *what* to set up. Elevation, signature checks, the protected install, PowerShell 7, WinGet recovery, retries, logging, the run lock, and the summary all come from the files above, fixed once for every workload.
 
-1. Add `workloads/<name>.ps1`. It takes `-Action` and returns a hashtable; it must not change the machine.
-   [`workloads/winui.ps1`](../windows-dev-config/workloads/winui.ps1) is the model to copy.
+1. Add an entry to `workloads` in [`definitions.json`](../windows-dev-config/definitions.json). The `winui` entry is the
+   model to copy.
 
    | Key | Required | Meaning |
    | --- | -------- | ------- |
-   | `Name` | Yes | Display name, used as "`<Name>` setup complete." |
-   | `Actions` | Yes | Supported `-Action` values. Other actions are rejected before anything runs. |
-   | `Phases` | Yes | Ordered phases. Each has `File`, `Function`, and `Title`, plus optional `Parameters` (passed to the phase function) and `Steps` (run only these steps of a shared phase). |
-   | `MinimumOSVersion` | No | Oldest supported Windows version, checked before elevation. |
-   | `SetupNote` | No | Added to the opening line, for example the one restart or a large download. |
-   | `UninstallWarning` | No | Shown in yellow before cleanup starts. |
-   | `Notes` | No | Lines printed after the summary, such as a next step. |
+   | `id`, `kind` | Yes | The `-Workload` name, and `devconfig` for a workload these phases run. |
+   | `name`, `title`, `group`, `description` | Yes | Display text. `name` is used as "`<name>` setup complete." |
+   | `actions` | Yes | Supported `-Action` values. Other actions are rejected before anything runs. |
+   | `phases` | Yes | Ordered phases. Each names a `phase` from `phases` and a `title`, plus optional `steps` (run only these steps of a shared phase), `packages`, `components`, or `extensions` (what the phase installs), and `actions` (when the phase runs only for some actions). |
+   | `launchers` | Yes | The signed entry point, its display one-liner, and the bootstrap `arguments` it passes. |
+   | `minimumOSVersion` | No | Oldest supported Windows version, checked before elevation; a string, or alternatives by `edition`. |
+   | `setupNote` | No | Added to the opening line, for example the one restart or a large download. |
+   | `uninstallWarning` | No | Shown in yellow before cleanup starts. |
+   | `notes` | No | Lines printed after the summary, such as a next step. |
 
 2. Reuse phases wherever possible. Install packages by name through the packages phase: add any new package to
-   the catalog in [`steps/packages.ps1`](../windows-dev-config/steps/packages.ps1) once, and every workload can list it. Pick
-   individual steps from a shared phase with `Steps`, as WinUI does for Developer Mode and the WinUI templates.
-   Only write a new phase file for work no phase covers, like [`steps/visual-studio.ps1`](../windows-dev-config/steps/visual-studio.ps1).
+   `packages` in `definitions.json` once, and every workload can list it. Pick individual steps from a shared phase
+   with `steps`, as WinUI does for Developer Mode and the WinUI templates. Only write a new phase file for work no
+   phase covers, like [`steps/visual-studio.ps1`](../windows-dev-config/steps/visual-studio.ps1), and list it, with its
+   steps, under `phases`.
 3. Add a signed entry point at `src/Workloads/<name>/setup.ps1` by copying
    [`Workloads/winui/setup.ps1`](../Workloads/winui/setup.ps1) and changing only `-Workload`.
-4. Test from a clone without signing: `.\src\windows-dev-config\dev-config.ps1 -AllowUnsigned -Workload <name>`.
+4. Run `pwsh -NoProfile -File .\src\tools\generate-catalog.ps1`. It checks the definitions, updates the digest the
+   scripts pin, and regenerates the docs tables.
+5. Test from a clone without signing: `.\src\windows-dev-config\dev-config.ps1 -AllowUnsigned -Workload <name>`.
    After the sign cycle, point a short link such as `https://aka.ms/devconfig/<name>/setup.ps1` at the
    repository-root `Workloads/<name>/setup.ps1`.
 
-The engine checks a workload in three stages, and any problem stops the run with a message:
+Problems stop before anything changes:
 
-- When it loads the definition: unknown keys, malformed values, the action, and the minimum Windows version.
+- In CI (`generate-catalog.ps1 -Check`): the schema, references between packages, phases, steps, and workloads,
+  launchers whose arguments differ from their workload's, and stale docs or digest.
+- When setup loads the definitions: a file that doesn't match the pinned digest, an unknown major `schemaVersion`,
+  the action, and the minimum Windows version.
 - Before anything changes, when `-Skip` is passed: every id must be one of the workload's settings, steps, or packages.
-- Before the first phase runs: phase files, functions defined in those files, and parameters, including
-  required parameters the workload doesn't set.
-- When a phase runs: package names and `Steps` names.
+- When a phase runs: a phase that implements an operation its definitions don't declare, implements one twice, or misses one, fails.
