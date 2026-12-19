@@ -61,7 +61,8 @@ $calls = foreach ($file in @((Join-Path $sourceRoot 'dev-config.ps1'), (Join-Pat
         [pscustomobject]@{ File = Split-Path $file -Leaf; Line = $_.Extent.StartLineNumber; Text = $_.Extent.Text }
     }
 }
-$missing = @($calls | Where-Object { $_.Text -notmatch '-NoWait:\$(Script:DevConfig)?NoWait' })
+# The machine phase a driver starts never waits: the driver does, so it passes a bare -NoWait.
+$missing = @($calls | Where-Object { $_.Text -notmatch '-NoWait(:\$(Script:DevConfig)?NoWait)?(\s|$)' })
 Assert-Check ($calls.Count -ge 6 -and $missing.Count -eq 0) "Every relaunch call passes -NoWait ($($calls.Count) calls; missing: $(($missing | ForEach-Object { "$($_.File):$($_.Line)" }) -join ', '))"
 
 $bootstrapText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'bootstrap.ps1'))

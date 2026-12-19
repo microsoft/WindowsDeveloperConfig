@@ -516,7 +516,7 @@ Check 'Only dev-config.ps1 restarts Windows: by itself only with -RestartWhenNee
     Assert ($suspend.Count -eq 1 -and $ask.Count -eq 1) 'dev-config.ps1 must restart in one place for each mode.'
     $guard = $suspend[0].Parent
     while ($guard -and -not ($guard -is [Management.Automation.Language.IfStatementAst] -and
-            $guard.Clauses[0].Item1.Extent.Text -eq '$restartRequired -and $restartRecorded -and -not $NoRestart')) {
+            $guard.Clauses[0].Item1.Extent.Text -eq '$restartRequired -and $restartRecorded -and -not $NoRestart -and -not $machineDriven')) {
         $guard = $guard.Parent
     }
     Assert ($null -ne $guard) 'A restart must need a saved restart request, and -NoRestart must rule it out.'
@@ -537,7 +537,7 @@ Check 'Only dev-config.ps1 restarts Windows: by itself only with -RestartWhenNee
         $n.GetCommandName() -eq 'Exit-DevConfigSingleInstance' }, $true)
     Assert ($unlock.Extent.StartOffset -gt $suspend[0].Extent.EndOffset -and $unlock.Extent.StartOffset -gt $ask[0].Extent.EndOffset) 'The lock must be held through the question and countdown, so no second run starts while Windows restarts.'
     $finalPause = @($devConfigAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.IfStatementAst] -and
-        $_.Clauses[0].Item1.Extent.Text -eq '-not $Script:DevConfigRestartQuestionAsked' -and $_.Clauses[0].Item2.Extent.Text -like '*Wait-DevConfigKeyPress*' })
+        $_.Clauses[0].Item1.Extent.Text -like '-not $Script:DevConfigRestartQuestionAsked*' -and $_.Clauses[0].Item2.Extent.Text -like '*Wait-DevConfigKeyPress*' })
     Assert ($finalPause.Count -eq 1) 'After the restart question, the window must not wait a second time.'
     $clear = $devConfigAst.Find({ param($n) $n -is [Management.Automation.Language.CommandAst] -and
         $n.GetCommandName() -eq 'Clear-DevConfigRestartRequest' }, $true)
@@ -549,7 +549,7 @@ Check 'Only dev-config.ps1 restarts Windows: by itself only with -RestartWhenNee
 Check 'The resume check runs before any UAC prompt and never pauses' {
     $early = $devConfigAst.EndBlock.Statements | Where-Object {
         $_ -is [Management.Automation.Language.IfStatementAst] -and
-        $_.Clauses[0].Item1.Extent.Text -eq "`$Resumed -and `$Action -ne 'Uninstall'"
+        $_.Clauses[0].Item1.Extent.Text -eq "`$Resumed -and `$Action -ne 'Uninstall' -and -not `$RunId"
     }
     Assert (@($early).Count -eq 1) 'The resume check was not found.'
     $body = $early.Clauses[0].Item2

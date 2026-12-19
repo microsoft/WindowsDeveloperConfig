@@ -292,7 +292,9 @@ function Suspend-DevConfigForReboot {
     }
 
     Clear-DevConfigResume
-    Save-DevConfigTally -Path (Get-DevConfigTallyPath -Directory (Split-Path -Path $ScriptPath -Parent)) `
+    # The user phase keeps its state in the user's folder; the install folder is the administrators'.
+    $stateDir = if ((Test-Path Variable:Script:DevConfigStateDir) -and $Script:DevConfigStateDir) { $Script:DevConfigStateDir } else { Split-Path -Path $ScriptPath -Parent }
+    Save-DevConfigTally -Path (Get-DevConfigTallyPath -Directory $stateDir) `
         -TerminalBackedUp $Script:DevConfigTerminalBackedUp
     Register-ScheduledTask -TaskName (Get-DevConfigResumeTaskName) -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null
 

@@ -82,7 +82,10 @@ function Invoke-DevConfigEnsurePwsh {
         [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')] [string] $Workload = 'devconfig',
         [string[]] $Skip = @(),
         [switch] $RestartWhenNeeded,
-        [switch] $NoRestart
+        [switch] $NoRestart,
+        [ValidateSet('All', 'Machine', 'User')] [string] $Scope = 'All',
+        [string] $RunId,
+        [switch] $RelayMachineProgress
     )
 
     if ($PSVersionTable.PSEdition -eq 'Core' -and $PSVersionTable.PSVersion.Major -ge 7) {
@@ -90,6 +93,10 @@ function Invoke-DevConfigEnsurePwsh {
     }
 
     $pwsh = Get-DevConfigPwshExe
+    # Installing PowerShell 7 is the machine phase's job; the user phase uses it when it's there.
+    if (-not $pwsh -and $Scope -eq 'User') {
+        return
+    }
     if (-not $pwsh -and @($Skip | Where-Object { $Script:DevConfigPwshSkipIds -contains $_ }).Count -gt 0) {
         Write-Host 'PowerShell 7 was left out with -Skip, so setup carries on with Windows PowerShell.' -ForegroundColor DarkGray
         return
@@ -108,7 +115,7 @@ function Invoke-DevConfigEnsurePwsh {
     }
 
     Write-Host 'Switching this setup over to PowerShell 7...' -ForegroundColor DarkCyan
-    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Progress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    $relaunchArgs = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Progress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart -Scope $Scope -RunId $RunId -RelayMachineProgress:$RelayMachineProgress
     $proc = Start-Process -FilePath $pwsh -ArgumentList $relaunchArgs -Wait -NoNewWindow -PassThru
 
     # The relaunch performs the setup work, so this Windows PowerShell process exits with its code.

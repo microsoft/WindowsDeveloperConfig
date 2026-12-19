@@ -306,8 +306,8 @@ function Set-DevConfigNvmPathVariables {
 
 # Every package any workload installs comes from definitions.json; a workload lists the names it wants, in its
 # own install order. This maps each one to the keys the install and cleanup code below reads.
-# KeepOnUninstall, AdditionalUninstallIds, and InnoUninstall shape cleanup. UserScopeOk lets a copy the user
-# installed for themselves count instead of a machine-wide install. Operations are the package's own extra
+# KeepOnUninstall, AdditionalUninstallIds, and InnoUninstall shape cleanup. The definitions' install.scope says
+# whether the user phase installs a package for the signed-in user or the machine phase installs it machine-wide. Operations are the package's own extra
 # work, such as installing a Python runtime; the definitions give each one its id, actions, and inputs, and say
 # when it runs. Settings are registry values that go with the package; the definitions apply and reset them.
 $Script:DevConfigPackageOperationKinds = @('python-runtime', 'nvm-path-variables')
@@ -336,7 +336,6 @@ function Get-DevConfigPackageCatalog {
             $package.UninstallOperation = $uninstall['operation']
         }
         if ($uninstall.Contains('msixFamilies')) { $package.MsixFamilies = @($uninstall['msixFamilies']) }
-        if ($install.Contains('userScopeOk') -and $install['userScopeOk']) { $package.UserScopeOk = $true }
         $package
     }
 }
@@ -404,28 +403,17 @@ function Invoke-PackagesPhase {
             New-DevConfigOperation -Name $package.Name -Uninstall $cleanup `
                 -Install (New-DevConfigStep -Name $package.Name -Description "winget install $($package.Id)" -BestEffort `
                     -Check {
-                        param($Id, $Large, $AnyVersion, $UserScopeOk)
-                        if ($UserScopeOk) {
-                            switch (Get-DevConfigWingetUserScopeState -Id $Id) {
-                                'Current' { return $true }
-                                'UpgradeAvailable' { return $false }
-                            }
-                        }
+                        param($Id, $Large, $AnyVersion)
                         Test-DevConfigWingetPackageInstalled -Id $Id -AnyVersion:$AnyVersion
                     } `
                     -Apply {
-                        param($Id, $Large, $AnyVersion, $UserScopeOk)
-                        # Checked again here: every step's check runs before any step applies.
-                        if ($UserScopeOk -and (Get-DevConfigWingetUserScopeState -Id $Id) -ne 'Absent') {
-                            Update-DevConfigWingetUserPackage -Id $Id
-                            return
-                        }
+                        param($Id, $Large, $AnyVersion)
                         # Large packages can have several quiet download minutes because WinGet reports no progress here.
                         if ($Large) { Write-Host '  (Large download -- several quiet minutes here are normal.)' -ForegroundColor DarkGray }
                         Install-DevConfigWingetPackage -Id $Id
                         Wait-DevConfigWingetPackageSettled -Id $Id -AnyVersion:$AnyVersion
                     } `
-                    -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion'], [bool]$package['UserScopeOk']))
+                    -ArgumentList @($package.Id, $package.ContainsKey('Large'), [bool]$package['AnyVersion']))
             foreach ($operation in @($package.Operations)) {
                 $step = switch ($operation.Kind) {
                     'python-runtime' {
