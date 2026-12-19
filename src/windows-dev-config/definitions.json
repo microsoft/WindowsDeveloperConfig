@@ -1366,7 +1366,8 @@
             "keyPath": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh",
             "valueName": "AllowNewsAndInterests",
             "type": "DWord",
-            "value": 0
+            "value": 0,
+            "policy": "machine"
           }
         },
         {

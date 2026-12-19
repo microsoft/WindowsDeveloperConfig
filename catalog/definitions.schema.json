@@ -55,7 +55,8 @@
         "valueName": { "type": "string" },
         "type": { "enum": ["DWord", "QWord", "String", "ExpandString", "Binary", "MultiString"] },
         "value": { "type": ["number", "string"], "description": "What setup sets. DWord and QWord are numbers, Binary is space-separated hex bytes, the others are strings. Absent for an item that only runs on Uninstall." },
-        "resetValue": { "type": ["number", "string"], "description": "What Uninstall sets. Absent: Uninstall removes the value." }
+        "resetValue": { "type": ["number", "string"], "description": "What Uninstall sets. Absent: Uninstall removes the value." },
+        "policy": { "enum": ["machine"], "description": "Set through the machine's local Group Policy (Registry.pol), so gpedit shows it; Uninstall removes it there (Not Configured). The registry value is the same." }
       }
     },
     "setting": {
