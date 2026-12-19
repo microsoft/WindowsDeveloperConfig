@@ -160,6 +160,17 @@ function Install-DevConfigCascadiaFonts {
     Write-Host "`nDone."
 }
 
+# The RunOnce command that applies the font at the next sign-in, as this version of setup registers it.
+function Get-DevConfigTerminalFontCommand {
+    param(
+        [string] $ScriptPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dev-config.ps1')
+    )
+    $ScriptPath = (Get-Item -LiteralPath $ScriptPath -ErrorAction Stop).FullName
+    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -ApplyTerminalFont -AllowUnsigned:$Script:DevConfigAllowUnsigned
+    return "`"$shell`" $($arguments -join ' ')"
+}
+
 function Test-DevConfigCascadiaDefaultFont {
     $path = Get-DevConfigTerminalSettingsTarget
     if (-not $path) {
@@ -174,8 +185,11 @@ function Test-DevConfigCascadiaDefaultFont {
         return $true
     }
     $pending = Get-DevConfigPendingTerminalFont
+    # A schedule left by another version of setup (one whose command can't run) is replaced, not kept.
+    $expected = try { Get-DevConfigTerminalFontCommand } catch { $null }
     return [bool]($pending -and $pending.Path -eq $path -and
         $pending.FontFace -eq $Script:CascadiaDefaultFontFace -and $pending.PreviousFace -eq $face -and
+        $expected -and $pending.Command -eq $expected -and
         $pending.Command -eq (Get-DevConfigTerminalFontRunOnceCommand))
 }
 
@@ -205,10 +219,7 @@ function Set-DevConfigCascadiaDefaultFont {
         return
     }
 
-    $ScriptPath = (Get-Item -LiteralPath $ScriptPath -ErrorAction Stop).FullName
-    $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $arguments = Get-DevConfigRelaunchArguments -ScriptPath $ScriptPath -ApplyTerminalFont -AllowUnsigned:$Script:DevConfigAllowUnsigned
-    $command = "`"$shell`" $($arguments -join ' ')"
+    $command = Get-DevConfigTerminalFontCommand -ScriptPath $ScriptPath
     if ($command.Length -gt 260) {
         throw 'The setup path is too long for the next-sign-in font update. Use a shorter install directory.'
     }
@@ -218,11 +229,20 @@ function Set-DevConfigCascadiaDefaultFont {
             Clear-DevConfigPendingTerminalFont -LockHeld
             return $false
         }
-        Save-DevConfigTerminalBackup -Path $path
+        $previousFace = Get-DevConfigJsonValue -Object $settings -Path 'profiles', 'defaults', 'font', 'face'
+        # An unreadable earlier schedule is replaced like any other.
+        $earlier = try { Get-DevConfigPendingTerminalFont } catch { $null }
+        if ($null -ne $Script:DevConfigTerminalBackedUp -and $earlier -and $earlier.Path -eq $path -and $earlier.BackupRequired -and
+            $earlier.FontFace -eq $face -and $earlier.PreviousFace -eq $previousFace -and (Test-Path -LiteralPath "$path.bak")) {
+            # Only the command changes. The backup the scheduling run took before its first change is the one to keep.
+            if ($Script:DevConfigTerminalBackedUp -notcontains $path) { $Script:DevConfigTerminalBackedUp += $path }
+        } else {
+            Save-DevConfigTerminalBackup -Path $path
+        }
         $pending = [pscustomobject]@{
             Path           = $path
             FontFace       = $face
-            PreviousFace   = Get-DevConfigJsonValue -Object $settings -Path 'profiles', 'defaults', 'font', 'face'
+            PreviousFace   = $previousFace
             BackupRequired = [bool](Test-Path -LiteralPath $path)
             Command        = $command
         }
