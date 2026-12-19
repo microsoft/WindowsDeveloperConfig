@@ -54,15 +54,15 @@
         "keyPath": { "type": "string", "pattern": "^(HKLM|HKCU)\\\\" },
         "valueName": { "type": "string" },
         "type": { "enum": ["DWord", "QWord", "String", "ExpandString", "Binary", "MultiString"] },
-        "value": { "description": "What setup sets. DWord and QWord are numbers, Binary is space-separated hex bytes, the others are strings. Absent for an item that only runs on Uninstall." },
-        "resetValue": { "description": "What Uninstall sets. Absent: Uninstall removes the value." }
+        "value": { "type": ["number", "string"], "description": "What setup sets. DWord and QWord are numbers, Binary is space-separated hex bytes, the others are strings. Absent for an item that only runs on Uninstall." },
+        "resetValue": { "type": ["number", "string"], "description": "What Uninstall sets. Absent: Uninstall removes the value." }
       }
     },
     "setting": {
       "description": "A registry value a step applies itself.",
       "type": "object",
       "required": ["name", "registry"],
-      "properties": { "name": { "$ref": "#/$defs/name" }, "registry": { "$ref": "#/$defs/registry" } }
+      "properties": { "name": { "$ref": "#/$defs/name" }, "description": { "$ref": "#/$defs/text" }, "registry": { "$ref": "#/$defs/registry" } }
     },
     "item": {
       "description": "One operation of a phase: a registry setting, or a step the scripts implement. Setup runs a phase's items in the order listed; Uninstall runs them in reverse. Its id, <phase id>/<name>, is the same for every action: -Skip, a workload's steps, and progress events use it.",
@@ -80,6 +80,17 @@
       },
       "if": { "properties": { "kind": { "const": "registry" } } },
       "then": { "required": ["registry"] }
+    },
+    "detect": {
+      "description": "Display-only hints for finding the installed app; setup never reads them and checks WinGet by id. {} means no verified hints.",
+      "type": "object",
+      "properties": {
+        "arpDisplayName": { "type": "string", "minLength": 1, "description": "Exact Apps & Features name." },
+        "arpDisplayNamePrefix": { "type": "string", "minLength": 1 },
+        "commands": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*\\.(exe|cmd|bat)$" } },
+        "paths": { "type": "array", "items": { "type": "string", "pattern": "^%[A-Za-z_][A-Za-z0-9_()]*%(?!.*\\\\\\.\\.?(\\\\|$))(\\\\[^\\\\/:*?\"<>|%]+)+$" } }
+      },
+      "not": { "required": ["arpDisplayName", "arpDisplayNamePrefix"] }
     },
     "phase": {
       "type": "object",
@@ -100,7 +111,7 @@
         "ids": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "object", "required": ["when", "id"], "properties": { "when": { "$ref": "#/$defs/condition" }, "id": { "$ref": "#/$defs/text" } } }
+          "items": { "type": "object", "required": ["when", "id", "detect"], "properties": { "when": { "$ref": "#/$defs/condition" }, "id": { "$ref": "#/$defs/text" }, "detect": { "$ref": "#/$defs/detect" } } }
         },
         "large": { "type": "boolean" },
         "skipIds": { "type": "array", "items": { "type": "string" }, "description": "Other -Skip ids that also leave this package out." },

@@ -268,6 +268,20 @@ try {
         Assert-True (-not (Test-Schema ($json | ConvertTo-Json -Depth 32))) "the condition $bad is rejected"
     }
 
+    # ---- detection hints are display data, so the schema only admits plain names and rooted paths
+    Assert-True (@($definitions['packages'] | ForEach-Object { $_['ids'] } | Where-Object { -not $_.Contains('detect') }).Count -eq 0) 'every package id declares its detection hints, or {}'
+    $hints = @(
+        @{ Detect = '{ "commands": ["tools\\git.exe"] }'; Name = 'a command with a path' }
+        @{ Detect = '{ "commands": ["git"] }'; Name = 'a command without an extension' }
+        @{ Detect = '{ "paths": ["%ProgramFiles%\\..\\Windows"] }'; Name = 'a path that climbs out' }
+        @{ Detect = '{ "paths": ["C:\\Program Files\\Git"] }'; Name = 'a path not rooted at a %VAR%' }
+        @{ Detect = '{ "arpDisplayName": "Git", "arpDisplayNamePrefix": "Git" }'; Name = 'an exact and a prefix name together' }
+    )
+    foreach ($hint in $hints) {
+        $json = Edit-Definitions { param($d) ($d.packages | Where-Object name -eq 'Git').ids[0].detect = ($hint.Detect | ConvertFrom-Json -AsHashtable) }
+        Assert-True (-not (Test-Schema ($json | ConvertTo-Json -Depth 32))) "$($hint.Name) is rejected"
+    }
+
     # ---- versioning: a newer minor adds and is accepted; a newer major, or a tampered file, is refused
     $minor = Edit-Definitions { param($d) $d.schemaVersion = '1.7'; ($d.packages | Where-Object name -eq 'Git').futureHint = 'added in 1.7' }
     Assert-True (Test-Schema ($minor | ConvertTo-Json -Depth 32)) 'a 1.x minor with a property this schema lacks is accepted'
@@ -293,3 +307,4 @@ try {
 }
 
 Write-Host "UNIT_OK: definitions ($script:AssertionCount assertions)"
+& (Join-Path $PSScriptRoot 'registry-operation-checks.ps1')

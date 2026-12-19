@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Script:DevConfigDefinitionsSha256 = 'b0cbc4cf1b66a2bf37864828241ccd6c28559f61a0af9b56a9325088ad337cdd'
+$Script:DevConfigDefinitionsSha256 = '3e00bff8226a399bdfbef66e7af445b4f4d08d7b6becdea9518ce92c29369635'
 $Script:DevConfigDefinitionsMajor = 1
 $Script:DevConfigDefinitionsPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'definitions.json'
 $Script:DevConfigDefinitions = $null
@@ -158,7 +158,9 @@ function Get-DevConfigStepSettings {
     $item = @((Get-DevConfigPhaseDefinition -Id $Phase)['items'] | Where-Object { $_['name'] -eq $Step })
     if ($item.Count -ne 1) { throw "Step '$Phase/$Step' isn't in the setup definitions." }
     return @(foreach ($setting in @($item[0]['settings'])) {
-            ConvertTo-DevConfigRegistrySetting -Item ([ordered]@{ name = $setting['name']; registry = $setting['registry'] })
+            $item = [ordered]@{ name = $setting['name']; registry = $setting['registry'] }
+            if ($setting.Contains('description')) { $item.description = $setting['description'] }
+            ConvertTo-DevConfigRegistrySetting -Item $item
         })
 }
 
