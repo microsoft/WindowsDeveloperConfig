@@ -335,6 +335,7 @@ function Get-DevConfigPackageCatalog {
             if ($Script:DevConfigPackageUninstallOperations -notcontains $uninstall['operation']) { throw "Package $name names cleanup operation '$($uninstall['operation'])', which packages.ps1 doesn't implement." }
             $package.UninstallOperation = $uninstall['operation']
         }
+        if ($uninstall.Contains('msixFamilies')) { $package.MsixFamilies = @($uninstall['msixFamilies']) }
         if ($install.Contains('userScopeOk') -and $install['userScopeOk']) { $package.UserScopeOk = $true }
         $package
     }
@@ -384,9 +385,9 @@ function New-DevConfigPackageCleanupStep {
                 $ids += $Package.AdditionalUninstallIds
             }
             New-DevConfigStep -Name $Package.Name -Description "Uninstall $($Package.Name) (user, machine, and MSIX)" -BestEffort `
-                -Check { param($Ids, $InnoUninstall) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall -CheckOnly } `
-                -Apply { param($Ids, $InnoUninstall) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall } `
-                -ArgumentList @($ids, $Package['InnoUninstall'])
+                -Check { param($Ids, $InnoUninstall, $MsixFamilies) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall -MsixFamilies $MsixFamilies -CheckOnly } `
+                -Apply { param($Ids, $InnoUninstall, $MsixFamilies) Invoke-DevConfigPackageCleanup -Ids $Ids -InnoUninstall $InnoUninstall -MsixFamilies $MsixFamilies } `
+                -ArgumentList @($ids, $Package['InnoUninstall'], @($Package['MsixFamilies'] | Where-Object { $_ }))
         }
     }
 }

@@ -1087,12 +1087,45 @@ function Invoke-DevConfigPackageCleanup {
     param(
         [Parameter(Mandatory)] [string[]] $Ids,
         [hashtable] $InnoUninstall,
+        [AllowEmptyCollection()] [string[]] $MsixFamilies = @(),
         [switch] $CheckOnly
     )
     $failures = @()
     $operation = if ($CheckOnly) { 'list' } else { 'uninstall' }
     # Large MSI removals such as Azure CLI can take over 15 minutes on slower machines.
     $timeoutSeconds = if ($CheckOnly) { 900 } else { 3600 }
+
+    # An MSIX goes first, by its package family (name and publisher), for every user and from the provisioned list.
+    # WinGet's machine-scope uninstall of one installed for other users or provisioned fails with access denied;
+    # afterwards WinGet finds none.
+    $MsixFamilies = @($MsixFamilies | Where-Object { $_ })
+    if ($MsixFamilies.Count -gt 0) {
+        try {
+            $installed = @(foreach ($family in $MsixFamilies) {
+                Get-AppxPackage -AllUsers -Name ($family -split '_')[0] -ErrorAction Stop | Where-Object { $_.PackageFamilyName -eq $family }
+            })
+            # A provisioned package's full name is <name>_<version>_<architecture>_<resource>_<publisher id>.
+            $provisioned = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop | Where-Object {
+                $parts = $_.PackageName -split '_'
+                $parts.Count -eq 5 -and "$($parts[0])_$($parts[4])" -in $MsixFamilies
+            })
+            if ($CheckOnly) {
+                if ($installed.Count + $provisioned.Count -gt 0) {
+                    return $false
+                }
+            } else {
+                foreach ($package in $provisioned) {
+                    Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName -ErrorAction Stop | Out-Null
+                }
+                foreach ($package in $installed) {
+                    Remove-AppxPackage -Package $package.PackageFullName -AllUsers -ErrorAction Stop
+                }
+            }
+        } catch {
+            $failures += "$($MsixFamilies -join ', ') (MSIX): $($_.Exception.Message)"
+        }
+    }
+
     foreach ($id in $Ids) {
         foreach ($scope in @('user', 'machine')) {
             try {
@@ -1102,6 +1135,15 @@ function Invoke-DevConfigPackageCleanup {
                 $arguments = @($operation, $id)
                 if (-not $CheckOnly) {
                     $arguments += '--silent'
+                    # Without it WinGet refuses when several versions are installed, as SDKs often are. Uninstall doesn't
+                    # update WinGet first, and clients before 1.8 reject the flag, so it is added only where it's known.
+                    if (-not (Get-Variable -Name DevConfigWingetAllVersions -Scope Script -ErrorAction SilentlyContinue)) {
+                        $version = Get-DevConfigWinGetVersion -CliOnly
+                        $Script:DevConfigWingetAllVersions = $null -ne $version -and $version -ge [version]'1.8'
+                    }
+                    if ($Script:DevConfigWingetAllVersions) {
+                        $arguments += '--all-versions'
+                    }
                 }
                 $arguments += '--exact', '--scope', $scope, '--disable-interactivity', '--accept-source-agreements'
                 $result = Invoke-DevConfigCleanupCommand -FilePath 'winget.exe' -Arguments $arguments `

@@ -141,7 +141,8 @@
               "required": ["displayName", "publisher"],
               "properties": { "displayName": { "type": "string" }, "publisher": { "type": "string" } }
             },
-            "operation": { "description": "A package-specific cleanup the scripts implement.", "enum": ["uv-cleanup", "nvm-cleanup", "python-cleanup"] }
+            "operation": { "description": "A package-specific cleanup the scripts implement.", "enum": ["uv-cleanup", "nvm-cleanup", "python-cleanup"] },
+            "msixFamilies": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]+_[a-z0-9]{13}$" }, "description": "MSIX package families cleanup removes for every user, for packages WinGet can't find by id." }
           }
         },
         "settings": { "type": "array", "items": { "$ref": "#/$defs/item" } }

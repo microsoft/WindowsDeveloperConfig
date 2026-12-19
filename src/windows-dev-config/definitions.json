@@ -676,7 +676,10 @@
         "intent": "install-or-upgrade"
       },
       "uninstall": {
-        "order": 15
+        "order": 15,
+        "msixFamilies": [
+          "winapp_8wekyb3d8bbwe"
+        ]
       }
     },
     {
