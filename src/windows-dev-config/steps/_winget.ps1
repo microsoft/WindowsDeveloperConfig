@@ -534,6 +534,83 @@ function Test-DevConfigWingetUpgradeAvailable {
     return @($upgrade.Output -split '\r?\n' | Where-Object { $_ -match ('(^|\s)' + [regex]::Escape($Id) + '(\s|$)') }).Count -gt 0
 }
 
+# A package a user installed without administrator rights, such as uv's portable zip, is registered to that user,
+# and WinGet refuses to install or upgrade it from an administrator context (0x8A15007D). For packages marked UserScopeOk
+# a per-user copy counts: setup upgrades it as the user and installs machine-wide only when there is none.
+# WinGet records what it installs for a user in that user's uninstall list, with the package id. Reading it directly
+# needs neither winget.exe nor its localized output, which the earlier per-user listing depended on.
+$Script:DevConfigUserUninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+# The registered version, or $null when there is no per-user copy.
+function Get-DevConfigWingetUserRegistration {
+    param(
+        [Parameter(Mandatory)] [string] $Id
+    )
+    if (-not (Test-Path -LiteralPath $Script:DevConfigUserUninstallKey)) {
+        return $null
+    }
+    foreach ($key in @(Get-ChildItem -LiteralPath $Script:DevConfigUserUninstallKey -ErrorAction Stop)) {
+        # Portable packages are keyed "<id>_<source>"; the value names the id either way.
+        if ($key.PSChildName.StartsWith("${Id}_", [StringComparison]::OrdinalIgnoreCase) -or
+            [string]$key.GetValue('WinGetPackageIdentifier') -eq $Id) {
+            return [string]$key.GetValue('DisplayVersion')
+        }
+    }
+    return $null
+}
+
+function Get-DevConfigWingetUserScopeState {
+    param(
+        [Parameter(Mandatory)] [string] $Id
+    )
+    $userVersion = Get-DevConfigWingetUserRegistration -Id $Id
+    if ($null -eq $userVersion) {
+        return 'Absent'
+    }
+    # Elevated for another account (SYSTEM, another administrator, UAC off), this list is that account's, and WinGet
+    # would refuse both the machine install and the user's upgrade; say so instead of failing with an error code.
+    if ((Test-DevConfigIsAdmin) -and -not (Test-DevConfigRunsForSignedInUser)) {
+        throw "$Id is installed for $([Security.Principal.WindowsIdentity]::GetCurrent().Name) only, and WinGet won't change that copy from an administrator context. Run setup signed in as that account, or uninstall $Id there first."
+    }
+    # The package query sees the user's copy too. If it can't, the user still has the package, so it counts.
+    $state = Get-DevConfigWingetPackageState -Id $Id
+    if ($state.State -eq 'UpgradeAvailable') {
+        return 'UpgradeAvailable'
+    }
+    # With a machine-wide copy as well, the query reports the newest installed version; an older user copy still needs
+    # its upgrade.
+    $userParsed = ConvertTo-DevConfigWinGetVersion -Text $userVersion
+    $installedParsed = if ($state.Package -and $state.Package.PSObject.Properties['InstalledVersion']) {
+        ConvertTo-DevConfigWinGetVersion -Text ([string]$state.Package.InstalledVersion)
+    }
+    if ($userParsed -and $installedParsed -and $userParsed -lt $installedParsed) {
+        return 'UpgradeAvailable'
+    }
+    return 'Current'
+}
+# Runs as the signed-in user, the way they installed it; the elevated account can't change a per-user registration.
+function Update-DevConfigWingetUserPackage {
+    param(
+        [Parameter(Mandatory)] [string] $Id
+    )
+    $arguments = @('upgrade', '--id', $Id, '--exact', '--source', 'winget', '--scope', 'user', '--silent',
+        '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    Invoke-DevConfigWingetSourceOperation -Name "winget upgrade $Id (per-user)" -ScriptBlock {
+        $result = Invoke-DevConfigUserTool -Name 'winget.exe' -Arguments $arguments
+        # A COMException with winget's code lets a source failure retry like every other winget call.
+        if ($null -eq $result.ExitCode -or $result.ExitCode -notin @(0, $Script:DevConfigWingetNoUpgrade)) {
+            throw [Runtime.InteropServices.COMException]::new(
+                "winget upgrade $Id (per-user) failed with exit code $($result.ExitCode)", [int]$result.ExitCode)
+        }
+    }
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        if ((Get-DevConfigWingetUserScopeState -Id $Id) -eq 'Current') {
+            return
+        }
+        Start-Sleep -Seconds 3
+    }
+    Set-DevConfigStepUnverified -Reason "WinGet upgraded the per-user $Id, but its catalog still doesn't list it as current 15s later. Re-run to confirm."
+}
+
 function Get-DevConfigWingetInstallArguments {
     param(
         [Parameter(Mandatory)] [string] $Id,
