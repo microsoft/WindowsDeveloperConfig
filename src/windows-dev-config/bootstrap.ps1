@@ -39,10 +39,11 @@
       & ([scriptblock]::Create((irm <url>))) -Scenario cuda
 
   Tools that run the unsigned source copy can pin what it downloads instead. -PayloadSha256 takes the SHA-256 of
-  bootstrap.ps1 and steps/_security.ps1 as fetched, and a digest of the setup tree in the -Ref archive; setup stops
-  before running anything that doesn't match. src/tools/get-payload-digests.ps1 prints the value for a commit:
+  bootstrap.ps1 and steps/_security.ps1 as fetched, and digests of the setup tree in the -Ref archive and, for
+  -Scenario, of its Workloads tree; setup stops before running anything that doesn't match.
+  src/tools/get-payload-digests.ps1 prints the value for a commit:
 
-      & ([scriptblock]::Create($pinnedBootstrap)) -Ref <commit> -AllowUnsigned -PayloadSha256 'bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>'
+      & ([scriptblock]::Create($pinnedBootstrap)) -Ref <commit> -AllowUnsigned -PayloadSha256 'bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>,workloads=<sha256>'
 #>
 
 [CmdletBinding()]
@@ -235,8 +236,8 @@ function Invoke-CalmOsBootstrap {
     }
 
     # -PayloadSha256 pins every download that runs, for callers that can't rely on Microsoft signatures (-AllowUnsigned):
-    # bootstrap.ps1 and steps/_security.ps1 as fetched, and the setup tree in the -Ref archive. src/tools/get-payload-digests.ps1
-    # prints the value for a commit. The UAC launcher gets copies of these helpers.
+    # bootstrap.ps1 and steps/_security.ps1 as fetched, and the setup tree in the -Ref archive, plus its Workloads tree for
+    # -Scenario. src/tools/get-payload-digests.ps1 prints the value for a commit. The UAC launcher gets copies of these helpers.
     function ConvertFrom-CalmOsPayloadSha256 {
         param(
             [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Value
@@ -246,8 +247,8 @@ function Invoke-CalmOsBootstrap {
         $entries = @($Value | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() })
         if (@($entries | Where-Object { $_ }).Count -eq 0) { $entries = @() }
         foreach ($entry in $entries) {
-            if ($entry -cnotmatch '^(bootstrap\.ps1|steps/_security\.ps1|tree)=([0-9a-fA-F]{64})$') {
-                throw "'$entry' is not a -PayloadSha256 entry. Use bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>."
+            if ($entry -cnotmatch '^(bootstrap\.ps1|steps/_security\.ps1|tree|workloads)=([0-9a-fA-F]{64})$') {
+                throw "'$entry' is not a -PayloadSha256 entry. Use bootstrap.ps1=<sha256>,steps/_security.ps1=<sha256>,tree=<sha256>, and workloads=<sha256> for -Scenario."
             }
             if ($digests.ContainsKey($Matches[1])) {
                 throw "-PayloadSha256 names $($Matches[1]) twice."
@@ -363,9 +364,6 @@ function Invoke-CalmOsBootstrap {
                 throw "'$id' is not a -Skip id. Use ids such as registry-system/Sudo, fonts/CascadiaFonts, or a WinGet id such as Git.Git."
             }
         }
-        if ($scenario -and $boundNames.Contains('PayloadSha256')) {
-            throw '-PayloadSha256 pins workstation setup downloads and cannot be combined with -Scenario.'
-        }
         if ($scenario -and (& $switchSet 'RestartWhenNeeded')) {
             throw '-RestartWhenNeeded applies to workstation setup and cannot be combined with -Scenario.'
         }
@@ -386,7 +384,12 @@ function Invoke-CalmOsBootstrap {
     $payloadArgument = ''
     if ($PSBoundParameters.ContainsKey('PayloadSha256')) {
         $payloadDigests = ConvertFrom-CalmOsPayloadSha256 -Value $PayloadSha256
-        $payloadArgument = (@('bootstrap.ps1', 'steps/_security.ps1', 'tree') | ForEach-Object { "$_=$($payloadDigests[$_])" }) -join ','
+        # -Scenario also installs and runs the archive's Workloads folder, so it needs that digest too.
+        if ($Scenario -and -not $payloadDigests.ContainsKey('workloads')) {
+            throw '-PayloadSha256 has no digest for workloads, which -Scenario needs. Pass bootstrap.ps1, steps/_security.ps1, tree and workloads.'
+        }
+        $payloadArgument = (@('bootstrap.ps1', 'steps/_security.ps1', 'tree', 'workloads') |
+            Where-Object { $payloadDigests.ContainsKey($_) } | ForEach-Object { "$_=$($payloadDigests[$_])" }) -join ','
     }
     # Short links can't take parameters, so this variable opts them in the same way. An explicit -NoRestart wins.
     if (-not $Scenario -and -not $RestartWhenNeeded -and -not $NoRestart -and $env:DEVCONFIG_RESTART_WHEN_NEEDED -in @('1', 'true')) {
@@ -867,6 +870,9 @@ function Invoke-CalmOsBootstrap {
                 throw "'$Ref' does not contain the requested $Scenario workload under the selected signed/source tree."
             }
             Assert-DevConfigProtectedTree -Directory $workloadsDir
+            if ($payloadDigests) {
+                Assert-CalmOsPayloadSha256 -Digests $payloadDigests -Name 'workloads' -Actual (Get-CalmOsTreeSha256 -Directory $workloadsDir)
+            }
             if (-not $AllowUnsigned) {
                 Assert-DevConfigMicrosoftSigned -Directory $workloadsDir
             }
