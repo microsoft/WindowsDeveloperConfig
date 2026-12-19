@@ -25,6 +25,8 @@ param(
     [switch] $Resumed,
     [switch] $AllowUnsigned,
     [switch] $ApplyTerminalFont,
+    # Writes <workload>-progress.jsonl (JSON Lines) next to the run log; see catalog/README.md.
+    [switch] $Progress,
     # Never wait for a key before closing, for a caller that shows the result itself.
     [switch] $NoWait,
     [ValidateSet('Full', 'Partial', 'Uninstall')] [string] $Action = 'Full',
@@ -95,6 +97,7 @@ if ($NoRestart -and $RestartWhenNeeded) {
     Wait-DevConfigKeyPress
     exit 1
 }
+$Script:DevConfigProgress = [bool]$Progress -and -not $ApplyTerminalFont
 if ($ApplyTerminalFont) {
     . (Join-Path $stepsDir 'fonts.ps1')
     $pendingPath = Get-DevConfigPendingTerminalFontPath
@@ -159,16 +162,16 @@ if ($Resumed -and $Action -ne 'Uninstall') {
 # TLS is configured before any download step runs.
 Enable-DevConfigModernTls
 
-Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+Invoke-DevConfigElevate -ScriptPath $PSCommandPath -NoElevate:$NoElevate -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Script:DevConfigProgress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
 
 # An elevated process inherits the user's PATH; drop it before any tool runs.
 Update-DevConfigSessionPath
 
 if ($Action -eq 'Uninstall') {
-    Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    Invoke-DevConfigEnsureCleanupShell -ScriptPath $PSCommandPath -AllowUnsigned:$AllowUnsigned -Progress:$Script:DevConfigProgress -NoWait:$NoWait -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
 } else {
     # WinGet module behavior is more consistent in PowerShell 7 than in Windows PowerShell 5.1.
-    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
+    Invoke-DevConfigEnsurePwsh -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned -Progress:$Script:DevConfigProgress -NoWait:$NoWait -Action $Action -Workload $Workload -Skip $Skip -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart
 }
 
 # The lock starts after relaunches so the worker process owns the log file.
@@ -201,6 +204,26 @@ if ($Action -ne 'Uninstall') {
 $Script:DevConfigAfterRestart = $restartRequest.State -eq 'Restarted'
 $Script:DevConfigRestartRequestPending = $restartRequest.State -eq 'Pending'
 $phases = @($definition['Phases'])
+
+if ($Script:DevConfigProgress -and $AllowUnsigned) {
+    # Signed runs already checked this tree; an unsigned checkout may let other users plant links here.
+    try {
+        Assert-DevConfigProtectedTree -Directory $PSScriptRoot
+    } catch {
+        Write-Warning "Progress events are off because this folder isn't protected: $($_.Exception.Message)"
+        $Script:DevConfigProgress = $false
+    }
+}
+if ($Script:DevConfigProgress) {
+    # Append after the reboot only when the saved run id came back, so one file never mixes runs.
+    $continueProgress = $Script:DevConfigResumed -and [bool]$Script:DevConfigRunId
+    if (-not $Script:DevConfigRunId) {
+        $Script:DevConfigRunId = [guid]::NewGuid().ToString('N')
+    }
+    Start-DevConfigProgress -Path (Join-Path $PSScriptRoot "$Workload-progress.jsonl") -Append:$continueProgress
+    $runEvent = if ($Script:DevConfigResumed) { 'run.resume' } else { 'run.start' }
+    Write-DevConfigProgress -Event $runEvent -Data ([ordered]@{ action = $Action; workload = $Workload; phaseCount = $phases.Count; minor = $Script:DevConfigProgressMinor })
+}
 
 $operation = if ($Action -eq 'Uninstall') { 'cleanup' } else { 'setup' }
 Write-Host ''
@@ -252,6 +275,8 @@ try {
         $Script:DevConfigPhaseTotal       = $phases.Count
         $Script:DevConfigPhaseTitle       = $phase.Title
         $Script:DevConfigPhaseHeaderShown = $false
+        $Script:DevConfigPhaseId          = [IO.Path]::GetFileNameWithoutExtension($phase.File)
+        Write-DevConfigProgress -Event 'phase.start' -Data ([ordered]@{ index = $phaseIndex; count = $phases.Count; id = $Script:DevConfigPhaseId; title = $phase.Title })
 
         # An earlier phase may have opened a runspace that put the user's module folder back on the path.
         Reset-DevConfigModulePath
@@ -260,6 +285,7 @@ try {
         # New tool locations are visible in this process only after PATH is refreshed.
         Update-DevConfigSessionPath
     }
+    $Script:DevConfigPhaseId = ''
 
     Show-DevConfigSilentSkipSummary
     Write-Host ''
@@ -334,6 +360,19 @@ if ($restartRequired -and -not $NoRestart -and -not $restartRecorded) {
     Write-Host "  Setup won't restart Windows by itself without a saved restart request." -ForegroundColor Yellow
     Write-Host '  Restart Windows, then run the same command again; it picks up where it left off.' -ForegroundColor Yellow
 }
+
+$runEnd = [ordered]@{
+    status          = if ($failure) { 'failed' } else { 'completed' }
+    exitCode        = if ($failure) { 1 } elseif ($restartRequired) { $Script:DevConfigRestartExitCode } else { 0 }
+    changed         = $Script:DevConfigTally.Done
+    alreadyOk       = $Script:DevConfigTally.AlreadyOk
+    flagged         = $Script:DevConfigTally.Warned
+    restartRequired = [bool]$restartRequired
+}
+if ($failure) {
+    $runEnd['message'] = $failure.Exception.Message
+}
+Write-DevConfigProgress -Event 'run.end' -Data $runEnd
 
 Stop-DevConfigLog
 
