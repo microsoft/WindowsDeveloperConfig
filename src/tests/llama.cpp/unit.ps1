@@ -79,13 +79,13 @@ Assert-True ('llama-b10883-bin-win-vulkan-x64.zip' -match $vulkan.AssetPatterns[
     Assert-Equal (Get-VulkanGpuName) 'Generic Vulkan GPU' 'Vulkan detection must not require PCI identity'
 }
 
-$cuda133 = Resolve-LlamaCppInstallPlan -Architecture X64 -HasNvidia $true `
+$cuda135 = Resolve-LlamaCppInstallPlan -Architecture X64 -HasNvidia $true `
     -DriverVersion 581.10 -ComputeCapability 8.9 -NvidiaGpuName 'NVIDIA GeForce RTX 4090'
-Assert-Equal $cuda133.Backend 'CUDA' 'Qualified NVIDIA x64 should select CUDA'
-Assert-Equal $cuda133.Runtime 'CUDA 13.3' 'Current driver should select the CUDA 13.3 asset pair'
-Assert-Equal $cuda133.AssetPatterns.Count 2 'CUDA x64 should require application and cudart archives'
-Assert-True ('llama-b10883-bin-win-cuda-13.3-x64.zip' -match $cuda133.AssetPatterns[0]) 'CUDA 13.3 application pattern should match'
-Assert-True ('cudart-llama-bin-win-cuda-13.3-x64.zip' -match $cuda133.AssetPatterns[1]) 'CUDA 13.3 cudart pattern should match'
+Assert-Equal $cuda135.Backend 'CUDA' 'Qualified NVIDIA x64 should select CUDA'
+Assert-Equal $cuda135.Runtime 'CUDA 13.5' 'Current driver should select the CUDA 13.5 asset pair'
+Assert-Equal $cuda135.AssetPatterns.Count 2 'CUDA x64 should require application and cudart archives'
+Assert-True ('llama-b10883-bin-win-cuda-13.5-x64.zip' -match $cuda135.AssetPatterns[0]) 'CUDA 13.5 application pattern should match'
+Assert-True ('cudart-llama-bin-win-cuda-13.5-x64.zip' -match $cuda135.AssetPatterns[1]) 'CUDA 13.5 cudart pattern should match'
 
 $cuda124 = Resolve-LlamaCppInstallPlan -Architecture X64 -HasNvidia $true `
     -DriverVersion 552.22 -ComputeCapability 8.6 -NvidiaGpuName 'NVIDIA GeForce RTX 3090'
@@ -156,7 +156,7 @@ Assert-ThrowsLike {
 Assert-ThrowsLike {
     Resolve-LlamaCppInstallPlan -Architecture X64 -Backend CUDA -HasNvidia $true `
         -DriverVersion 579.99 -ComputeCapability 10.0 -NvidiaGpuName 'NVIDIA next-generation GPU'
-} '*CUDA 13.3 is required*below branch 580*' 'CUDA should reject a CUDA 13-class GPU with an insufficient driver'
+} '*CUDA 13.5 is required*below branch 580*' 'CUDA should reject a CUDA 13-class GPU with an insufficient driver'
 Assert-ThrowsLike {
     Resolve-LlamaCppInstallPlan -Architecture X64 -Backend Vulkan
 } '*no Vulkan loader and usable display adapter*' 'Explicit Vulkan should reject a host without Vulkan readiness'
@@ -220,7 +220,7 @@ function Invoke-RestMethod {
         draft = $false
         assets = @(
             [pscustomobject]@{
-                name = 'llama-b10883-bin-win-cuda-13.3-x64.zip'
+                name = 'llama-b10883-bin-win-cuda-13.5-x64.zip'
                 digest = 'sha256:89b128695471fe0241096c9895d712d0be30f94882f1b4eb9c834a0262b21973'
             }
         )
@@ -229,7 +229,7 @@ function Invoke-RestMethod {
 Assert-ThrowsLike {
     Find-GitHubReleaseAssetSet `
         -Repository 'ggml-org/llama.cpp' `
-        -AssetPatterns $cuda133.AssetPatterns `
+        -AssetPatterns $cuda135.AssetPatterns `
         -Headers @{}
 } '*complete asset set*' 'CUDA release discovery should reject an application archive without paired cudart'
 

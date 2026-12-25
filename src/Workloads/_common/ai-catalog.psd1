@@ -244,14 +244,14 @@
                         '^cudart-llama-bin-win-cuda-12\.4-x64\.zip$'
                     )
                 }
-                Cuda133X64 = @{
+                Cuda135X64 = @{
                     Backend = 'CUDA'
                     Vendor = 'NVIDIA'
                     Architecture = 'X64'
-                    Runtime = 'CUDA 13.3'
+                    Runtime = 'CUDA 13.5'
                     Patterns = @(
-                        '^llama-b[0-9]+-bin-win-cuda-13\.3-x64\.zip$',
-                        '^cudart-llama-bin-win-cuda-13\.3-x64\.zip$'
+                        '^llama-b[0-9]+-bin-win-cuda-13\.5-x64\.zip$',
+                        '^cudart-llama-bin-win-cuda-13\.5-x64\.zip$'
                     )
                 }
                 Cuda134Arm64 = @{
@@ -571,8 +571,8 @@
             Id = 'llama-cuda-x64'
             Workload = 'llama.cpp'; Architecture = 'X64'; Vendor = 'NVIDIA'; DeviceFamily = 'CUDA-capable GPU'; Backend = 'CUDA'
             Status = 'implemented-supported'; Maturity = 'rolling'; Acquisition = @('component:LlamaCppRolling')
-            Prerequisites = 'CC5.x-9.x with driver 551.61+ or CC7.5+ with driver 580+ for CUDA 13.3'
-            Resolver = 'Resolve-LlamaCppInstallPlan'; ResolverArguments = @{ Architecture = 'X64'; Backend = 'CUDA'; HasNvidia = $true; DriverVersion = '581.10'; ComputeCapability = '8.9'; NvidiaGpuName = 'NVIDIA GeForce RTX 4090' }; Expected = @{ Backend = 'CUDA'; Runtime = 'CUDA 13.3' }
+            Prerequisites = 'CC5.x-9.x with driver 551.61+ or CC7.5+ with driver 580+ for CUDA 13.5'
+            Resolver = 'Resolve-LlamaCppInstallPlan'; ResolverArguments = @{ Architecture = 'X64'; Backend = 'CUDA'; HasNvidia = $true; DriverVersion = '581.10'; ComputeCapability = '8.9'; NvidiaGpuName = 'NVIDIA GeForce RTX 4090' }; Expected = @{ Backend = 'CUDA'; Runtime = 'CUDA 13.5' }
             ProbePath = 'src/tests/llama.cpp/probe.ps1'; ReportEvidence = 'paired app/cudart tag/digests, NVIDIA device, CUDA backend, GPU layers, inference'
             PartnerCommand = '.\src\Workloads\llama.cpp\install.ps1 -Backend CUDA -ReportPath "$env:TEMP\llama-cuda-x64-report.json"'
         }

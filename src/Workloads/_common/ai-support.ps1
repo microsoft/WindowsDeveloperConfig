@@ -605,7 +605,7 @@ function Resolve-LlamaCppInstallPlan {
                 $cudaAsset = $assets.Cuda134Arm64
             }
         } elseif ($DriverVersion -ge [version]'580.0' -and $ComputeCapability -ge [version]'7.5') {
-            $cudaAsset = $assets.Cuda133X64
+            $cudaAsset = $assets.Cuda135X64
         } elseif ($DriverVersion -ge [version]'551.61' -and
             $ComputeCapability -ge [version]'5.0' -and
             $ComputeCapability.Major -lt 10) {
@@ -641,7 +641,7 @@ function Resolve-LlamaCppInstallPlan {
                     throw 'llama.cpp CUDA on Windows ARM64 requires an NVIDIA RTX Spark-class GPU with compute capability 12.x. Driver/runtime compatibility is verified by the real benchmark and inference workload.'
                 }
                 if ($HasNvidia -and $ComputeCapability.Major -ge 10 -and $DriverVersion -lt [version]'580.0') {
-                    throw "llama.cpp CUDA 13.3 is required for NVIDIA compute capability $ComputeCapability, but driver $DriverVersion is below branch 580."
+                    throw "llama.cpp CUDA 13.5 is required for NVIDIA compute capability $ComputeCapability, but driver $DriverVersion is below branch 580."
                 }
                 throw 'llama.cpp CUDA on Windows x64 requires an NVIDIA GPU with compute capability 5.0 or newer and driver 551.61 or newer.'
             }
