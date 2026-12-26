@@ -536,10 +536,25 @@ function Install-WingetPackage {
             }
             if ($file) {
                 Write-Host "  Installing $Id from host cache: $($file.Name)"
+                try {
                 switch ($file.Extension.ToLowerInvariant()) {
                     '.msixbundle' { Add-AppxPackage -Path $file.FullName -ForceTargetApplicationShutdown -ErrorAction Stop }
                     '.msi' {
-                        $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($file.FullName)`"", '/qn', '/norestart') -Wait -PassThru
+                        # 1618 = another installation is already in progress
+                        # (a zombie msiexec from a prior step). Retry with
+                        # backoff instead of failing the whole step.
+                        $attempt = 0
+                        do {
+                            $attempt++
+                            $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($file.FullName)`"", '/qn', '/norestart') -PassThru
+                            if (-not $p.WaitForExit(300000)) {
+                                $p.Kill(); throw "msiexec for $Id timed out after 5 min."
+                            }
+                            if ($p.ExitCode -eq 1618 -and $attempt -lt 3) {
+                                Write-Host "  msiexec busy (1618); retrying $Id in 15s (attempt $attempt/3)..." -ForegroundColor Yellow
+                                Start-Sleep -Seconds 15
+                            }
+                        } while ($p.ExitCode -eq 1618 -and $attempt -lt 3)
                         if ($p.ExitCode -ne 0) { throw "msiexec for $Id failed (exit $($p.ExitCode))." }
                     }
                     '.exe' {
@@ -558,7 +573,10 @@ function Install-WingetPackage {
                                 [Environment]::SetEnvironmentVariable('PATH', "$userPath;$destDir", 'User')
                             }
                         } else {
-                            $p = Start-Process -FilePath $file.FullName -ArgumentList @('/VERYSILENT', '/NORESTART', '/SP-') -Wait -PassThru
+                            $p = Start-Process -FilePath $file.FullName -ArgumentList @('/VERYSILENT', '/NORESTART', '/SP-') -PassThru
+                            if (-not $p.WaitForExit(300000)) {
+                                $p.Kill(); throw "Installer for $Id timed out after 5 min."
+                            }
                             if ($p.ExitCode -ne 0) { throw "Installer for $Id failed (exit $($p.ExitCode))." }
                         }
                     }
@@ -580,6 +598,9 @@ function Install-WingetPackage {
                     Write-Warning "$Id installed from cache but $Command is not yet on PATH; a new terminal will see it."
                 }
                 return
+                } catch {
+                    Write-Host "  Cache install for $Id failed ($($_.Exception.Message)); falling back to winget." -ForegroundColor Yellow
+                }
             }
         }
     }
@@ -623,7 +644,7 @@ function Install-WingetPackage {
 # %LOCALAPPDATA%\DevConfig\cache\winget\<Id>\. Sandboxes then install from
 # the mapped cache instead of re-downloading on throttled egress.
 function Seed-HostCache {
-    param([string[]] $Ids = @('Microsoft.PowerShell', 'Git.Git', 'GitHub.cli', 'GitHub.Copilot', 'Anomaly.OpenCode', 'Microsoft.DotNet.SDK.10', 'Neovim.Neovim', 'jqlang.jq', 'mikefarah.yq', '7zip.7zip', 'GnuWin32.Make', 'Kitware.CMake'))
+    param([string[]] $Ids = @('Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86', 'Microsoft.PowerShell', 'Git.Git', 'GitHub.cli', 'GitHub.Copilot', 'Anomaly.OpenCode', 'Microsoft.DotNet.SDK.10', 'Neovim.Neovim', 'jqlang.jq', 'mikefarah.yq', '7zip.7zip', 'GnuWin32.Make', 'Kitware.CMake'))
     $base = Join-Path $env:LOCALAPPDATA 'DevConfig\cache\winget'
     foreach ($id in $Ids) {
         $dir = Join-Path $base $id
@@ -650,8 +671,35 @@ function Seed-HostCache {
     }
 }
 
+# VC++ Redistributable (2015+ x64 + x86) is a prerequisite for native
+# installers (CMake, MSYS2, pwsh on some images). No PATH binary exists,
+# so check the uninstall registry first.
+function Install-VCRedist {
+    foreach ($arch in @('x64', 'x86')) {
+        $key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Microsoft Visual C++ 2022 Redistributable ($arch)"
+        if (-not (Test-Path $key)) {
+            $id = "Microsoft.VCRedist.2015+.$arch"
+            $cacheDir = Join-Path $env:LOCALAPPDATA "DevConfig\cache\winget\$id"
+            $file = $null
+            if (Test-Path -LiteralPath $cacheDir) {
+                $file = Get-ChildItem -LiteralPath $cacheDir -Filter 'VC_redist.*.exe' -File | Select-Object -First 1
+            }
+            if ($file) {
+                Write-Host "  Installing $id from host cache: $($file.Name)"
+                $p = Start-Process -FilePath $file.FullName -ArgumentList '/quiet', '/norestart' -PassThru
+                if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "VC Redist $arch timed out." }
+                if ($p.ExitCode -notin 0, 3010, 1641) { throw "VC Redist $arch failed (exit $($p.ExitCode))." }
+            } else {
+                winget install --id $id --scope machine --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+                if ($LASTEXITCODE -ne 0) { throw "winget install $id failed (exit $LASTEXITCODE)." }
+            }
+        }
+    }
+}
+
 function Invoke-Bootstrap {
     Install-AppInstallerPinned
+    Install-VCRedist
     Install-WingetPackage -Id 'Microsoft.PowerShell' -Command 'pwsh.exe'
     Install-WingetPackage -Id 'Git.Git' -Command 'git.exe'
     Install-WingetPackage -Id 'GitHub.cli' -Command 'gh.exe'
@@ -904,6 +952,7 @@ if (-not $SkipTerminalTools) {
         Install-WingetPackage -Id '7zip.7zip'        -Command '7z.exe'
         Install-WingetPackage -Id 'GnuWin32.Make'     -Command 'make.exe'
         Install-WingetPackage -Id 'Kitware.CMake'     -Command 'cmake.exe'
+        Install-WingetPackage -Id 'Winix.NetCat'      -Command 'nc.exe'
         # MSYS2: bash.exe on PATH is the WSL alias, so check the MSYS2
         # install path directly, not Get-Command.
         if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
