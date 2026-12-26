@@ -524,32 +524,63 @@ function Install-WingetPackage {
     $cacheDir = Join-Path $env:LOCALAPPDATA "DevConfig\cache\winget\$Id"
     if (Test-Path -LiteralPath $cacheDir) {
         $file = Get-ChildItem -LiteralPath $cacheDir -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '\.(msixbundle|msix|exe|msi)$' } | Select-Object -First 1
+            Where-Object { $_.Name -match '\.(msixbundle|msix|exe|msi|zip)$' } | Select-Object -First 1
         if ($file) {
             $sidecar = "$($file.FullName).sha256"
             if (Test-Path -LiteralPath $sidecar) {
                 $expected = (Get-Content -LiteralPath $sidecar -Raw).Split()[0].Trim().ToLowerInvariant()
                 if ((Get-SHA256 $file.FullName).ToLowerInvariant() -ne $expected) {
-                    throw "Cached installer hash mismatch for $Id ($($file.Name))."
+                    Write-Host "  Cached $($file.Name) is corrupt/truncated (hash mismatch); falling back to winget." -ForegroundColor Yellow
+                    $file = $null
                 }
             }
-            Write-Host "  Installing $Id from host cache: $($file.Name)"
-            switch ($file.Extension.ToLowerInvariant()) {
-                '.msixbundle' { Add-AppxPackage -Path $file.FullName -ForceTargetApplicationShutdown -ErrorAction Stop }
-                '.msi' {
-                    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($file.FullName)`"", '/qn', '/norestart') -Wait -PassThru
-                    if ($p.ExitCode -ne 0) { throw "msiexec for $Id failed (exit $($p.ExitCode))." }
+            if ($file) {
+                Write-Host "  Installing $Id from host cache: $($file.Name)"
+                switch ($file.Extension.ToLowerInvariant()) {
+                    '.msixbundle' { Add-AppxPackage -Path $file.FullName -ForceTargetApplicationShutdown -ErrorAction Stop }
+                    '.msi' {
+                        $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($file.FullName)`"", '/qn', '/norestart') -Wait -PassThru
+                        if ($p.ExitCode -ne 0) { throw "msiexec for $Id failed (exit $($p.ExitCode))." }
+                    }
+                    '.exe' {
+                        # Distinguish a bare portable binary (e.g. jq-windows-amd64.exe,
+                        # yq_windows_amd64.exe) from an Inno setup (make-3.81.exe,
+                        # Git-2.56.1.2-64-bit.exe). Portable binaries are named
+                        # <tool>-windows-... or <tool>_windows_...; setups are
+                        # <tool>-<version>.exe. Copy portable ones into a
+                        # WinGet-Links-style dir on PATH.
+                        if ($file.Name -match '(?i)-windows-|_windows_') {
+                            $destDir = Join-Path $env:LOCALAPPDATA "DevConfig\bin"
+                            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+                            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $destDir $Command) -Force
+                            $userPath = [Environment]::GetEnvironmentVariable('PATH', 'User')
+                            if ($userPath -notlike "*$destDir*") {
+                                [Environment]::SetEnvironmentVariable('PATH', "$userPath;$destDir", 'User')
+                            }
+                        } else {
+                            $p = Start-Process -FilePath $file.FullName -ArgumentList @('/VERYSILENT', '/NORESTART', '/SP-') -Wait -PassThru
+                            if ($p.ExitCode -ne 0) { throw "Installer for $Id failed (exit $($p.ExitCode))." }
+                        }
+                    }
+                    '.zip' {
+                        # Portable zip (e.g. opencode-windows-x64.zip): extract to
+                        # %LOCALAPPDATA%\Programs\<Id> and put it on the user PATH.
+                        $dest = Join-Path $env:LOCALAPPDATA "Programs\$Id"
+                        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+                        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+                        [IO.Compression.ZipFile]::ExtractToDirectory($file.FullName, $dest)
+                        $userPath = [Environment]::GetEnvironmentVariable('PATH', 'User')
+                        if ($userPath -notlike "*$dest*") {
+                            [Environment]::SetEnvironmentVariable('PATH', "$userPath;$dest", 'User')
+                        }
+                    }
+                    default { throw "Unsupported cached installer type: $($file.Extension)" }
                 }
-                '.exe' {
-                    $p = Start-Process -FilePath $file.FullName -ArgumentList @('/VERYSILENT', '/NORESTART', '/SP-') -Wait -PassThru
-                    if ($p.ExitCode -ne 0) { throw "Installer for $Id failed (exit $($p.ExitCode))." }
+                if (-not (Wait-ForCommand $Command)) {
+                    Write-Warning "$Id installed from cache but $Command is not yet on PATH; a new terminal will see it."
                 }
-                default { throw "Unsupported cached installer type: $($file.Extension)" }
+                return
             }
-            if (-not (Wait-ForCommand $Command)) {
-                Write-Warning "$Id installed from cache but $Command is not yet on PATH; a new terminal will see it."
-            }
-            return
         }
     }
     # User-scope packages cannot be installed from an elevated context
@@ -592,7 +623,7 @@ function Install-WingetPackage {
 # %LOCALAPPDATA%\DevConfig\cache\winget\<Id>\. Sandboxes then install from
 # the mapped cache instead of re-downloading on throttled egress.
 function Seed-HostCache {
-    param([string[]] $Ids = @('Microsoft.PowerShell', 'Git.Git', 'GitHub.cli', 'GitHub.Copilot', 'Anomaly.OpenCode', 'Microsoft.DotNet.SDK.10'))
+    param([string[]] $Ids = @('Microsoft.PowerShell', 'Git.Git', 'GitHub.cli', 'GitHub.Copilot', 'Anomaly.OpenCode', 'Microsoft.DotNet.SDK.10', 'Neovim.Neovim', 'jqlang.jq', 'mikefarah.yq', '7zip.7zip', 'GnuWin32.Make', 'Kitware.CMake'))
     $base = Join-Path $env:LOCALAPPDATA 'DevConfig\cache\winget'
     foreach ($id in $Ids) {
         $dir = Join-Path $base $id
@@ -737,6 +768,10 @@ else { Write-Host "Skipping wsl-comfort per -SkipWslComfort" -ForegroundColor Da
 
 if (-not $SkipWslComfort) {
     Invoke-ProfileStep -Name 'wsl-node' -Display 'Node.js LTS in WSL (NodeSource)' -Command {
+        if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
+            Write-Warning 'wsl.exe not found; skipping WSL node install (install WSL first, then re-run).'
+            return
+        }
         $out = wsl -d Ubuntu -- bash -lc 'node --version 2>/dev/null || echo MISSING' 2>$null
         if ($out -match '^v\d') {
             Write-Host "  WSL node already present: $out"
@@ -814,8 +849,11 @@ if (-not $SkipMcp) {
                 Copy-Item -LiteralPath $cfgPath -Destination "$cfgPath.bak" -Force
             }
             $tpl = Get-Content -LiteralPath $template -Raw | ConvertFrom-Json
-            # Substitute %USERPROFILE% placeholders.
-            $json = ($tpl | ConvertTo-Json -Depth 20).Replace('%USERPROFILE%', $env:USERPROFILE)
+            # Substitute %USERPROFILE% placeholders. Escape backslashes first:
+            # inserting a raw C:\Users\... path into JSON text would produce
+            # invalid escapes (e.g. \U) and break the config.
+            $escapedProfile = $env:USERPROFILE -replace '\\', '\\\\'
+            $json = ($tpl | ConvertTo-Json -Depth 20).Replace('%USERPROFILE%', $escapedProfile)
             $json | Set-Content -LiteralPath $cfgPath -Encoding UTF8
             Write-Host "  wrote $cfgPath (template)"
         }
@@ -826,11 +864,26 @@ if (-not $SkipMcp) {
         # installer is a signed irm shim (opencode.ai/browse/install.ps1).
         $browseExe = Join-Path $binDir 'browse.exe'
         if (-not (Test-Path -LiteralPath $browseExe)) {
-            Write-Host '  Installing browse (opencode.ai/browse/install.ps1)...'
-            $browseScript = [scriptblock]::Create((irm 'https://opencode.ai/browse/install.ps1' -UseBasicParsing))
-            & $browseScript
-            if (-not (Test-Path -LiteralPath $browseExe)) {
-                Write-Warning 'browse.exe not found after install; the browse MCP server will not start.'
+            Write-Host '  Installing browse (opencode.ai/browse/install.ps1, 60s timeout)...'
+            try {
+                $browseScript = Join-Path ([IO.Path]::GetTempPath()) 'browse-install.ps1'
+                Invoke-WebRequest -Uri 'https://opencode.ai/browse/install.ps1' -OutFile $browseScript -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+                # The installer blocks up to 90s waiting for a browser
+                # connection. browse.exe is installed before that wait, so
+                # run the installer in a child process and stop it after 30s
+                # (the connection step is optional and user-driven).
+                $browseProc = Start-Process -FilePath 'powershell.exe' -ArgumentList @(
+                    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ". '$browseScript'"
+                ) -PassThru -NoNewWindow
+                if (-not $browseProc.WaitForExit(30000)) {
+                    $browseProc.Kill()
+                    Write-Host '  browse installed; skipping optional browser-connection wait.'
+                }
+                if (-not (Test-Path -LiteralPath $browseExe)) {
+                    Write-Warning 'browse.exe not found after install; the browse MCP server will not start.'
+                }
+            } catch {
+                Write-Warning "browse install failed (non-fatal): $($_.Exception.Message)"
             }
         } else { Write-Host '  browse.exe already installed.' }
         # Other servers are npx/uvx (auto-download) or remote URLs - no
