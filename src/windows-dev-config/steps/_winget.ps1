@@ -521,12 +521,47 @@ function Get-DevConfigWingetUpgradeArguments {
     )
 }
 
+# Cache-first install: if a hash-verified installer for $Id exists under
+# %LOCALAPPDATA%\DevConfig\cache\winget\<Id>\ (seeded on the host by
+# dev-profile.ps1 -SeedCacheOnly), install it directly instead of downloading
+# from 0. Returns $true when installed from cache.
+function Install-DevConfigWingetPackageFromCache {
+    param([Parameter(Mandatory)] [string] $Id)
+    $cacheDir = Join-Path $env:LOCALAPPDATA "DevConfig\cache\winget\$Id"
+    if (-not (Test-Path -LiteralPath $cacheDir)) { return $false }
+    $file = Get-ChildItem -LiteralPath $cacheDir -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '\.(msixbundle|msix|exe|msi)$' } | Select-Object -First 1
+    if (-not $file) { return $false }
+    $sidecar = "$($file.FullName).sha256"
+    if (Test-Path -LiteralPath $sidecar) {
+        try { $actual = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+        catch { $actual = ([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($file.FullName)) | ForEach-Object { $_.ToString('x2') }) -join '' }
+        $expected = (Get-Content -LiteralPath $sidecar -Raw).Split()[0].Trim().ToLowerInvariant()
+        if ($actual -ne $expected) { throw "Cached installer hash mismatch for $Id ($($file.Name))." }
+    }
+    Write-Host "  Installing $Id from host cache: $($file.Name)"
+    switch ($file.Extension.ToLowerInvariant()) {
+        '.msixbundle' { Add-AppxPackage -Path $file.FullName -ForceTargetApplicationShutdown -ErrorAction Stop }
+        '.msi' {
+            $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($file.FullName)`"", '/qn', '/norestart') -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "msiexec for $Id failed (exit $($p.ExitCode))." }
+        }
+        '.exe' {
+            $p = Start-Process -FilePath $file.FullName -ArgumentList @('/VERYSILENT', '/NORESTART', '/SP-') -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Installer for $Id failed (exit $($p.ExitCode))." }
+        }
+        default { return $false }
+    }
+    return $true
+}
+
 function Install-DevConfigWingetPackage {
     param(
         [Parameter(Mandatory)] [string] $Id,
         [switch] $AllowCliFallback,
         [switch] $DisableInteractivity
     )
+    if (Install-DevConfigWingetPackageFromCache -Id $Id) { return }
     Invoke-DevConfigWingetSourceOperation -Name "winget install $Id" -RetryPackageFailure -ScriptBlock {
         if ($Script:DevConfigWinGetMode -eq 'Cli') {
             $r = Invoke-DevConfigWingetCli -Arguments (Get-DevConfigWingetInstallArguments -Id $Id -DisableInteractivity:$DisableInteractivity)
