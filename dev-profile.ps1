@@ -73,6 +73,8 @@ param(
     [switch] $SkipBootstrap,
     [switch] $SkipWorkstation,
     [switch] $SkipWslComfort,
+    [switch] $SkipWslNode,
+    [switch] $SkipWslEditor,
     [switch] $SkipLanguages,
     [switch] $SkipSql,
     [switch] $SkipAi,
@@ -232,11 +234,24 @@ function Show-HealthReport {
     $recs = @()
     $tools = @(
         @{ Name = 'pwsh'; Cmd = 'pwsh.exe' }, @{ Name = 'git'; Cmd = 'git.exe' },
-        @{ Name = 'node'; Cmd = 'node.exe' }, @{ Name = 'python'; Cmd = 'python.exe' },
-        @{ Name = 'dotnet'; Cmd = 'dotnet.exe' }, @{ Name = 'go'; Cmd = 'go.exe' },
-        @{ Name = 'cargo'; Cmd = 'cargo.exe' }, @{ Name = 'php'; Cmd = 'php.exe' },
+        @{ Name = 'gh'; Cmd = 'gh.exe' }, @{ Name = 'node'; Cmd = 'node.exe' },
+        @{ Name = 'python'; Cmd = 'python.exe' }, @{ Name = 'uv'; Cmd = 'uv.exe' },
+        @{ Name = 'nvm'; Cmd = 'nvm.exe' }, @{ Name = 'dotnet'; Cmd = 'dotnet.exe' },
+        @{ Name = 'go'; Cmd = 'go.exe' }, @{ Name = 'cargo'; Cmd = 'cargo.exe' },
+        @{ Name = 'java'; Cmd = 'java.exe' }, @{ Name = 'php'; Cmd = 'php.exe' },
         @{ Name = 'nvim'; Cmd = 'nvim.exe' }, @{ Name = 'jq'; Cmd = 'jq.exe' },
+        @{ Name = 'yq'; Cmd = 'yq.exe' }, @{ Name = '7z'; Cmd = '7z.exe' },
+        @{ Name = 'make'; Cmd = 'make.exe' }, @{ Name = 'cmake'; Cmd = 'cmake.exe' },
+        @{ Name = 'gcc'; Cmd = 'gcc.exe' }, @{ Name = 'g++'; Cmd = 'g++.exe' },
+        @{ Name = 'rg'; Cmd = 'rg.exe' }, @{ Name = 'fd'; Cmd = 'fd.exe' },
+        @{ Name = 'fzf'; Cmd = 'fzf.exe' }, @{ Name = 'bat'; Cmd = 'bat.exe' },
+        @{ Name = 'eza'; Cmd = 'eza.exe' }, @{ Name = 'nc'; Cmd = 'nc.exe' },
         @{ Name = 'starship'; Cmd = 'starship.exe' }, @{ Name = 'opencode'; Cmd = 'opencode.exe' },
+        @{ Name = 'claude'; Cmd = 'claude.exe' }, @{ Name = 'codex'; Cmd = 'codex.exe' },
+        @{ Name = 'agy'; Cmd = 'agy.exe' }, @{ Name = 'copilot'; Cmd = 'copilot.exe' },
+        @{ Name = 'az'; Cmd = 'az.cmd' }, @{ Name = 'docker'; Cmd = 'docker.exe' },
+        @{ Name = 'sqlcmd'; Cmd = 'sqlcmd.exe' }, @{ Name = 'winget'; Cmd = 'winget.exe' },
+        @{ Name = 'bun'; Cmd = 'bun.exe' }, @{ Name = 'uvx'; Cmd = 'uvx.exe' },
         @{ Name = 'llama-cli'; Cmd = 'llama-cli.exe' }, @{ Name = 'foundry'; Cmd = 'foundry.exe' }
     )
     $missing = @()
@@ -820,7 +835,7 @@ else { Write-Host "Skipping wsl-comfort per -SkipWslComfort" -ForegroundColor Da
 # wsl-comfort doesn't install node; WSL tooling (nvm scripts, npm-based
 # MCP servers) needs it. NodeSource LTS via apt.
 
-if (-not $SkipWslComfort) {
+if (-not $SkipWslNode) {
     Invoke-ProfileStep -Name 'wsl-node' -Display 'Node.js LTS in WSL (NodeSource)' -Command {
         if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
             Write-Warning 'wsl.exe not found; skipping WSL node install (install WSL first, then re-run).'
@@ -837,6 +852,8 @@ if (-not $SkipWslComfort) {
         if ($ver -notmatch '^v\d') { throw 'WSL Node.js install failed.' }
         Write-Host "  WSL node installed: $ver"
     }
+}
+if (-not $SkipWslEditor) {
     Invoke-ProfileStep -Name 'wsl-editor' -Display 'Neovim + EDITOR in WSL' -Command {
         if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
             Write-Warning 'wsl.exe not found; skipping WSL editor install (install WSL first, then re-run).'
