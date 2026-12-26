@@ -7,6 +7,9 @@
   no VS Code, no Visual Studio, no Oh My Posh. Starship prompt instead.
 
   Stages (each idempotent, state-tracked in profile-state.json):
+    0. bootstrap     - pre-elementary chain installed for real: App Installer
+                       (pinned winget 1.29.380), PowerShell 7, Git, GitHub CLI,
+                       GitHub Copilot CLI. Everything else depends on these.
     1. workstation   - custom 'terminal-dev' workload via dev-config.ps1
                        -AllowUnsigned: Terminal, pwsh7, git/gh/AzureCLI/
                        Copilot CLI, .NET 10, Python+uv, Node+nvm, Coreutils,
@@ -25,6 +28,10 @@
 
   Dry run: -ListOnly prints the step plan without executing anything.
   -DryRun executes orchestration but stubs every installer (no downloads).
+  -PlanOnly installs ONLY the pre-elementary bootstrap (App Installer + pwsh
+  + git + gh + copilot), then validates every other step cheaply: engine
+  workload definitions load, irm shims are fetched, AI scenarios run with
+  -PlanOnly. No language/AI downloads. Fast from-zero verification.
 
   Custom engine pieces live in this clone (unsigned dev path):
     src/windows-dev-config/workloads/{terminal-dev,powershell-cli,rust-cli,sql-terminal}.ps1
@@ -44,6 +51,13 @@ param(
     [switch] $ListOnly,
     # Run orchestration with every installer stubbed (no downloads/elevation).
     [switch] $DryRun,
+    # Install only the pre-elementary bootstrap, then validate all other
+    # steps without downloading (plan-only). Fast from-zero verification.
+    [switch] $PlanOnly,
+    # Run only the pre-elementary bootstrap stage, then exit.
+    [switch] $BootstrapOnly,
+    # Skip the pre-elementary bootstrap stage.
+    [switch] $SkipBootstrap,
     # PyTorch CUDA backend for the pytorch scenario.
     [ValidateSet('Auto', 'CPU', 'CUDA', 'ROCm', 'XPU')] [string] $AiBackend = 'CUDA',
     [string] $LogDir = (Join-Path $env:LOCALAPPDATA 'DevConfig\profile-logs')
@@ -70,7 +84,11 @@ New-Item -ItemType Directory -Path (Split-Path $StatePath) -Force | Out-Null
 
 $script:state = @{}
 if (Test-Path -LiteralPath $StatePath) {
-    try { $script:state = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json -AsHashtable } catch { $script:state = @{} }
+    try {
+        # -AsHashtable is pwsh7-only; convert PSCustomObject manually for 5.1.
+        $raw = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+        foreach ($p in $raw.PSObject.Properties) { $script:state[$p.Name] = $p.Value }
+    } catch { $script:state = @{} }
 }
 function Save-ProfileState {
     $script:state | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding UTF8
@@ -159,20 +177,57 @@ function Invoke-ScenarioStep {
         [string] $Backend = '',
         [switch] $RequireTriton
     )
-    $displayArgs = @("-Scenario $Scenario")
-    if ($Backend) { $displayArgs += "-AiBackend $Backend" }
+    $displayArgs = @("src\Workloads\$Scenario\install.ps1")
+    if ($Backend) { $displayArgs += "-Backend $Backend" }
     if ($RequireTriton) { $displayArgs += '-RequireTriton' }
-    Invoke-ProfileStep -Name $Name -Display "bootstrap.ps1 $($displayArgs -join ' ')" -Command {
-        param($bs, $sc, $be, $rt)
-        $argList = @('-Scenario', $sc)
-        if ($be) { $argList += @('-AiBackend', $be) }
-        if ($rt) { $argList += '-RequireTriton' }
+    if ($PlanOnly) { $displayArgs += '-PlanOnly' }
+    Invoke-ProfileStep -Name $Name -Display ($displayArgs -join ' ') -Command {
+        param($install, $be, $rt, $pl)
         # GITHUB_TOKEN raises GitHub API limits for llama.cpp asset discovery.
         if (-not $env:GITHUB_TOKEN) {
             try { $env:GITHUB_TOKEN = (gh auth token 2>$null) } catch {}
         }
-        & $bs @argList
-    } -CommandArgs @($Bootstrap, $Scenario, $Backend, [bool]$RequireTriton)
+        $call = @{ PlanOnly = [bool]$pl }
+        if ($be) { $call.Backend = $be }
+        if ($rt) { $call.RequireTriton = $true }
+        & $install @call
+    } -CommandArgs @((Join-Path $RepoRoot "src\Workloads\$Scenario\install.ps1"), $Backend, [bool]$RequireTriton, [bool]$PlanOnly)
+}
+
+# Plan-only validation of an engine workload definition (no installs):
+# loads the hashtable and confirms every phase file exists.
+function Invoke-EngineWorkloadPlan {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $Workload
+    )
+    if ($ListOnly) {
+        Write-Host ("  [plan] {0}  --  validate workload definition '{1}'" -f $Name, $Workload)
+        return
+    }
+    $path = Join-Path $RepoRoot "src\windows-dev-config\workloads\$Workload.ps1"
+    if (-not (Test-Path -LiteralPath $path)) { throw "Workload definition not found: $path" }
+    $def = & $path -Action Full
+    if (-not $def['Name'] -or -not $def['Phases']) { throw "Workload '$Workload' did not return a valid definition." }
+    foreach ($phase in $def['Phases']) {
+        $phasePath = Join-Path $RepoRoot "src\windows-dev-config\steps\$($phase['File'])"
+        if (-not (Test-Path -LiteralPath $phasePath)) { throw "Phase file missing for '$Workload': $phasePath" }
+    }
+    Write-Host "  [plan-ok] $Name  ($($def['Name']) - $($def['Phases'].Count) phases)" -ForegroundColor Green
+}
+
+# Plan-only check of a signed irm shim: fetch only, do not invoke.
+function Invoke-IrmPlan {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $Url
+    )
+    if ($ListOnly) {
+        Write-Host ("  [plan] {0}  --  fetch $Url" -f $Name)
+        return
+    }
+    $launcher = irm $Url -UseBasicParsing
+    Write-Host "  [plan-ok] $Name  fetched $($launcher.Length) bytes from $Url" -ForegroundColor Green
 }
 
 # --- PyTorch venv pip self-repair ----------------------------------------------
@@ -191,6 +246,119 @@ function Repair-PytorchVenvPip {
     Remove-Item -LiteralPath $getPip -Force -ErrorAction SilentlyContinue
 }
 
+# --- 0. Bootstrap: pre-elementary tools only -----------------------------------
+# The chain everything depends on. These are the ONLY real installs in
+# -PlanOnly mode; every later stage is validated cheaply (definition load,
+# shim fetch, or scenario -PlanOnly) so a fresh box verifies in minutes.
+
+function Install-AppInstallerPinned {
+    # Mirrors steps/_winget.ps1: same pinned release + SHA-256 hashes.
+    $version = '1.29.380'
+    $assets = @{
+        'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle' = '65DEA9C01CE08EE7B763366B27C0E651F97DB857C11CA9B9C301826C10092F2E'
+        'DesktopAppInstaller_Dependencies.zip'                     = 'BA875AFE9D190F61218985AC0292A99D1DB710BF93E13C68944CA9D89F0D82D1'
+    }
+    if (Test-HostTool 'winget.exe') {
+        $raw = (winget --version 2>$null | Out-String).Trim().TrimStart('v')
+        $parsed = $null
+        if ([version]::TryParse($raw, [ref]$parsed) -and $parsed -ge [version]$version) { return }
+        Write-Host "  winget $raw present but below pinned $version; reinstalling."
+    }
+    $ProgressPreference = 'SilentlyContinue'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+    $dir = Join-Path ([IO.Path]::GetTempPath()) "DevConfig-Bootstrap-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    try {
+        foreach ($name in $assets.Keys) {
+            $path = Join-Path $dir $name
+            # Offline cache first: pre-downloaded, hash-verified files at
+            # %LOCALAPPDATA%\DevConfig\cache (sandbox tests seed this).
+            $cached = Join-Path $env:LOCALAPPDATA "DevConfig\cache\$name"
+            if (Test-Path -LiteralPath $cached) {
+                Copy-Item -LiteralPath $cached -Destination $path -Force
+                Write-Host "  Using cached $name"
+            } else {
+                Invoke-WebRequest -Uri "https://github.com/microsoft/winget-cli/releases/download/v$version/$name" `
+                    -OutFile $path -UseBasicParsing -ErrorAction Stop
+            }
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $assets[$name]) {
+                throw "SHA-256 mismatch for $name"
+            }
+        }
+        $depsRoot = Join-Path $dir 'Dependencies'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $dir 'DesktopAppInstaller_Dependencies.zip'), $depsRoot)
+        $arch = switch ([Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')) {
+            'AMD64' { @('x64', 'x86') } 'ARM64' { @('arm64', 'x64', 'x86') } 'x86' { @('x86') }
+            default { throw "Unsupported architecture: $($env:PROCESSOR_ARCHITECTURE)" }
+        }
+        $deps = @()
+        foreach ($a in $arch) {
+            $deps += @(Get-ChildItem -LiteralPath (Join-Path $depsRoot $a) -Filter '*.appx' -File | Select-Object -ExpandProperty FullName)
+        }
+        Add-AppxPackage -Path (Join-Path $dir 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle') `
+            -DependencyPath $deps -ForceTargetApplicationShutdown -ErrorAction Stop
+        # Refresh PATH for this session.
+        $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+        if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+            throw 'winget.exe still not on PATH after App Installer install.'
+        }
+        Write-Host "  App Installer $version installed."
+    } finally {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Test-HostTool {
+    # Reuse a tool already present on the host instead of downloading from 0.
+    # In Windows Sandbox the host tools are not visible; this is a no-op there.
+    param([Parameter(Mandatory)] [string] $Command)
+    $found = Get-Command $Command -ErrorAction SilentlyContinue
+    if ($found) { Write-Host "  host tool reused: $Command ($($found.Source))"; return $true }
+    return $false
+}
+
+function Install-WingetPackage {
+    param(
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Command
+    )
+    if (Test-HostTool $Command) { return }
+    winget install --id $Id --source winget --silent `
+        --accept-package-agreements --accept-source-agreements --disable-interactivity
+    if ($LASTEXITCODE -ne 0) { throw "winget install $Id failed (exit $LASTEXITCODE)." }
+    # PATH may need refreshing for this session. Poll briefly: winget's
+    # machine-PATH update can lag the install return.
+    for ($i = 0; $i -lt 10; $i++) {
+        $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+        if (Get-Command $Command -ErrorAction SilentlyContinue) { break }
+        Start-Sleep -Seconds 1
+    }
+    if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) {
+        Write-Warning "$Id installed but $Command is not yet on PATH; a new terminal will see it."
+    }
+}
+
+function Invoke-BootstrapStage {
+    if ($ListOnly) {
+        Write-Host "  [plan] bootstrap  --  App Installer (pinned) + pwsh 7 + git + gh + copilot"
+        return
+    }
+    if ($DryRun) {
+        Write-Host "  [dry-run] bootstrap stubbed" -ForegroundColor Yellow
+        return
+    }
+    Write-Host ""
+    Write-Host "=== [bootstrap] ===" -ForegroundColor Cyan
+    Write-Host "  Pre-elementary chain: App Installer (pinned 1.29.380) + pwsh + git + gh + copilot"
+    Install-AppInstallerPinned
+    Install-WingetPackage -Id 'Microsoft.PowerShell' -Command 'pwsh.exe'
+    Install-WingetPackage -Id 'Git.Git' -Command 'git.exe'
+    Install-WingetPackage -Id 'GitHub.cli' -Command 'gh.exe'
+    Install-WingetPackage -Id 'GitHub.Copilot' -Command 'copilot.exe'
+    Write-Host "[bootstrap] done" -ForegroundColor Green
+}
+
 # --- Preflight -----------------------------------------------------------------
 
 if (-not $ListOnly -and -not $DryRun) {
@@ -204,20 +372,33 @@ if (-not $ListOnly -and -not $DryRun) {
     if (-not (Test-Path $Bootstrap)) { throw "bootstrap.ps1 not found at $Bootstrap." }
     Repair-PytorchVenvPip
 } else {
-    Write-Host "dev-profile $(if($ListOnly){'plan'}else{'dry-run'})" -ForegroundColor Cyan
+    Write-Host "dev-profile $(if($ListOnly){'plan'}elseif($PlanOnly){'plan-only'}else{'dry-run'})" -ForegroundColor Cyan
+}
+
+# --- 0. Bootstrap ----------------------------------------------------------------
+
+if (-not $SkipBootstrap) {
+    Invoke-BootstrapStage
+} else { Write-Host "Skipping bootstrap per -SkipBootstrap" -ForegroundColor DarkGray }
+
+if ($BootstrapOnly) {
+    Write-Host "BootstrapOnly: bootstrap stage complete, exiting." -ForegroundColor Green
+    exit 0
 }
 
 # --- 1. Workstation ------------------------------------------------------------
 
 if (-not $SkipWorkstation) {
-    Invoke-LocalWorkload -Name 'workstation-terminal-dev' -Workload 'terminal-dev'
+    if ($PlanOnly) { Invoke-EngineWorkloadPlan -Name 'workstation-terminal-dev' -Workload 'terminal-dev' }
+    else { Invoke-LocalWorkload -Name 'workstation-terminal-dev' -Workload 'terminal-dev' }
 }
 else { Write-Host "Skipping workstation per -SkipWorkstation" -ForegroundColor DarkGray }
 
 # --- 2. WSL Comfort --------------------------------------------------------------
 
 if (-not $SkipWslComfort) {
-    Invoke-IrmStep -Name 'wsl-comfort' -Url 'https://aka.ms/devconfig/wsl-comfort/setup.ps1'
+    if ($PlanOnly) { Invoke-IrmPlan -Name 'wsl-comfort' -Url 'https://aka.ms/devconfig/wsl-comfort/setup.ps1' }
+    else { Invoke-IrmStep -Name 'wsl-comfort' -Url 'https://aka.ms/devconfig/wsl-comfort/setup.ps1' }
 }
 else { Write-Host "Skipping wsl-comfort per -SkipWslComfort" -ForegroundColor DarkGray }
 
@@ -235,7 +416,10 @@ if (-not $SkipLanguages) {
             continue
         }
         $local = $localAliases[$wl]
-        if ($local) {
+        if ($PlanOnly) {
+            if ($local) { Invoke-EngineWorkloadPlan -Name "workload-$local" -Workload $local }
+            else { Invoke-IrmPlan -Name "workload-$wl" -Url "https://aka.ms/devconfig/$wl/setup.ps1" }
+        } elseif ($local) {
             Invoke-LocalWorkload -Name "workload-$local" -Workload $local
         } else {
             Invoke-IrmStep -Name "workload-$wl" -Url "https://aka.ms/devconfig/$wl/setup.ps1"
@@ -247,7 +431,8 @@ else { Write-Host "Skipping language workloads per -SkipLanguages" -ForegroundCo
 # --- 4. SQL (terminal-only) ------------------------------------------------------
 
 if (-not $SkipSql) {
-    Invoke-LocalWorkload -Name 'workload-sql-terminal' -Workload 'sql-terminal'
+    if ($PlanOnly) { Invoke-EngineWorkloadPlan -Name 'workload-sql-terminal' -Workload 'sql-terminal' }
+    else { Invoke-LocalWorkload -Name 'workload-sql-terminal' -Workload 'sql-terminal' }
 }
 else { Write-Host "Skipping sql per -SkipSql" -ForegroundColor DarkGray }
 
@@ -269,6 +454,16 @@ if ($ListOnly) {
 }
 if ($DryRun) {
     Write-Host "DryRun complete - all steps stubbed as done in $StatePath" -ForegroundColor Green
+    exit 0
+}
+if ($PlanOnly) {
+    if ($script:failed.Count -gt 0) {
+        Write-Host "PLAN-ONLY FAILED:" -ForegroundColor Red
+        $script:failed | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+        exit 1
+    }
+    Write-Host "PLAN-ONLY OK - bootstrap installed; all other stages validated without downloads." -ForegroundColor Green
+    Write-Host "Re-run without -PlanOnly for the full install." -ForegroundColor Yellow
     exit 0
 }
 if ($script:failed.Count -gt 0) {

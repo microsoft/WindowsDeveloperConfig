@@ -2,9 +2,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Get-AiCatalogData {
-    Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop
-    return Microsoft.PowerShell.Utility\Import-PowerShellDataFile `
-        -LiteralPath (Join-Path $PSScriptRoot 'ai-catalog.psd1')
+    # Import-PowerShellDataFile is pwsh 7-only; PS 5.1 needs a fallback.
+    if (Get-Command Import-PowerShellDataFile -ErrorAction SilentlyContinue) {
+        Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop
+        return Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'ai-catalog.psd1')
+    }
+    # PS 5.1 fallback: the catalog is a hashtable literal; evaluate it.
+    $content = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ai-catalog.psd1') -Raw
+    return Invoke-Expression $content
 }
 
 function Get-AiCapabilityMatrix {
