@@ -686,9 +686,15 @@ function Install-VCRedist {
             }
             if ($file) {
                 Write-Host "  Installing $id from host cache: $($file.Name)"
-                $p = Start-Process -FilePath $file.FullName -ArgumentList '/quiet', '/norestart' -PassThru
-                if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "VC Redist $arch timed out." }
-                if ($p.ExitCode -notin 0, 3010, 1641) { throw "VC Redist $arch failed (exit $($p.ExitCode))." }
+                $ok = $false
+                foreach ($attempt in 1..2) {
+                    $p = Start-Process -FilePath $file.FullName -ArgumentList '/quiet', '/norestart' -PassThru
+                    if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Warning "  VC Redist $arch attempt $attempt timed out; retrying."; continue }
+                    if ($p.ExitCode -in 0, 3010, 1641) { $ok = $true; break }
+                    if ($p.ExitCode -eq 1618) { Write-Warning "  VC Redist $arch busy (1618); retrying in 15s (attempt $attempt/2)..."; Start-Sleep -Seconds 15; continue }
+                    throw "VC Redist $arch failed (exit $($p.ExitCode))."
+                }
+                if (-not $ok) { throw "VC Redist $arch failed after retries." }
             } else {
                 winget install --id $id --scope machine --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
                 if ($LASTEXITCODE -ne 0) { throw "winget install $id failed (exit $LASTEXITCODE)." }
