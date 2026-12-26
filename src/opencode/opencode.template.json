@@ -156,6 +156,10 @@
         "environment": {
           "AZURE_SUBSCRIPTION_ID": "{env:AZURE_SUBSCRIPTION_ID}"
         }
+      },
+      "make": {
+        "type": "remote",
+        "url": "https://mcp.make.com/v2"
       }
     }
   },
