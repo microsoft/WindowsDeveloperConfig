@@ -29,6 +29,13 @@
                        local npx-based playwright/sequential-thinking/
                        desktop-commander/memory + uvx time. No API keys
                        embedded - env-var references only.
+  7. terminal-tools - terminal-coding essentials missing from the stock
+                       workstation: Neovim, jq, yq, 7-Zip, Make, CMake,
+                       MSYS2 (gcc toolchain).
+  8. dotfiles      - managed configs for this PC: pwsh 7 + PS 5.1 profiles
+                       (merged, never clobbering the intelligent-terminal
+                       block), ~/.gitconfig (aliases, nvim editor), starship
+                       config, .wslconfig. Idempotent markers.
 
   Resume: completed steps are recorded in profile-state.json and skipped on
   re-run. After a reboot or interruption just run the script again.
@@ -51,7 +58,8 @@
                   (C:\host-tools, C:\host-git, ...); reuse them via PATH.
 
   Skip flags: -SkipBootstrap -SkipWorkstation -SkipWslComfort -SkipLanguages
-  -SkipSql -SkipAi -SkipMcp. Subset: -OnlyLanguages java,rust,php.
+  -SkipSql -SkipAi -SkipMcp -SkipTerminalTools -SkipDotfiles.
+  Subset: -OnlyLanguages java,rust,php.
   -AiBackend CUDA|CPU|Auto|ROCm|XPU (default CUDA). -ForceMcp overwrites an
   existing opencode.json with the template.
 
@@ -69,6 +77,8 @@ param(
     [switch] $SkipSql,
     [switch] $SkipAi,
     [switch] $SkipMcp,
+    [switch] $SkipTerminalTools,
+    [switch] $SkipDotfiles,
     # Comma-separated subset of language workloads
     # (typescript,python,dotnet,go,java,php,winappcli,rust,powershell).
     [string[]] $OnlyLanguages = @(),
@@ -444,9 +454,20 @@ function Install-WingetPackage {
             return
         }
     }
-    winget install --id $Id --source winget --silent `
-        --accept-package-agreements --accept-source-agreements --disable-interactivity
-    if ($LASTEXITCODE -ne 0) { throw "winget install $Id failed (exit $LASTEXITCODE)." }
+    # User-scope packages cannot be installed from an elevated context
+    # ("not permitted from an administrator context on packages installed
+    # within the user scope"). Drop to a non-elevated child for those.
+    $isAdmin = ([Security.Principal.WindowsIdentity]::GetCurrent().Groups |
+        Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0
+    if ($isAdmin) {
+        $child = Start-Process -FilePath 'powershell.exe' -Credential $null -Wait -PassThru `
+            -ArgumentList '-NoProfile', '-Command', "winget install --id '$Id' --scope user --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
+        if ($child.ExitCode -ne 0) { throw "winget install $Id failed (exit $($child.ExitCode))." }
+    } else {
+        winget install --id $Id --scope user --source winget --silent `
+            --accept-package-agreements --accept-source-agreements --disable-interactivity
+        if ($LASTEXITCODE -ne 0) { throw "winget install $Id failed (exit $LASTEXITCODE)." }
+    }
     if (-not (Wait-ForCommand $Command)) {
         # Some packages install into a WinGet\Packages dir without a Links
         # shim (e.g. PHP). Add the install location to the user PATH.
@@ -546,6 +567,7 @@ if ($Reset) {
 }
 
 if ($Status) {
+    Refresh-Path
     Write-Host "dev-profile status" -ForegroundColor Cyan
     Write-Host "  State file: $StatePath"
     if ($script:state.Count -eq 0) { Write-Host "  No recorded steps yet." -ForegroundColor Yellow }
@@ -688,6 +710,208 @@ if (-not $SkipMcp) {
     }
 }
 else { Write-Host "Skipping mcp per -SkipMcp" -ForegroundColor DarkGray }
+
+# --- 7. Terminal tools -----------------------------------------------------------
+# Essentials for terminal-only coding that the stock workstation doesn't
+# install. Each goes through Install-WingetPackage (host reuse / cache first).
+
+if (-not $SkipTerminalTools) {
+    Invoke-ProfileStep -Name 'terminal-tools' -Display 'Neovim, jq, yq, 7-Zip, Make, CMake, MSYS2' -Command {
+        Install-WingetPackage -Id 'Neovim.Neovim'    -Command 'nvim.exe'
+        Install-WingetPackage -Id 'jqlang.jq'        -Command 'jq.exe'
+        Install-WingetPackage -Id 'mikefarah.yq'     -Command 'yq.exe'
+        Install-WingetPackage -Id '7zip.7zip'        -Command '7z.exe'
+        Install-WingetPackage -Id 'GnuWin32.Make'     -Command 'make.exe'
+        Install-WingetPackage -Id 'Kitware.CMake'     -Command 'cmake.exe'
+        Install-WingetPackage -Id 'MSYS2.MSYS2'      -Command 'bash.exe'
+        Write-Host 'terminal-tools installed (MSYS2 provides the gcc toolchain).'
+    }
+}
+else { Write-Host "Skipping terminal-tools per -SkipTerminalTools" -ForegroundColor DarkGray }
+
+# --- 8. Dotfiles -----------------------------------------------------------------
+# Managed configs for this PC, merged (never clobbered): profile markers are
+# replaced in place, everything else in the user's files is preserved.
+
+function Invoke-DotfilesStage {
+    if ($ListOnly) {
+        Write-Host "  [plan] dotfiles  --  pwsh 7 + PS 5.1 profiles, gitconfig, starship, .wslconfig"
+        return
+    }
+    if ($DryRun) {
+        Write-Host "  [dry-run] dotfiles stubbed" -ForegroundColor Yellow
+        return
+    }
+    if (Test-StepDone 'dotfiles') {
+        Write-Host "  = dotfiles  already done (state file), skipping" -ForegroundColor DarkGray
+        return
+    }
+    Write-Host ""
+    Write-Host "=== [dotfiles] ===" -ForegroundColor Cyan
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        $src = Join-Path $RepoRoot 'src\dotfiles'
+        $docs = [Environment]::GetFolderPath('MyDocuments')
+        # pwsh 7 profile (merge managed block, keep intelligent-terminal block)
+        $pwshProfile = Join-Path $docs 'PowerShell\Microsoft.PowerShell_profile.ps1'
+        New-Item -ItemType Directory -Path (Split-Path $pwshProfile) -Force | Out-Null
+        Merge-ManagedProfile -Target $pwshProfile -Template (Join-Path $src 'Microsoft.PowerShell_profile.ps1')
+        # PS 5.1 profile
+        $ps51Profile = Join-Path $docs 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
+        New-Item -ItemType Directory -Path (Split-Path $ps51Profile) -Force | Out-Null
+        Merge-ManagedProfile -Target $ps51Profile -Template (Join-Path $src 'WindowsPowerShell_profile.ps1')
+        # gitconfig (append missing keys only)
+        $gitconfig = Join-Path $env:USERPROFILE '.gitconfig'
+        Sync-GitConfig -Template (Join-Path $src 'gitconfig') -Target $gitconfig
+        # starship (only if absent - never clobber a user config)
+        $starshipCfg = Join-Path $env:USERPROFILE '.config\starship.toml'
+        if (-not (Test-Path -LiteralPath $starshipCfg)) {
+            New-Item -ItemType Directory -Path (Split-Path $starshipCfg) -Force | Out-Null
+            Copy-Item (Join-Path $src 'starship.toml') $starshipCfg -Force
+            Write-Host "  starship.toml written"
+        } else { Write-Host "  starship.toml exists; keeping user config" }
+        # .wslconfig (only if absent)
+        $wslCfg = Join-Path $env:USERPROFILE '.wslconfig'
+        if (-not (Test-Path -LiteralPath $wslCfg)) {
+            Copy-Item (Join-Path $src 'wslconfig') $wslCfg -Force
+            Write-Host "  .wslconfig written (run 'wsl --shutdown' to apply)"
+        } else { Write-Host "  .wslconfig exists; keeping user config" }
+        # Global gitignore (referenced by gitconfig excludesfile)
+        $gitIgnoreDir = Join-Path $env:USERPROFILE '.config\git'
+        $gitIgnore = Join-Path $gitIgnoreDir 'ignore.global'
+        if (-not (Test-Path -LiteralPath $gitIgnore)) {
+            New-Item -ItemType Directory -Path $gitIgnoreDir -Force | Out-Null
+            @('# Global git ignores - managed by dev-profile dotfiles', '.DS_Store', 'Thumbs.db', '*.tmp', '*.log', 'devconfig-tally.json', '*.bak') |
+                Set-Content -LiteralPath $gitIgnore -Encoding UTF8
+            Write-Host "  global gitignore written"
+        } else { Write-Host "  global gitignore exists; keeping user config" }
+        Set-StepDone 'dotfiles'
+        Write-Host ("[dotfiles] done in {0:N0}s" -f $sw.Elapsed.TotalSeconds) -ForegroundColor Green
+    }
+    catch {
+        Set-StepFailed 'dotfiles'
+        Write-Host ("[dotfiles] FAILED after {0:N0}s: {1}" -f $sw.Elapsed.TotalSeconds, $_.Exception.Message) -ForegroundColor Red
+        $script:failed.Add('dotfiles')
+    }
+    finally { $sw.Stop() }
+}
+
+# Merge a managed profile template into an existing profile: the template
+# replaces the file, but any intelligent-terminal managed block found in the
+# existing file is preserved verbatim (IT auto-generates it; the template
+# already contains an equivalent block, so this is a safety net).
+function Merge-ManagedProfile {
+    param([Parameter(Mandatory)] [string] $Target, [Parameter(Mandatory)] [string] $Template)
+    $tpl = Get-Content -LiteralPath $Template -Raw
+    if (-not (Test-Path -LiteralPath $Target)) {
+        Set-Content -LiteralPath $Target -Value $tpl -Encoding UTF8
+        Write-Host "  profile written: $Target"
+        return
+    }
+    $existing = Get-Content -LiteralPath $Target -Raw
+    if ($existing -eq $tpl) { Write-Host "  profile up to date: $Target"; return }
+    # Preserve the intelligent-terminal block from the existing file if the
+    # template's copy differs (IT may have bumped the shell-integration version).
+    $itLines = @()
+    $inBlock = $false
+    foreach ($line in ($existing -split "`r?`n")) {
+        if ($line -match '^# >>> intelligent-terminal') { $inBlock = $true }
+        if ($inBlock) { $itLines += $line }
+        if ($line -match '^# <<< intelligent-terminal') { $inBlock = $false }
+    }
+    $newContent = $tpl
+    if ($itLines.Count -gt 0) {
+        $tplItLines = @()
+        $inBlock = $false
+        foreach ($line in ($tpl -split "`r?`n")) {
+            if ($line -match '^# >>> intelligent-terminal') { $inBlock = $true }
+            if ($inBlock) { $tplItLines += $line }
+            if ($line -match '^# <<< intelligent-terminal') { $inBlock = $false }
+        }
+        if (($tplItLines -join "`n") -ne ($itLines -join "`n")) {
+            # Replace the template's IT block with the live one.
+            $lines = [System.Collections.Generic.List[string]]::new()
+            $inBlock = $false
+            foreach ($line in ($tpl -split "`r?`n")) {
+                if ($line -match '^# >>> intelligent-terminal') {
+                    $lines.AddRange([string[]]$itLines)
+                    $inBlock = $true
+                    continue
+                }
+                if ($inBlock) {
+                    if ($line -match '^# <<< intelligent-terminal') { $inBlock = $false }
+                    continue
+                }
+                $lines.Add($line)
+            }
+            $newContent = $lines -join "`r`n"
+        }
+    }
+    if ($newContent -ne $existing) {
+        Set-Content -LiteralPath $Target -Value $newContent -Encoding UTF8
+        Write-Host "  profile updated: $Target"
+    } else { Write-Host "  profile up to date: $Target" }
+}
+
+# Apply missing gitconfig keys from the template without clobbering user
+# values. A key already set (e.g. [user] name/email, [core] editor) is left
+# alone; a missing key inside an existing section is appended under that
+# section; a missing section is appended wholesale.
+function Sync-GitConfig {
+    param([Parameter(Mandatory)] [string] $Template, [Parameter(Mandatory)] [string] $Target)
+    $tpl = Get-Content -LiteralPath $Template -Raw
+    if (-not (Test-Path -LiteralPath $Target)) {
+        Set-Content -LiteralPath $Target -Value $tpl -Encoding UTF8
+        Write-Host "  .gitconfig written"
+        return
+    }
+    $existing = Get-Content -LiteralPath $Target -Raw
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in ($existing -split "`r?`n")) { $lines.Add($l) }
+    # Parse template into ordered key/value entries with their section.
+    $tplEntries = @()
+    $section = $null
+    foreach ($line in ($tpl -split "`r?`n")) {
+        if ($line -match '^\[(.+)\]') { $section = $Matches[1] }
+        elseif ($line -match '^\s*(\w+)\s*=\s*(.+?)\s*$' -and $section) {
+            $tplEntries += @{ Section = $section; Key = $Matches[1]; Value = $Matches[2] }
+        }
+    }
+    # Index existing keys by section+key (case-insensitive).
+    $present = @{}
+    $cur = $null
+    foreach ($line in ($existing -split "`r?`n")) {
+        if ($line -match '^\[(.+)\]') { $cur = $Matches[1] }
+        elseif ($cur -and $line -match '^\s*(\w+)\s*=') { $present["$cur.$($Matches[1])".ToLowerInvariant()] = $true }
+    }
+    $added = 0
+    foreach ($e in $tplEntries) {
+        if ($present["$($e.Section).$($e.Key)".ToLowerInvariant()]) { continue }
+        $header = "[$($e.Section)]"
+        $idx = $lines.IndexOf($header)
+        if ($idx -lt 0) {
+            # Whole section missing: append it at the end.
+            $lines.Add('')
+            $lines.Add($header)
+            $lines.Add("`t$($e.Key) = $($e.Value)")
+            $added++
+        } else {
+            # Insert under the existing section header.
+            $lines.Insert($idx + 1, "`t$($e.Key) = $($e.Value)")
+            $added++
+        }
+        $present["$($e.Section).$($e.Key)".ToLowerInvariant()] = $true
+    }
+    if ($added -gt 0) {
+        Set-Content -LiteralPath $Target -Value ($lines -join "`r`n") -Encoding UTF8
+        Write-Host "  .gitconfig: added $added managed key(s)"
+    } else { Write-Host "  .gitconfig up to date" }
+}
+
+if (-not $SkipDotfiles) {
+    Invoke-DotfilesStage
+}
+else { Write-Host "Skipping dotfiles per -SkipDotfiles" -ForegroundColor DarkGray }
 
 # --- Summary ---------------------------------------------------------------------
 

@@ -1,0 +1,63 @@
+# Starship prompt config - managed by dev-profile.ps1 dotfiles stage.
+# Only written when ~/.config/starship.toml does not exist; user edits win.
+
+add_newline = false
+
+[character]
+success_symbol = "[➜](bold green)"
+error_symbol = "[➜](bold red)"
+
+[directory]
+truncation_length = 4
+truncate_to_repo = false
+fish_style_pwd_dir_length = 1
+
+[time]
+disabled = false
+format = "[$time]($style) "
+time_format = "%H:%M"
+style = "bold blue"
+
+[git_branch]
+symbol = " "
+format = "[$symbol$branch]($style) "
+style = "bold purple"
+
+[git_status]
+style = "bold red"
+
+[node]
+symbol = "⬢ "
+style = "bold green"
+
+[python]
+symbol = " "
+style = "bold yellow"
+
+[rust]
+symbol = "🦀 "
+style = "bold red"
+
+[golang]
+symbol = "🐹 "
+style = "bold cyan"
+
+[dotnet]
+symbol = ".NET "
+style = "bold purple"
+
+[php]
+symbol = "🐘 "
+style = "bold purple"
+
+[docker_context]
+symbol = "🐳 "
+style = "bold blue"
+
+[conda]
+symbol = "🦆 "
+style = "bold green"
+
+[os]
+disabled = false
+style = "bold blue"

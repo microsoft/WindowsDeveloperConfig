@@ -1,0 +1,36 @@
+[core]
+	editor = nvim
+	autocrlf = true
+	longpaths = true
+	ignorecase = true
+	excludesfile = ~/.config/git/ignore.global
+
+[user]
+	name = Merlin Tribukait
+	email = merlin_felix_@hotmail.com
+
+[init]
+	defaultBranch = main
+
+[credential]
+	helper = manager
+
+[alias]
+	st = status --short --branch
+	co = checkout
+	br = branch
+	ci = commit
+	lg = log --oneline --graph --decorate --all -20
+	ls = log --stat
+	amend = commit --amend --no-edit
+	diffc = diff --cached
+	undo = reset HEAD~1 --soft
+
+[fetch]
+	prune = true
+
+[pull]
+	ff = only
+
+[push]
+	default = current
