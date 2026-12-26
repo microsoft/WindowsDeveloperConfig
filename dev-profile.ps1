@@ -185,9 +185,98 @@ function Test-HostTool {
     return $false
 }
 
-# --- Step runner ---------------------------------------------------------------
+# --- UI ------------------------------------------------------------------------
 
+# Stage progress: counts done/skipped/failed as steps run.
 $script:failed = [System.Collections.Generic.List[string]]::new()
+$script:stepTotal = 0
+$script:stepDone = 0
+
+function Show-Header {
+    param([string] $Title = 'dev-profile')
+    Write-Host ""
+    Write-Host "════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "  $Title" -ForegroundColor Cyan
+    Write-Host "════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+}
+
+function Show-Progress {
+    param(
+        [Parameter(Mandatory)] [string] $Label,
+        [Parameter(Mandatory)] [int] $Current,
+        [Parameter(Mandatory)] [int] $Total,
+        [string] $Status = ''
+    )
+    $pct = if ($Total -gt 0) { [int](100 * $Current / $Total) } else { 0 }
+    $filled = [int]($pct / 4)
+    $bar = ('█' * $filled).PadRight(25)
+    $state = switch ($Status) {
+        'done' { '[✓]' } 'skip' { '[=]' } 'fail' { '[✗]' } 'run' { '[▶]' } default { '[ ]' }
+    }
+    Write-Host ("  {0} {1,-28} [{2}] {3,3}%  {4}" -f $state, $Label, $bar, $pct, $Status) -ForegroundColor $(
+        switch ($Status) { 'fail' { 'Red' } 'done' { 'Green' } 'run' { 'Yellow' } default { 'DarkGray' } })
+    if ($Status -eq 'run') {
+        Write-Progress -Activity "dev-profile" -Status $Label -PercentComplete $pct -Id 1
+    } else {
+        Write-Progress -Activity "dev-profile" -Completed -Id 1
+    }
+}
+
+function Show-HealthReport {
+    # Read-only diagnostics + improvement recommendations. Safe to run anytime.
+    Refresh-Path
+    $os = Get-CimInstance Win32_OperatingSystem
+    Write-Host ""
+    Write-Host "── Health report ──────────────────────────────────────────────" -ForegroundColor Cyan
+    Write-Host ("  Host: {0} build {1} | RAM {2} GB | C: free {3} GB" -f $os.Caption, $os.BuildNumber, [math]::Round($os.TotalVisibleMemorySize/1MB), [math]::Round((Get-PSDrive C).Free/1GB, 1))
+    $recs = @()
+    $tools = @(
+        @{ Name = 'pwsh'; Cmd = 'pwsh.exe' }, @{ Name = 'git'; Cmd = 'git.exe' },
+        @{ Name = 'node'; Cmd = 'node.exe' }, @{ Name = 'python'; Cmd = 'python.exe' },
+        @{ Name = 'dotnet'; Cmd = 'dotnet.exe' }, @{ Name = 'go'; Cmd = 'go.exe' },
+        @{ Name = 'cargo'; Cmd = 'cargo.exe' }, @{ Name = 'php'; Cmd = 'php.exe' },
+        @{ Name = 'nvim'; Cmd = 'nvim.exe' }, @{ Name = 'jq'; Cmd = 'jq.exe' },
+        @{ Name = 'starship'; Cmd = 'starship.exe' }, @{ Name = 'opencode'; Cmd = 'opencode.exe' },
+        @{ Name = 'llama-cli'; Cmd = 'llama-cli.exe' }, @{ Name = 'foundry'; Cmd = 'foundry.exe' }
+    )
+    $missing = @()
+    foreach ($t in $tools) {
+        if (-not (Get-Command $t.Cmd -ErrorAction SilentlyContinue)) { $missing += $t.Name }
+    }
+    if ($missing.Count) {
+        Write-Host ("  ✗ Missing tools: {0}" -f ($missing -join ', ')) -ForegroundColor Red
+        $recs += "Run `pwsh -File .\dev-profile.ps1` to install missing tools."
+    } else {
+        Write-Host "  ✓ All core tools present" -ForegroundColor Green
+    }
+    # IDE / unwanted leftovers
+    if (Test-Path "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe") {
+        $recs += "VS Code detected - this profile is terminal-only; uninstall if unwanted."
+    }
+    if (Get-Command ollama -ErrorAction SilentlyContinue) {
+        $recs += "Ollama detected - this profile uses llama.cpp instead; consider removing Ollama."
+    }
+    if (Test-Path "$env:USERPROFILE\Documents\PowerShell\Microsoft.PowerShell_profile.ps1") {
+        if (-not (Select-String -Path "$env:USERPROFILE\Documents\PowerShell\Microsoft.PowerShell_profile.ps1" -Pattern 'starship init' -Quiet)) {
+            $recs += "Starship init missing from pwsh profile - run dotfiles stage."
+        }
+    }
+    $wslState = (wsl --list --verbose 2>$null | Select-Object -Skip 2 | Select-Object -First 1)
+    if ($wslState -match 'Stopped') { $recs += "WSL Ubuntu is stopped - run 'wsl -d Ubuntu' when needed." }
+    $stateCount = $script:state.Count
+    Write-Host ("  State: {0} recorded step(s) in {1}" -f $stateCount, $StatePath)
+    if ($stateCount -eq 0) { $recs += "No steps recorded yet - run the full profile." }
+    if ($recs.Count) {
+        Write-Host ""
+        Write-Host "  Recommendations:" -ForegroundColor Yellow
+        foreach ($r in $recs) { Write-Host "    ▸ $r" -ForegroundColor Yellow }
+    } else {
+        Write-Host "  ✓ No recommendations - system is healthy." -ForegroundColor Green
+    }
+    Write-Host "────────────────────────────────────────────────────────────────" -ForegroundColor Cyan
+}
+
+# --- Step runner ---------------------------------------------------------------
 
 # Single execution path for every install step. Handles ListOnly/DryRun,
 # state skipping, timing, logging, and failure recording.
@@ -203,15 +292,19 @@ function Invoke-ProfileStep {
         return
     }
     if (Test-StepDone $Name) {
-        Write-Host ("  = {0}  already done (state file), skipping" -f $Name) -ForegroundColor DarkGray
+        $script:stepDone++
+        Show-Progress -Label $Name -Current $script:stepDone -Total $script:stepTotal -Status 'skip'
         return
     }
     Write-Host ""
     Write-Host "=== [$Name] ===" -ForegroundColor Cyan
     Write-Host "  $Display" -ForegroundColor DarkGray
+    Show-Progress -Label $Name -Current $script:stepDone -Total $script:stepTotal -Status 'run'
     if ($DryRun) {
         Write-Host "  [dry-run] stubbed" -ForegroundColor Yellow
         Set-StepDone $Name
+        $script:stepDone++
+        Show-Progress -Label $Name -Current $script:stepDone -Total $script:stepTotal -Status 'done'
         return
     }
     $logFile = Join-Path $LogDir ("{0}-{1:yyyyMMdd-HHmmss}.log" -f ($Name -replace '[^a-zA-Z0-9]+', '-'), (Get-Date))
@@ -220,10 +313,14 @@ function Invoke-ProfileStep {
         if ($CommandArgs.Count -gt 0) { & $Command @CommandArgs *>&1 | Tee-Object -FilePath $logFile }
         else { & $Command *>&1 | Tee-Object -FilePath $logFile }
         Set-StepDone $Name
+        $script:stepDone++
+        Show-Progress -Label $Name -Current $script:stepDone -Total $script:stepTotal -Status 'done'
         Write-Host ("[{0}] done in {1:N0}s  (log: {2})" -f $Name, $sw.Elapsed.TotalSeconds, $logFile) -ForegroundColor Green
     }
     catch {
         Set-StepFailed $Name
+        $script:stepDone++
+        Show-Progress -Label $Name -Current $script:stepDone -Total $script:stepTotal -Status 'fail'
         Write-Host ("[{0}] FAILED after {1:N0}s: {2}" -f $Name, $sw.Elapsed.TotalSeconds, $_.Exception.Message) -ForegroundColor Red
         Write-Host "  Full output: $logFile" -ForegroundColor Yellow
         $script:failed.Add($Name)
@@ -521,24 +618,12 @@ function Seed-HostCache {
     }
 }
 
-function Invoke-BootstrapStage {
-    if ($ListOnly) {
-        Write-Host "  [plan] bootstrap  --  App Installer (pinned) + pwsh 7 + git + gh + copilot"
-        return
-    }
-    if ($DryRun) {
-        Write-Host "  [dry-run] bootstrap stubbed" -ForegroundColor Yellow
-        return
-    }
-    Write-Host ""
-    Write-Host "=== [bootstrap] ===" -ForegroundColor Cyan
-    Write-Host "  Pre-elementary chain: App Installer (pinned 1.29.380) + pwsh + git + gh + copilot"
+function Invoke-Bootstrap {
     Install-AppInstallerPinned
     Install-WingetPackage -Id 'Microsoft.PowerShell' -Command 'pwsh.exe'
     Install-WingetPackage -Id 'Git.Git' -Command 'git.exe'
     Install-WingetPackage -Id 'GitHub.cli' -Command 'gh.exe'
     Install-WingetPackage -Id 'GitHub.Copilot' -Command 'copilot.exe'
-    Write-Host "[bootstrap] done" -ForegroundColor Green
 }
 
 # Add mapped host tool dirs to PATH (Windows Sandbox -UseHostTools).
@@ -560,6 +645,19 @@ function Enable-HostTools {
 
 # --- Meta modes (read-only / maintenance; exit before any install) -------------
 
+# --- Step catalog ---------------------------------------------------------------
+# Single source of truth for what runs, in order. Used for progress totals
+# and by -ListOnly / -Status. $script:stepTotal is computed from this.
+$script:catalog = @(
+    'bootstrap', 'workstation-terminal-dev', 'wsl-comfort',
+    'workload-typescript', 'workload-python', 'workload-dotnet',
+    'workload-go', 'workload-java', 'workload-php', 'workload-winappcli',
+    'workload-rust-cli', 'workload-powershell-cli', 'workload-sql-terminal',
+    'ai-pytorch-cuda', 'ai-llama.cpp', 'ai-foundry', 'mcp',
+    'terminal-tools', 'dotfiles'
+)
+$script:stepTotal = $script:catalog.Count
+
 if ($Reset) {
     if (Test-Path -LiteralPath $StatePath) { Remove-Item -LiteralPath $StatePath -Force }
     Write-Host "State cleared: $StatePath" -ForegroundColor Green
@@ -568,19 +666,16 @@ if ($Reset) {
 
 if ($Status) {
     Refresh-Path
-    Write-Host "dev-profile status" -ForegroundColor Cyan
+    Show-Header 'dev-profile status'
     Write-Host "  State file: $StatePath"
-    if ($script:state.Count -eq 0) { Write-Host "  No recorded steps yet." -ForegroundColor Yellow }
-    foreach ($name in ($script:state.Keys | Sort-Object)) {
-        Write-Host ("  {0,-32} {1}" -f $name, $script:state[$name])
+    $done = @($script:catalog | Where-Object { Test-StepDone $_ }).Count
+    Write-Host ("  Progress: {0}/{1} steps done" -f $done, $script:catalog.Count) -ForegroundColor $(if ($done -eq $script:catalog.Count) { 'Green' } else { 'Yellow' })
+    foreach ($name in $script:catalog) {
+        $mark = if (Test-StepDone $name) { '[✓]' } elseif ($script:state.ContainsKey($name) -and $script:state[$name] -eq 'failed') { '[✗]' } else { '[ ]' }
+        $val = if ($script:state.ContainsKey($name)) { $script:state[$name] } else { 'pending' }
+        Write-Host ("  {0} {1,-28} {2}" -f $mark, $name, $val)
     }
-    Write-Host ""
-    Write-Host "Tools on PATH:"
-    foreach ($c in 'pwsh.exe','git.exe','gh.exe','node.exe','python.exe','dotnet.exe','go.exe','cargo.exe','php.exe','uv.exe','opencode.exe','starship.exe','winget.exe') {
-        $g = Get-Command $c -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($g) { Write-Host ("  OK   {0,-16} {1}" -f $c, $g.Source) }
-        else { Write-Host ("  MISS {0}" -f $c) -ForegroundColor Yellow }
-    }
+    Show-HealthReport
     exit 0
 }
 
@@ -611,7 +706,7 @@ if ($SeedCacheOnly) {
 # --- 0. Bootstrap ----------------------------------------------------------------
 
 if (-not $SkipBootstrap) {
-    Invoke-BootstrapStage
+    Invoke-ProfileStep -Name 'bootstrap' -Display 'App Installer (pinned) + pwsh 7 + git + gh + copilot' -Command { Invoke-Bootstrap }
 } else { Write-Host "Skipping bootstrap per -SkipBootstrap" -ForegroundColor DarkGray }
 
 if ($BootstrapOnly) {
@@ -637,9 +732,9 @@ else { Write-Host "Skipping wsl-comfort per -SkipWslComfort" -ForegroundColor Da
 
 # --- 3. Languages ---------------------------------------------------------------
 
-$allLanguages = @('typescript', 'python', 'dotnet', 'go', 'java', 'php', 'winappcli')
+$allLanguages = @('typescript', 'python', 'dotnet', 'go', 'java', 'php', 'winappcli', 'rust', 'powershell')
 $localAliases = @{ 'rust' = 'rust-cli'; 'powershell' = 'powershell-cli' }
-$validNames = @($allLanguages + $localAliases.Keys)
+$validNames = $allLanguages
 $selected = if ($OnlyLanguages.Count -gt 0) { $OnlyLanguages } else { $validNames }
 
 if (-not $SkipLanguages) {
@@ -733,75 +828,40 @@ else { Write-Host "Skipping terminal-tools per -SkipTerminalTools" -ForegroundCo
 # Managed configs for this PC, merged (never clobbered): profile markers are
 # replaced in place, everything else in the user's files is preserved.
 
-function Invoke-DotfilesStage {
-    if ($ListOnly) {
-        Write-Host "  [plan] dotfiles  --  pwsh 7 + PS 5.1 profiles, gitconfig, starship, .wslconfig"
-        return
-    }
-    if ($DryRun) {
-        Write-Host "  [dry-run] dotfiles stubbed" -ForegroundColor Yellow
-        return
-    }
-    if (Test-StepDone 'dotfiles') {
-        Write-Host "  = dotfiles  already done (state file), skipping" -ForegroundColor DarkGray
-        return
-    }
-    Write-Host ""
-    Write-Host "=== [dotfiles] ===" -ForegroundColor Cyan
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    try {
-        $src = Join-Path $RepoRoot 'src\dotfiles'
-        $docs = [Environment]::GetFolderPath('MyDocuments')
-        # pwsh 7 profile (merge managed block, keep intelligent-terminal block)
-        $pwshProfile = Join-Path $docs 'PowerShell\Microsoft.PowerShell_profile.ps1'
-        New-Item -ItemType Directory -Path (Split-Path $pwshProfile) -Force | Out-Null
-        Merge-ManagedProfile -Target $pwshProfile -Template (Join-Path $src 'Microsoft.PowerShell_profile.ps1')
-        # PS 5.1 profile
-        $ps51Profile = Join-Path $docs 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
-        New-Item -ItemType Directory -Path (Split-Path $ps51Profile) -Force | Out-Null
-        Merge-ManagedProfile -Target $ps51Profile -Template (Join-Path $src 'WindowsPowerShell_profile.ps1')
-        # gitconfig (append missing keys only)
-        $gitconfig = Join-Path $env:USERPROFILE '.gitconfig'
-        Sync-GitConfig -Template (Join-Path $src 'gitconfig') -Target $gitconfig
-        # starship (only if absent - never clobber a user config)
-        $starshipCfg = Join-Path $env:USERPROFILE '.config\starship.toml'
-        if (-not (Test-Path -LiteralPath $starshipCfg)) {
-            New-Item -ItemType Directory -Path (Split-Path $starshipCfg) -Force | Out-Null
-            Copy-Item (Join-Path $src 'starship.toml') $starshipCfg -Force
-            Write-Host "  starship.toml written"
-        } else { Write-Host "  starship.toml exists; keeping user config" }
-        # .wslconfig (only if absent)
-        $wslCfg = Join-Path $env:USERPROFILE '.wslconfig'
-        if (-not (Test-Path -LiteralPath $wslCfg)) {
-            Copy-Item (Join-Path $src 'wslconfig') $wslCfg -Force
-            Write-Host "  .wslconfig written (run 'wsl --shutdown' to apply)"
-        } else { Write-Host "  .wslconfig exists; keeping user config" }
-        # Neovim config (only if absent)
-        $nvimDir = Join-Path $env:USERPROFILE '.config\nvim'
-        $nvimInit = Join-Path $nvimDir 'init.lua'
-        if (-not (Test-Path -LiteralPath $nvimInit)) {
-            New-Item -ItemType Directory -Path $nvimDir -Force | Out-Null
-            Copy-Item (Join-Path $src 'init.lua') $nvimInit -Force
-            Write-Host "  nvim init.lua written"
-        } else { Write-Host "  nvim init.lua exists; keeping user config" }
-        # Global gitignore (referenced by gitconfig excludesfile)
-        $gitIgnoreDir = Join-Path $env:USERPROFILE '.config\git'
-        $gitIgnore = Join-Path $gitIgnoreDir 'ignore.global'
-        if (-not (Test-Path -LiteralPath $gitIgnore)) {
-            New-Item -ItemType Directory -Path $gitIgnoreDir -Force | Out-Null
-            @('# Global git ignores - managed by dev-profile dotfiles', '.DS_Store', 'Thumbs.db', '*.tmp', '*.log', 'devconfig-tally.json', '*.bak') |
-                Set-Content -LiteralPath $gitIgnore -Encoding UTF8
-            Write-Host "  global gitignore written"
-        } else { Write-Host "  global gitignore exists; keeping user config" }
-        Set-StepDone 'dotfiles'
-        Write-Host ("[dotfiles] done in {0:N0}s" -f $sw.Elapsed.TotalSeconds) -ForegroundColor Green
-    }
-    catch {
-        Set-StepFailed 'dotfiles'
-        Write-Host ("[dotfiles] FAILED after {0:N0}s: {1}" -f $sw.Elapsed.TotalSeconds, $_.Exception.Message) -ForegroundColor Red
-        $script:failed.Add('dotfiles')
-    }
-    finally { $sw.Stop() }
+function Invoke-Dotfiles {
+    $src = Join-Path $RepoRoot 'src\dotfiles'
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    # pwsh 7 profile (merge managed block, keep intelligent-terminal block)
+    $pwshProfile = Join-Path $docs 'PowerShell\Microsoft.PowerShell_profile.ps1'
+    New-Item -ItemType Directory -Path (Split-Path $pwshProfile) -Force | Out-Null
+    Merge-ManagedProfile -Target $pwshProfile -Template (Join-Path $src 'Microsoft.PowerShell_profile.ps1')
+    # PS 5.1 profile
+    $ps51Profile = Join-Path $docs 'WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
+    New-Item -ItemType Directory -Path (Split-Path $ps51Profile) -Force | Out-Null
+    Merge-ManagedProfile -Target $ps51Profile -Template (Join-Path $src 'WindowsPowerShell_profile.ps1')
+    # gitconfig (append missing keys only)
+    Sync-GitConfig -Template (Join-Path $src 'gitconfig') -Target (Join-Path $env:USERPROFILE '.gitconfig')
+    # Copy-if-absent configs: starship, .wslconfig, nvim init.lua
+    Copy-IfAbsent -Source (Join-Path $src 'starship.toml') -Target (Join-Path $env:USERPROFILE '.config\starship.toml') -Label 'starship.toml'
+    Copy-IfAbsent -Source (Join-Path $src 'wslconfig') -Target (Join-Path $env:USERPROFILE '.wslconfig') -Label '.wslconfig'
+    Copy-IfAbsent -Source (Join-Path $src 'init.lua') -Target (Join-Path $env:USERPROFILE '.config\nvim\init.lua') -Label 'nvim init.lua'
+    # Global gitignore (referenced by gitconfig excludesfile)
+    $gitIgnore = Join-Path $env:USERPROFILE '.config\git\ignore.global'
+    if (-not (Test-Path -LiteralPath $gitIgnore)) {
+        New-Item -ItemType Directory -Path (Split-Path $gitIgnore) -Force | Out-Null
+        @('# Global git ignores - managed by dev-profile dotfiles', '.DS_Store', 'Thumbs.db', '*.tmp', '*.log', 'devconfig-tally.json', '*.bak') |
+            Set-Content -LiteralPath $gitIgnore -Encoding UTF8
+        Write-Host "  global gitignore written"
+    } else { Write-Host "  global gitignore exists; keeping user config" }
+}
+
+function Copy-IfAbsent {
+    param([Parameter(Mandatory)] [string] $Source, [Parameter(Mandatory)] [string] $Target, [string] $Label = '')
+    if (-not (Test-Path -LiteralPath $Target)) {
+        New-Item -ItemType Directory -Path (Split-Path $Target) -Force | Out-Null
+        Copy-Item -LiteralPath $Source -Destination $Target -Force
+        Write-Host "  $Label written"
+    } else { Write-Host "  $Label exists; keeping user config" }
 }
 
 # Merge a managed profile template into an existing profile: the template
@@ -917,7 +977,7 @@ function Sync-GitConfig {
 }
 
 if (-not $SkipDotfiles) {
-    Invoke-DotfilesStage
+    Invoke-ProfileStep -Name 'dotfiles' -Display 'pwsh 7 + PS 5.1 profiles, gitconfig, starship, .wslconfig, nvim' -Command { Invoke-Dotfiles }
 }
 else { Write-Host "Skipping dotfiles per -SkipDotfiles" -ForegroundColor DarkGray }
 
@@ -949,6 +1009,8 @@ if ($script:failed.Count -gt 0) {
     exit 1
 }
 else {
-    Write-Host "PROFILE COMPLETE - all steps succeeded." -ForegroundColor Green
+    Show-Header 'dev-profile complete'
+    Write-Host "All steps succeeded." -ForegroundColor Green
     Write-Host "Open a NEW terminal afterwards so PATH/profile changes apply."
+    Show-HealthReport
 }

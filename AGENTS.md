@@ -17,8 +17,8 @@ End users run one-liners (`irm … | iex`); nothing is cloned. Requires Windows 
 `dev-profile.ps1` (repo root) is the single entry point for this machine's setup: terminal-only (no VS Code, no Visual Studio, no Oh My Posh), Starship prompt, llama.cpp (not Ollama), MCP/OpenCode stage. It reuses host tools when present, installs hash-verified cached installers before downloading, and state-tracks every step in `%LOCALAPPDATA%\DevConfig\profile-state.json` (re-runs skip completed work).
 
 ```powershell
-pwsh -File .\dev-profile.ps1            # full install (re-run safe)
-pwsh -File .\dev-profile.ps1 -Status    # read-only: state + tool presence
+pwsh -File .\dev-profile.ps1            # full install (re-run safe, progress bars)
+pwsh -File .\dev-profile.ps1 -Status    # read-only: checklist + health report
 pwsh -File .\dev-profile.ps1 -ListOnly  # print step plan, no execution
 pwsh -File .\dev-profile.ps1 -DryRun    # orchestration only, stubbed installs
 pwsh -File .\dev-profile.ps1 -PlanOnly # bootstrap for real + validate rest cheaply
