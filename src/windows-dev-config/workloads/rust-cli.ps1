@@ -3,7 +3,7 @@
   Rust without Visual Studio: rustup + the GNU toolchain (MinGW linker).
 
 .DESCRIPTION
-  Custom workload for dev-profile-full.ps1. The stock rust workload installs
+  Custom workload for dev-profile.ps1. The stock rust workload installs
   Visual Studio Community + the MSVC C++ desktop workload (multi-GB IDE). This
   variant installs rustup and defaults to stable-x86_64-pc-windows-gnu via
   steps\rust-gnu.ps1, which needs no Visual Studio or Build Tools.

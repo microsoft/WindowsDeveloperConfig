@@ -3,7 +3,7 @@
   PowerShell tooling without VS Code: pwsh 7 + PSScriptAnalyzer rules.
 
 .DESCRIPTION
-  Custom workload for dev-profile-full.ps1. Mirrors workloads\powershell.ps1
+  Custom workload for dev-profile.ps1. Mirrors workloads\powershell.ps1
   minus the 'VSCode' package and the vscode-extensions phase; keeps the
   powershell-analyzer phase (it writes PSScriptAnalyzer settings that the
   terminal PSScriptAnalyzer tooling also reads where applicable).

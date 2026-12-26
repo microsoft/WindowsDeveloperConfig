@@ -3,7 +3,7 @@
   Terminal-dev workstation: Calm OS minus every IDE/GUI-editor phase.
 
 .DESCRIPTION
-  Custom workload for dev-profile-full.ps1. Same shape as devconfig.ps1 but:
+  Custom workload for dev-profile.ps1. Same shape as devconfig.ps1 but:
     - drops 'VSCode' from the package list
     - drops 'OhMyPosh' from the package list
     - swaps powershell-profile.ps1 for starship.ps1 (Starship prompt instead of

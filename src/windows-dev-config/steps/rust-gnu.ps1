@@ -3,7 +3,7 @@
   Rust toolchain phase for the terminal-only profile: GNU toolchain, no Visual Studio.
 
 .DESCRIPTION
-  Custom phase for rust-cli.ps1 (dev-profile-full.ps1). The stock rust workload
+  Custom phase for rust-cli.ps1 (dev-profile.ps1). The stock rust workload
   pulls Visual Studio Community + MSVC desktop workloads for the msvc toolchain's
   linker. This phase instead installs stable-x86_64-pc-windows-gnu, which ships
   its own MinGW linker -- fully terminal, no IDE or Build Tools required.

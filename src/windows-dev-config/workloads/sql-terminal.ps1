@@ -3,7 +3,7 @@
   SQL tooling without IDEs: SQL Server Developer + sqlcmd + SSMS.
 
 .DESCRIPTION
-  Custom workload for dev-profile-full.ps1. Mirrors workloads\sql.ps1 minus
+  Custom workload for dev-profile.ps1. Mirrors workloads\sql.ps1 minus
   'VSCode' and the vscode-extensions phase (no ms-mssql extension).
 #>
 

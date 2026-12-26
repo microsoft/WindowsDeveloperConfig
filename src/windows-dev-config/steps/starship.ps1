@@ -3,7 +3,7 @@
   Installs Starship and initializes it in the PowerShell 7 profile.
 
 .DESCRIPTION
-  Custom phase for the terminal-dev workload (dev-profile-full.ps1). Starship
+  Custom phase for the terminal-dev workload (dev-profile.ps1). Starship
   replaces Oh My Posh: same cross-shell prompt, single binary, config at
   ~/.config/starship.toml. Idempotent via the step runner's check/apply/verify.
 #>
