@@ -149,7 +149,6 @@
           "--from",
           "msmcp-azure==3.0.0",
           "azmcp",
-          "msmcp-azure",
           "server",
           "start"
         ],
@@ -160,6 +159,38 @@
       "make": {
         "type": "remote",
         "url": "https://mcp.make.com/v2"
+      },
+      "artificial-analysis": {
+        "type": "remote",
+        "url": "https://mcp.artificialanalysis.ai/mcp"
+      },
+      "wordpress": {
+        "type": "remote",
+        "url": "https://public-api.wordpress.com/wpcom/v2/mcp/v1"
+      },
+      "buffer": {
+        "type": "remote",
+        "url": "https://mcp.buffer.com/mcp"
+      },
+      "parallel-mcp": {
+        "type": "remote",
+        "url": "https://mcp.parallel.ai/mcp?login"
+      },
+      "coingecko": {
+        "type": "remote",
+        "url": "https://mcp.api.coingecko.com/mcp"
+      },
+      "render": {
+        "type": "remote",
+        "url": "https://mcp.render.com/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:RENDER_API_KEY}"
+        }
+      },
+      "higgsfield": {
+        "type": "remote",
+        "url": "https://mcp.higgsfield.ai/mcp"
       }
     }
   },
