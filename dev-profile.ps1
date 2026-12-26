@@ -519,6 +519,7 @@ function Install-WingetPackage {
         [Parameter(Mandatory)] [string] $Id,
         [Parameter(Mandatory)] [string] $Command
     )
+    Refresh-Path
     if (Test-HostTool $Command) { return }
     $cacheDir = Join-Path $env:LOCALAPPDATA "DevConfig\cache\winget\$Id"
     if (Test-Path -LiteralPath $cacheDir) {
@@ -554,7 +555,7 @@ function Install-WingetPackage {
     # User-scope packages cannot be installed from an elevated context
     # ("not permitted from an administrator context on packages installed
     # within the user scope"). Drop to a non-elevated child for those.
-    $isAdmin = ([Security.Principal.WindowsIdentity]::GetCurrent().Groups |
+    $isAdmin = @([Security.Principal.WindowsIdentity]::GetCurrent().Groups |
         Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0
     if ($isAdmin) {
         $child = Start-Process -FilePath 'powershell.exe' -Credential $null -Wait -PassThru `
@@ -649,7 +650,7 @@ function Enable-HostTools {
 # Single source of truth for what runs, in order. Used for progress totals
 # and by -ListOnly / -Status. $script:stepTotal is computed from this.
 $script:catalog = @(
-    'bootstrap', 'workstation-terminal-dev', 'wsl-comfort',
+    'bootstrap', 'workstation-terminal-dev', 'wsl-comfort', 'wsl-node',
     'workload-typescript', 'workload-python', 'workload-dotnet',
     'workload-go', 'workload-java', 'workload-php', 'workload-winappcli',
     'workload-rust-cli', 'workload-powershell-cli', 'workload-sql-terminal',
@@ -730,6 +731,25 @@ if (-not $SkipWslComfort) {
 }
 else { Write-Host "Skipping wsl-comfort per -SkipWslComfort" -ForegroundColor DarkGray }
 
+# --- 2b. WSL Node.js ------------------------------------------------------------
+# wsl-comfort doesn't install node; WSL tooling (nvm scripts, npm-based
+# MCP servers) needs it. NodeSource LTS via apt.
+
+if (-not $SkipWslComfort) {
+    Invoke-ProfileStep -Name 'wsl-node' -Display 'Node.js LTS in WSL (NodeSource)' -Command {
+        $out = wsl -d Ubuntu -- bash -lc 'node --version 2>/dev/null || echo MISSING' 2>$null
+        if ($out -match '^v\d') {
+            Write-Host "  WSL node already present: $out"
+            return
+        }
+        Write-Host '  Installing Node.js LTS in WSL via NodeSource...'
+        wsl -d Ubuntu -- bash -c 'curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - >/dev/null 2>&1 && sudo apt-get install -y nodejs >/dev/null 2>&1'
+        $ver = wsl -d Ubuntu -- bash -lc 'node --version' 2>$null
+        if ($ver -notmatch '^v\d') { throw 'WSL Node.js install failed.' }
+        Write-Host "  WSL node installed: $ver"
+    }
+}
+
 # --- 3. Languages ---------------------------------------------------------------
 
 $allLanguages = @('typescript', 'python', 'dotnet', 'go', 'java', 'php', 'winappcli', 'rust', 'powershell')
@@ -802,6 +822,19 @@ if (-not $SkipMcp) {
         $binDir = Join-Path $env:USERPROFILE '.local\bin'
         New-Item -ItemType Directory -Path $binDir -Force | Out-Null
         Write-Host "  local bin dir ready: $binDir"
+        # browse MCP server: standalone binary in ~/.local/bin. The opencode
+        # installer is a signed irm shim (opencode.ai/browse/install.ps1).
+        $browseExe = Join-Path $binDir 'browse.exe'
+        if (-not (Test-Path -LiteralPath $browseExe)) {
+            Write-Host '  Installing browse (opencode.ai/browse/install.ps1)...'
+            $browseScript = [scriptblock]::Create((irm 'https://opencode.ai/browse/install.ps1' -UseBasicParsing))
+            & $browseScript
+            if (-not (Test-Path -LiteralPath $browseExe)) {
+                Write-Warning 'browse.exe not found after install; the browse MCP server will not start.'
+            }
+        } else { Write-Host '  browse.exe already installed.' }
+        # Other servers are npx/uvx (auto-download) or remote URLs - no
+        # global npm installs are required by the template.
     }
 }
 else { Write-Host "Skipping mcp per -SkipMcp" -ForegroundColor DarkGray }
@@ -811,15 +844,33 @@ else { Write-Host "Skipping mcp per -SkipMcp" -ForegroundColor DarkGray }
 # install. Each goes through Install-WingetPackage (host reuse / cache first).
 
 if (-not $SkipTerminalTools) {
-    Invoke-ProfileStep -Name 'terminal-tools' -Display 'Neovim, jq, yq, 7-Zip, Make, CMake, MSYS2' -Command {
+    Invoke-ProfileStep -Name 'terminal-tools' -Display 'Neovim, jq, yq, 7-Zip, Make, CMake, MSYS2 + gcc' -Command {
         Install-WingetPackage -Id 'Neovim.Neovim'    -Command 'nvim.exe'
         Install-WingetPackage -Id 'jqlang.jq'        -Command 'jq.exe'
         Install-WingetPackage -Id 'mikefarah.yq'     -Command 'yq.exe'
         Install-WingetPackage -Id '7zip.7zip'        -Command '7z.exe'
         Install-WingetPackage -Id 'GnuWin32.Make'     -Command 'make.exe'
         Install-WingetPackage -Id 'Kitware.CMake'     -Command 'cmake.exe'
-        Install-WingetPackage -Id 'MSYS2.MSYS2'      -Command 'bash.exe'
-        Write-Host 'terminal-tools installed (MSYS2 provides the gcc toolchain).'
+        # MSYS2: bash.exe on PATH is the WSL alias, so check the MSYS2
+        # install path directly, not Get-Command.
+        if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
+            Install-WingetPackage -Id 'MSYS2.MSYS2' -Command 'pacman.exe'
+        }
+        # MSYS2 shell alone has no gcc - install the mingw64 toolchain.
+        $gcc = 'C:\msys64\mingw64\bin\gcc.exe'
+        if ((Test-Path 'C:\msys64\usr\bin\bash.exe') -and -not (Test-Path $gcc)) {
+            Write-Host '  Installing MSYS2 mingw64 gcc toolchain via pacman...'
+            & 'C:\msys64\usr\bin\bash.exe' -lc 'pacman -S --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-make' | Out-Null
+            if (-not (Test-Path $gcc)) { throw 'MSYS2 gcc install failed.' }
+        }
+        if (Test-Path $gcc) {
+            $up = [Environment]::GetEnvironmentVariable('PATH', 'User')
+            if ($up -notmatch [regex]::Escape('C:\msys64\mingw64\bin')) {
+                [Environment]::SetEnvironmentVariable('PATH', "$up;C:\msys64\mingw64\bin", 'User')
+                $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+            }
+            Write-Host '  MSYS2 gcc toolchain ready.'
+        }
     }
 }
 else { Write-Host "Skipping terminal-tools per -SkipTerminalTools" -ForegroundColor DarkGray }
