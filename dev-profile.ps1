@@ -735,7 +735,7 @@ function Enable-HostTools {
 # Single source of truth for what runs, in order. Used for progress totals
 # and by -ListOnly / -Status. $script:stepTotal is computed from this.
 $script:catalog = @(
-    'bootstrap', 'workstation-terminal-dev', 'wsl-comfort', 'wsl-node',
+    'bootstrap', 'workstation-terminal-dev', 'wsl-comfort', 'wsl-node', 'wsl-editor',
     'workload-typescript', 'workload-python', 'workload-dotnet',
     'workload-go', 'workload-java', 'workload-php', 'workload-winappcli',
     'workload-rust-cli', 'workload-powershell-cli', 'workload-sql-terminal',
@@ -836,6 +836,40 @@ if (-not $SkipWslComfort) {
         $ver = wsl -d Ubuntu -- bash -lc 'node --version' 2>$null
         if ($ver -notmatch '^v\d') { throw 'WSL Node.js install failed.' }
         Write-Host "  WSL node installed: $ver"
+    }
+    Invoke-ProfileStep -Name 'wsl-editor' -Display 'Neovim + EDITOR in WSL' -Command {
+        if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
+            Write-Warning 'wsl.exe not found; skipping WSL editor install (install WSL first, then re-run).'
+            return
+        }
+        $hasNvim = wsl -d Ubuntu -- bash -lc 'command -v nvim >/dev/null 2>&1 && echo YES || echo NO' 2>$null
+        if ($hasNvim -notmatch 'YES') {
+            Write-Host '  Installing Neovim in WSL via apt...'
+            wsl -d Ubuntu -- bash -c 'sudo apt-get update -qq >/dev/null 2>&1 && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq neovim >/dev/null 2>&1'
+            $hasNvim = wsl -d Ubuntu -- bash -lc 'command -v nvim >/dev/null 2>&1 && echo YES || echo NO' 2>$null
+            if ($hasNvim -notmatch 'YES') { throw 'WSL Neovim install failed.' }
+        }
+        $ver = wsl -d Ubuntu -- bash -lc 'nvim --version 2>/dev/null | head -1' 2>$null
+        Write-Host "  WSL nvim present: $ver"
+        # Set EDITOR/VISUAL in both shells (marker-gated, idempotent).
+        # Set EDITOR/VISUAL in both shells (marker-gated, idempotent) and copy
+        # the shared nvim config if absent (never clobber a user config).
+        $init = Join-Path $PSScriptRoot 'src\dotfiles\init.lua'
+        $wslInit = '/mnt/' + $init.Substring(0, 1).ToLower() + ($init.Substring(2) -replace '\\', '/')
+        $setupScript = @"
+if ! grep -q 'dev-profile editor' ~/.zshrc 2>/dev/null; then
+  printf '%s\n' '# >>> dev-profile editor >>>' 'export EDITOR=nvim' 'export VISUAL=nvim' '# <<< dev-profile editor <<<' >> ~/.zshrc
+fi
+if ! grep -q 'dev-profile editor' ~/.bashrc 2>/dev/null; then
+  printf '%s\n' '# >>> dev-profile editor >>>' 'export EDITOR=nvim' 'export VISUAL=nvim' '# <<< dev-profile editor <<<' >> ~/.bashrc
+fi
+if [ ! -f ~/.config/nvim/init.lua ] && [ -f '$wslInit' ]; then
+  mkdir -p ~/.config/nvim && cp '$wslInit' ~/.config/nvim/init.lua
+fi
+"@
+        wsl -d Ubuntu -- bash -c $setupScript 2>$null
+        $editor = wsl -d Ubuntu -- bash -lc 'echo ${EDITOR:-unset}' 2>$null
+        if ($editor -ne 'nvim') { Write-Warning "EDITOR is '$editor' in a new WSL shell (rc edit may need a new session)." }
     }
 }
 
