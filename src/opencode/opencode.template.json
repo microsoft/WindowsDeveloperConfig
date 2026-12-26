@@ -141,6 +141,21 @@
         "timeout": {
           "startup": 120000
         }
+      },
+      "azure": {
+        "type": "local",
+        "command": [
+          "uvx",
+          "--from",
+          "msmcp-azure==3.0.0",
+          "azmcp",
+          "msmcp-azure",
+          "server",
+          "start"
+        ],
+        "environment": {
+          "AZURE_SUBSCRIPTION_ID": "{env:AZURE_SUBSCRIPTION_ID}"
+        }
       }
     }
   },

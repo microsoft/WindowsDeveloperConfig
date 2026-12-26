@@ -750,7 +750,7 @@ function Enable-HostTools {
 # Single source of truth for what runs, in order. Used for progress totals
 # and by -ListOnly / -Status. $script:stepTotal is computed from this.
 $script:catalog = @(
-    'bootstrap', 'workstation-terminal-dev', 'wsl-comfort', 'wsl-node', 'wsl-editor',
+    'bootstrap', 'workstation-terminal-dev', 'azure-extensions', 'wsl-comfort', 'wsl-node', 'wsl-editor',
     'workload-typescript', 'workload-python', 'workload-dotnet',
     'workload-go', 'workload-java', 'workload-php', 'workload-winappcli',
     'workload-rust-cli', 'workload-powershell-cli', 'workload-sql-terminal',
@@ -822,6 +822,26 @@ if (-not $SkipWorkstation) {
     else { Invoke-LocalWorkload -Name 'workstation-terminal-dev' -Workload 'terminal-dev' }
 }
 else { Write-Host "Skipping workstation per -SkipWorkstation" -ForegroundColor DarkGray }
+
+# --- 1b. Azure CLI extensions -----------------------------------------------------
+# Azure CLI itself comes from the workstation stage (Microsoft.AzureCLI).
+# Extensions are user-scoped and idempotent; installed after the CLI exists.
+Invoke-ProfileStep -Name 'azure-extensions' -Display 'Azure CLI extensions (account, resource-graph, aks-preview)' -Command {
+    if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
+        Write-Warning 'az not on PATH; skipping Azure CLI extensions.'
+        return
+    }
+    foreach ($ext in @('account', 'resource-graph', 'aks-preview')) {
+        $installed = az extension list --query "[?name=='$ext'].name" -o tsv 2>$null
+        if ($installed -eq $ext) {
+            Write-Host "  Azure extension $ext already installed"
+            continue
+        }
+        Write-Host "  Installing Azure CLI extension: $ext"
+        az extension add --name $ext --yes | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "az extension add $ext failed (exit $LASTEXITCODE)." }
+    }
+}
 
 # --- 2. WSL Comfort --------------------------------------------------------------
 
