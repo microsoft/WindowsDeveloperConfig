@@ -22,6 +22,13 @@
     4. sql           - custom 'sql-terminal': SQL Server Dev + sqlcmd + SSMS.
     5. ai            - pytorch (CUDA+Triton), llama.cpp (CUDA 13.5), foundry.
                        Ollama excluded per user preference.
+    6. mcp           - OpenCode CLI (Anomaly.OpenCode) + all MCP servers
+                       (see src/opencode/opencode.template.json): remote
+                       firecrawl/context7/deepwiki/figma/notion/composio/
+                       github/exa/sentry/microsoft-learn/huggingface,
+                       local npx-based playwright/sequential-thinking/
+                       desktop-commander/memory + uvx time. No API keys
+                       embedded - env-var references only.
 
   Resume: completed steps are recorded in profile-state.json and skipped on
   re-run. After a reboot or interruption just run the script again.
@@ -44,6 +51,9 @@ param(
     [switch] $SkipLanguages,
     [switch] $SkipAi,
     [switch] $SkipSql,
+    [switch] $SkipMcp,
+    # Overwrite an existing opencode.json with the template (default: keep).
+    [switch] $ForceMcp,
     # Comma-separated subset of language workload names
     # (typescript,python,dotnet,go,java,php,winappcli,rust,powershell).
     [string[]] $OnlyLanguages = @(),
@@ -58,6 +68,28 @@ param(
     [switch] $BootstrapOnly,
     # Skip the pre-elementary bootstrap stage.
     [switch] $SkipBootstrap,
+    # Seed %LOCALAPPDATA%\DevConfig\cache\winget\ with host installers
+    # (resumable, hash-verified) and exit. Sandboxes then install from cache.
+    [switch] $SeedCacheOnly,
+    # Windows Sandbox host sharing: host tool directories are mapped
+    # read-only (C:\host-tools, C:\host-git, C:\host-python, C:\host-node,
+    # C:\host-pwsh). Skip any install whose tool is already present via
+    # those mappings. No downloads for shared tools.
+    [switch] $UseHostTools,
+    # Host-tool directories to add to PATH when -UseHostTools is set.
+    # Defaults assume the sandbox mapping layout from hostshare.wsb.
+    [string[]] $HostToolPaths = @(
+        'C:\host-tools\Anomaly.OpenCode_Microsoft.Winget.Source_8wekyb3d8bbwe',
+        'C:\host-tools\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe',
+        'C:\host-tools\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe',
+        'C:\host-tools\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe',
+        'C:\host-tools\BurntSushi.ripgrep.MSVC_Microsoft.Winget.Source_8wekyb3d8bbwe\ripgrep-16.0.0-x86_64-pc-windows-msvc',
+        'C:\host-tools\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\bun-windows-x64',
+        'C:\host-git\cmd',
+        'C:\host-python',
+        'C:\host-node',
+        'C:\host-pwsh'
+    ),
     # PyTorch CUDA backend for the pytorch scenario.
     [ValidateSet('Auto', 'CPU', 'CUDA', 'ROCm', 'XPU')] [string] $AiBackend = 'CUDA',
     [string] $LogDir = (Join-Path $env:LOCALAPPDATA 'DevConfig\profile-logs')
@@ -318,12 +350,90 @@ function Test-HostTool {
     return $false
 }
 
+# Cache-first installer: if a hash-verified installer for $Id exists under
+# %LOCALAPPDATA%\DevConfig\cache\winget\<Id>\, install it directly instead
+# of downloading from 0. Seed the cache on the host with Seed-HostCache.
+function Install-FromCache {
+    param(
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Command
+    )
+    $cacheDir = Join-Path $env:LOCALAPPDATA "DevConfig\cache\winget\$Id"
+    if (-not (Test-Path -LiteralPath $cacheDir)) { return $false }
+    $files = Get-ChildItem -LiteralPath $cacheDir -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '\.(msixbundle|msix|exe|msi)$' }
+    if (-not $files) { return $false }
+    $file = $files[0]
+    # Verify against the .sha256 sidecar when present.
+    $sidecar = "$($file.FullName).sha256"
+    if (Test-Path -LiteralPath $sidecar) {
+        $expected = (Get-Content -LiteralPath $sidecar -Raw).Split()[0].Trim().ToLowerInvariant()
+        $actual = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) { throw "Cached installer hash mismatch for $Id ($($file.Name))." }
+    }
+    Write-Host "  Installing $Id from host cache: $($file.Name)"
+    switch ($file.Extension.ToLowerInvariant()) {
+        '.msixbundle' { Add-AppxPackage -Path $file.FullName -ForceTargetApplicationShutdown -ErrorAction Stop }
+        '.msi' {
+            $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$($file.FullName)`"", '/qn', '/norestart') -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "msiexec for $Id failed (exit $($p.ExitCode))." }
+        }
+        '.exe' {
+            $p = Start-Process -FilePath $file.FullName -ArgumentList @('/VERYSILENT', '/NORESTART', '/SP-') -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Installer for $Id failed (exit $($p.ExitCode))." }
+        }
+    }
+    return $true
+}
+
+# Seed the host cache once (host-side only): fetch installer URLs + SHA256
+# from `winget show`, download resumably with curl, verify, store under
+# %LOCALAPPDATA%\DevConfig\cache\winget\<Id>\. Sandboxes then install from
+# the mapped cache instead of re-downloading on throttled egress.
+function Seed-HostCache {
+    param([string[]] $Ids = @('Microsoft.PowerShell', 'Git.Git', 'GitHub.cli', 'GitHub.Copilot', 'Anomaly.OpenCode', 'Microsoft.DotNet.SDK.10'))
+    $base = Join-Path $env:LOCALAPPDATA 'DevConfig\cache\winget'
+    foreach ($id in $Ids) {
+        $dir = Join-Path $base $id
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $info = winget show --id $id --accept-source-agreements 2>&1 | Out-String
+        $urlLine = ($info -split "`n") | Where-Object { $_ -match '^\s*Installer Url:' } | Select-Object -First 1
+        $shaLine = ($info -split "`n") | Where-Object { $_ -match '^\s*Installer SHA256:' } | Select-Object -First 1
+        if (-not $urlLine -or -not $shaLine) { Write-Warning "Could not resolve installer for $id; skipping."; continue }
+        $url = ($urlLine -replace '^\s*Installer Url:\s*', '').Trim()
+        $sha = ($shaLine -replace '^\s*Installer SHA256:\s*', '').Trim().ToLowerInvariant()
+        $fileName = [IO.Path]::GetFileName($url)
+        $dest = Join-Path $dir $fileName
+        if (-not (Test-Path -LiteralPath $dest)) {
+            Write-Host "  seeding $id -> $fileName"
+            & curl.exe -fsSL -C - --retry 5 --retry-delay 5 -o $dest $url
+            if ($LASTEXITCODE -ne 0) { Write-Warning "curl failed for $id; will retry."; continue }
+        }
+        # Get-FileHash may be unavailable in restricted shells; fall back to .NET.
+        try { $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant() }
+        catch { $actual = ([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($dest)) | ForEach-Object { $_.ToString('x2') }) -join '' }
+        if ($actual -ne $sha) { Write-Warning "SHA256 mismatch for $id (got $actual, want $sha); removing."; Remove-Item $dest -Force; continue }
+        "$sha  $fileName" | Set-Content -LiteralPath "$dest.sha256" -Encoding ASCII
+        Write-Host "  cached $id OK"
+    }
+}
+
 function Install-WingetPackage {
     param(
         [Parameter(Mandatory)] [string] $Id,
         [Parameter(Mandatory)] [string] $Command
     )
     if (Test-HostTool $Command) { return }
+    if (Install-FromCache -Id $Id -Command $Command) {
+        # Refresh PATH and poll like the winget path below.
+        for ($i = 0; $i -lt 10; $i++) {
+            $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+            if (Get-Command $Command -ErrorAction SilentlyContinue) { return }
+            Start-Sleep -Seconds 1
+        }
+        Write-Warning "$Id installed from cache but $Command is not yet on PATH; a new terminal will see it."
+        return
+    }
     winget install --id $Id --source winget --silent `
         --accept-package-agreements --accept-source-agreements --disable-interactivity
     if ($LASTEXITCODE -ne 0) { throw "winget install $Id failed (exit $LASTEXITCODE)." }
@@ -373,6 +483,37 @@ if (-not $ListOnly -and -not $DryRun) {
     Repair-PytorchVenvPip
 } else {
     Write-Host "dev-profile $(if($ListOnly){'plan'}elseif($PlanOnly){'plan-only'}else{'dry-run'})" -ForegroundColor Cyan
+}
+
+# --- UseHostTools: add host-shared tool dirs to PATH ------------------------------
+
+if ($UseHostTools) {
+    foreach ($p in $HostToolPaths) {
+        if (Test-Path -LiteralPath $p) {
+            $env:PATH = "$p;$env:PATH"
+        }
+    }
+    # codex ships as codex-x86_64-pc-windows-msvc.exe; expose it as codex.exe.
+    $codexDir = 'C:\host-tools\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe'
+    $codexExe = Join-Path $codexDir 'codex-x86_64-pc-windows-msvc.exe'
+    if (Test-Path -LiteralPath $codexExe) {
+        $shim = Join-Path $env:TEMP 'codex.exe'
+        if (-not (Test-Path -LiteralPath $shim)) {
+            # Copy (not symlink: mapped folders are read-only) for PATH lookup.
+            Copy-Item -LiteralPath $codexExe -Destination $shim -Force
+            $env:PATH = "$env:TEMP;$env:PATH"
+        }
+    }
+    Write-Host "Host tools enabled: $($HostToolPaths.Count) directories on PATH" -ForegroundColor Cyan
+}
+
+# --- Seed cache (host-side only) ---------------------------------------------------
+
+if ($SeedCacheOnly) {
+    Write-Host "Seeding host cache under $env:LOCALAPPDATA\DevConfig\cache\winget\" -ForegroundColor Cyan
+    Seed-HostCache
+    Write-Host "Seed complete." -ForegroundColor Green
+    exit 0
 }
 
 # --- 0. Bootstrap ----------------------------------------------------------------
@@ -436,6 +577,64 @@ if (-not $SkipSql) {
 }
 else { Write-Host "Skipping sql per -SkipSql" -ForegroundColor DarkGray }
 
+# --- 6. MCP / OpenCode ----------------------------------------------------------
+# Host-reuse applies: if opencode.exe is already on PATH it is reused, and an
+# existing ~/.config/opencode/opencode.json is never clobbered unless -ForceMcp.
+
+function Invoke-McpStage {
+    if ($ListOnly) {
+        Write-Host "  [plan] mcp  --  OpenCode CLI (Anomaly.OpenCode) + 17 MCP servers (template)"
+        return
+    }
+    if ($DryRun) {
+        Write-Host "  [dry-run] mcp stubbed" -ForegroundColor Yellow
+        return
+    }
+    if (Test-StepDone 'mcp') {
+        Write-Host "  = mcp  already done (state file), skipping" -ForegroundColor DarkGray
+        return
+    }
+    Write-Host ""
+    Write-Host "=== [mcp] ===" -ForegroundColor Cyan
+    Write-Host "  OpenCode CLI + MCP servers (host tools reused when present)"
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        $logFile = Join-Path $LogDir ("mcp-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date))
+        # Install OpenCode CLI via winget (host reuse inside Install-WingetPackage).
+        Install-WingetPackage -Id 'Anomaly.OpenCode' -Command 'opencode.exe'
+        $template = Join-Path $RepoRoot 'src\opencode\opencode.template.json'
+        if (-not (Test-Path -LiteralPath $template)) { throw "MCP template not found: $template" }
+        $cfgDir = Join-Path $env:USERPROFILE '.config\opencode'
+        $cfgPath = Join-Path $cfgDir 'opencode.json'
+        New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
+        if ((Test-Path -LiteralPath $cfgPath) -and -not $ForceMcp) {
+            Write-Host "  opencode.json exists; keeping user config (use -ForceMcp to overwrite)." -ForegroundColor Yellow
+        } else {
+            if (Test-Path -LiteralPath $cfgPath) {
+                Copy-Item -LiteralPath $cfgPath -Destination "$cfgPath.bak" -Force
+            }
+            $tpl = Get-Content -LiteralPath $template -Raw | ConvertFrom-Json
+            # Substitute %USERPROFILE% placeholders.
+            $json = $tpl | ConvertTo-Json -Depth 20
+            $json = $json.Replace('%USERPROFILE%', $env:USERPROFILE)
+            $json | Set-Content -LiteralPath $cfgPath -Encoding UTF8
+            Write-Host "  wrote $cfgPath (template)"
+        }
+        # Local bins directory for browse.exe / hf.exe (installed separately).
+        $binDir = Join-Path $env:USERPROFILE '.local\bin'
+        New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+        Write-Host "  local bin dir ready: $binDir"
+        Set-StepDone 'mcp'
+        Write-Host ("[mcp] done in {0:N0}s" -f $sw.Elapsed.TotalSeconds) -ForegroundColor Green
+    }
+    catch {
+        Set-StepFailed 'mcp'
+        Write-Host ("[mcp] FAILED after {0:N0}s: {1}" -f $sw.Elapsed.TotalSeconds, $_.Exception.Message) -ForegroundColor Red
+        $script:failed.Add('mcp')
+    }
+    finally { $sw.Stop() }
+}
+
 # --- 5. AI -----------------------------------------------------------------------
 
 if (-not $SkipAi) {
@@ -444,6 +643,13 @@ if (-not $SkipAi) {
     Invoke-ScenarioStep -Name 'ai-foundry' -Scenario 'foundry'
 }
 else { Write-Host "Skipping AI workloads per -SkipAi" -ForegroundColor DarkGray }
+
+# --- 6. MCP -----------------------------------------------------------------------
+
+if (-not $SkipMcp) {
+    Invoke-McpStage
+}
+else { Write-Host "Skipping mcp per -SkipMcp" -ForegroundColor DarkGray }
 
 # --- Summary ---------------------------------------------------------------------
 
