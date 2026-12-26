@@ -10,5 +10,3 @@ swap=2GB
 # Use the host's loopback networking so localhost services (llama.cpp on
 # 127.0.0.1:9931) are reachable from Windows apps.
 networkingMode=mirrored
-# Prevent WSL from holding the host's disk on shutdown.
-autoMemoryPressureExtend=false

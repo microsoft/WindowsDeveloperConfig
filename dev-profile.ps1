@@ -776,6 +776,14 @@ function Invoke-DotfilesStage {
             Copy-Item (Join-Path $src 'wslconfig') $wslCfg -Force
             Write-Host "  .wslconfig written (run 'wsl --shutdown' to apply)"
         } else { Write-Host "  .wslconfig exists; keeping user config" }
+        # Neovim config (only if absent)
+        $nvimDir = Join-Path $env:USERPROFILE '.config\nvim'
+        $nvimInit = Join-Path $nvimDir 'init.lua'
+        if (-not (Test-Path -LiteralPath $nvimInit)) {
+            New-Item -ItemType Directory -Path $nvimDir -Force | Out-Null
+            Copy-Item (Join-Path $src 'init.lua') $nvimInit -Force
+            Write-Host "  nvim init.lua written"
+        } else { Write-Host "  nvim init.lua exists; keeping user config" }
         # Global gitignore (referenced by gitconfig excludesfile)
         $gitIgnoreDir = Join-Path $env:USERPROFILE '.config\git'
         $gitIgnore = Join-Path $gitIgnoreDir 'ignore.global'
