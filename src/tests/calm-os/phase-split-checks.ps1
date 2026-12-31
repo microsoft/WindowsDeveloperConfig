@@ -319,11 +319,18 @@ function Write-SplitFixture([string] `$Name) {
     `$scope = if (([Environment]::GetCommandLineArgs() -join ' ') -match '-Scope Machine') { 'machine-process' } else { 'user-process' }
     Add-Content -LiteralPath '$record' -Value "`$Name|`$scope|`$(`$Script:DevConfigScope)|restart=`$(`$Script:DevConfigRestartRequired)"
 }
+# When a test holds the user's progress file, the machine phase waits here until it's let go, so the user phase never
+# starts while it's held.
+function Wait-SplitFixtureRelease {
+    if (-not (Test-Path -LiteralPath '$record.hold')) { return }
+    `$deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while (-not (Test-Path -LiteralPath '$record.released') -and [DateTime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }
+}
 "@
     [IO.File]::WriteAllText((Join-Path $root 'steps\split-both.ps1'), $writeFixture + @"
 function Invoke-SplitBothPhase {
     Invoke-DevConfigSteps -Steps @(
-        New-DevConfigOperation -Name 'MachineOne' -Install (New-DevConfigStep -Name 'MachineOne' -Check { `$false } -Apply { Write-SplitFixture 'MachineOne'; Set-DevConfigStepRestartPending -Reason 'fixture' })
+        New-DevConfigOperation -Name 'MachineOne' -Install (New-DevConfigStep -Name 'MachineOne' -Check { `$false } -Apply { Write-SplitFixture 'MachineOne'; Wait-SplitFixtureRelease; Set-DevConfigStepRestartPending -Reason 'fixture' })
         New-DevConfigOperation -Name 'UserOne' -Install (New-DevConfigStep -Name 'UserOne' -Check { Test-Path -LiteralPath '$record.UserOne' } -Apply { Write-SplitFixture 'UserOne'; Set-Content -LiteralPath '$record.UserOne' -Value 1 })
     )
 }
@@ -411,6 +418,45 @@ function Invoke-SplitUserPhase {
                 Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CalmOS\$leftover") -Force -ErrorAction SilentlyContinue
             }
         }
+    }
+
+    Check "A progress file the relay couldn't open, still holding an earlier run, is started over, not appended to" {
+        $old = 'e' * 32
+        [IO.File]::WriteAllText($userProgress, "{`"v`":1,`"runId`":`"$old`",`"event`":`"run.start`"}`n{`"v`":1,`"runId`":`"$old`",`"event`":`"run.end`"}`n")
+        # Another program holds the earlier file without sharing writes while the driver starts, so the relay drops the
+        # machine phase's events. The machine phase's first step waits until it lets go. The relay starts its five
+        # attempts to open the file (about 0.75 s) as it starts the machine phase, so they are over 2 s after that step
+        # runs. Only then is the file released, and the user phase starts after that.
+        Remove-Item -LiteralPath $record, "$record.released" -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText("$record.hold", '')
+        $ready = Join-Path $temp 'holder.ready'
+        $holder = "`$s = [IO.FileStream]::new('$userProgress', 'Open', 'Read', 'Read'); [IO.File]::WriteAllText('$ready', ''); " +
+            "`$deadline = [DateTime]::UtcNow.AddSeconds(120); while (-not (Test-Path -LiteralPath '$record') -and [DateTime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }; " +
+            "Start-Sleep -Seconds 2; `$s.Dispose(); [IO.File]::WriteAllText('$record.released', '')"
+        $shell = (Get-Process -Id $PID).Path
+        $holderProcess = Start-Process -FilePath $shell -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand',
+            ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($holder))) -PassThru -WindowStyle Hidden
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while (-not (Test-Path -LiteralPath $ready) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+        Assert (Test-Path -LiteralPath $ready) 'The holder never opened the file.'
+        $empty = Join-Path $temp 'stdin.txt'
+        $output = Join-Path $temp 'driver-locked.txt'
+        $proc = Start-Process -FilePath $shell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $root 'dev-config.ps1')`"",
+            '-Workload', 'splitfixture', '-Action', 'Full', '-AllowUnsigned', '-Progress', '-NoWait', '-NoRestart' `
+            -RedirectStandardInput $empty -RedirectStandardOutput $output -Wait -PassThru -WindowStyle Hidden
+        $holderProcess.WaitForExit()
+        Remove-Item -LiteralPath "$record.hold", "$record.released" -ErrorAction SilentlyContinue
+        $console = [IO.File]::ReadAllText($output)
+        Assert ($proc.ExitCode -eq 3010) "Exit code $($proc.ExitCode). Output:`n$console"
+        $events = @(Get-Content -LiteralPath $userProgress | ForEach-Object { $_ | ConvertFrom-Json })
+        $runIds = @($events | ForEach-Object { $_.runId } | Select-Object -Unique)
+        Assert ($runIds.Count -eq 1 -and $runIds[0] -ne $old) "Run ids: $($runIds -join ', ')"
+        $names = ($events | ForEach-Object { $_.event }) -join ','
+        Assert ($events[0].event -eq 'run.start' -and $events[-1].event -eq 'run.end' -and
+            @($events | Where-Object { $_.event -eq 'run.end' }).Count -eq 1) "Events: $names"
+        # What a consumer sees: the file starts over with the user phase, so the machine phase's events aren't in it.
+        $machineStarts = @($events | Where-Object { $_.event -eq 'phase.start' -and $_.PSObject.Properties['scope'] -and $_.scope -eq 'machine' })
+        Assert ($machineStarts.Count -eq 0 -and @($events | Where-Object { $_.event -eq 'phase.start' }).Count -gt 0) "The relay wasn't locked out: $names"
     }
 
     Check 'A failed machine phase stops the run before the user phase' {

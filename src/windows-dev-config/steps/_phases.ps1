@@ -271,7 +271,9 @@ function Invoke-DevConfigMachinePhase {
         [switch] $AppendProgress
     )
     $skip = 0
-    if ($ProgressTo -and $AppendProgress) {
+    # After a restart the relay skips the events it already copied, unless the machine phase will start its own file
+    # over because that holds another run; then every event in it is new.
+    if ($ProgressTo -and $AppendProgress -and (Get-DevConfigProgressRunState -Path $ProgressFrom -RunId $RunId) -ne 'Other') {
         $skip = (Copy-DevConfigMachineProgress -From $ProgressFrom -RunId $RunId).Count
     }
     try {

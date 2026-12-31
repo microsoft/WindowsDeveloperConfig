@@ -80,10 +80,14 @@ log stay as they are. `-Progress` cannot be combined with `-Scenario`.
   until that point it still holds the previous run. Tools that follow a run start setup from a
   window that isn't elevated.
 - **Format**: UTF-8 without BOM, one JSON object per line (`\n`). A fresh run starts
-  a new file. After the WSL reboot the resumed run appends to it, like the log.
+  a new file. After the WSL reboot the resumed run appends to it, like the log. A run
+  appends only to a file whose first event has its `runId`; a file that holds another
+  run is started over. If the file stays locked so the run can't read it, the run
+  writes no more events to it.
   Read it as it grows: a line is complete once its `\n` is written. Open it with
   `FileShare.ReadWrite` (and `Delete`) so the run can keep writing while you read.
-  The run retries a locked write briefly, then drops that event.
+  The run retries a write briefly while another program holds the file without sharing writes,
+  then drops that event; any other write error drops it at once, and a started write is never repeated.
 - **Every event** has `v` (`1`), `ts` (UTC, `yyyy-MM-ddTHH:mm:ss.fffZ`), `runId`
   (32 hex characters, the same before and after the reboot) and `event`.
 
@@ -101,7 +105,8 @@ log stay as they are. `-Progress` cannot be combined with `-Scenario`.
 `status` is `alreadyOk`, `changed`, `flagged` (best-effort or unconfirmed; the run
 continues), `restartPending` (finishes after Windows restarts), `skipped` (left out with
 `-Skip`; never checked) or `failed` (the run stops). `hresult` (`0x` plus 8 hex digits) is only
-present when the failure carried a specific one. Step `id` is `<phase>/<step>`, the same
+present when the failure, or an exception inside it, carried a specific one, such as the WinGet error
+code inside a failed module install; codes that only name a .NET or PowerShell exception type are left out. Step `id` is `<phase>/<step>`, the same
 id `definitions.json` uses for settings and steps. Package
 steps are `packages/<name>`, where `<name>` is the name of the package, or of its operation or setting. Uninstall
 uses the same ids: removing a package, resetting a setting, and cleaning up a step each report
