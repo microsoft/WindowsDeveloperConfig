@@ -355,8 +355,7 @@ $invokeElevation = [scriptblock]::Create($elevationBody.Substring(1, $elevationB
         $restartSuffix = if ($RestartWhenNeeded) { ' -RestartWhenNeeded' } elseif ($NoRestart) { ' -NoRestart' } else { '' }
         foreach ($AllowUnsigned in @($false, $true)) {
             $flow = if ($AllowUnsigned) { 'src/windows-dev-config' } else { 'windows-dev-config' }
-            $arguments = @('-NoProfile')
-            if (-not $AllowUnsigned) { $arguments += '-ExecutionPolicy', 'RemoteSigned' }
+            $arguments = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned')
             foreach ($exitCode in @(0, 7, 3010)) {
                 $script:preflightRequests = @()
                 $script:diagnosticRemovals = @()

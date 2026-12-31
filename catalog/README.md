@@ -46,7 +46,7 @@ The file says what setup does, not what state the machine is in. Show it; don't 
 - **Titles.** A package shows `displayName`, or `name` when that's `null`. An item or setting shows `description`, or `name` when it has none. A workload phase shows its `title`; in the `devconfig` workload, `titles.Partial` replaces it for Standard.
 - **Detection.** A registry item is done when the value equals `value`; with `policy: "machine"`, setup also checks its entry in the machine's local Group Policy (`Registry.pol`), since the value alone can read as set while the policy isn't. Setup checks a package with WinGet by id. Its `ids[].detect` are display hints only: `arpDisplayName` (the exact Apps & Features name) or `arpDisplayNamePrefix`, `commands` (bare `.exe`, `.cmd`, or `.bat` names on PATH), and `paths` (rooted at one `%VAR%`, no `..`). `{}` means none are verified. Never run them; they can disagree with WinGet. Steps declare no detection.
 - **Reset.** Uninstall sets a registry item to `resetValue`, or removes the value when there's none; a `policy: "machine"` item is also removed from local Group Policy (Not Configured), because removing only the value is undone at the next Group Policy refresh. That's the cleanup target, not the value the machine had before. A package is uninstalled unless `uninstall.keep` is `true`; `uninstall.operation` names its extra cleanup. A step cleans up in its own script.
-- **Elevation.** Writing an `HKLM` value needs administrator rights.
+- **Elevation.** Writing an `HKLM` value needs administrator rights. Setup runs in two phases: an elevated `machine` phase and a `user` phase as the signed-in user, without administrator rights. An item's `scope` and a package's `install.scope` say which phase applies it. Without one, a registry item follows its hive (`HKLM` or `policy: "machine"`: `machine`; `HKCU`: `user`) and a step or package is `machine`. Uninstall runs everything in one elevated run.
 - **Not declared:** dependencies between items, which items need a restart, and security impact. Unknown doesn't mean none.
 - **Order** is the order setup runs things, not a dependency plan.
 
@@ -65,12 +65,20 @@ The file says what setup does, not what state the machine is in. Show it; don't 
 write machine-readable progress. It is opt-in and additive: the console text and the
 log stay as they are. `-Progress` cannot be combined with `-Scenario`.
 
-- **File**: `<workload>-progress.jsonl` next to `dev-config.ps1` and its
-  `<workload>-log.txt` (`%ProgramData%\CalmOS\devconfig-progress.jsonl` for presets).
-  The path isn't a parameter because the run is elevated. It writes only inside its
-  own install folder, which only Administrators and SYSTEM can write. A direct
-  `-AllowUnsigned` run from a folder other users can change prints a warning and
-  writes no progress. Runs started by `bootstrap.ps1` always install to a protected folder.
+- **File**: setup (`Full`, `Partial`) writes `<workload>-progress.jsonl` in the signed-in
+  user's `%LOCALAPPDATA%\CalmOS` (`devconfig-progress.jsonl` for presets). Setup runs in a
+  machine phase (elevated) and a user phase (the signed-in user, not elevated); the user
+  phase owns this file and copies in the machine phase's events as they happen, so one
+  file covers the whole run. The elevated machine phase writes only its own copy in the
+  install folder, which only Administrators and SYSTEM can write, and never writes to the
+  user's folder. Cleanup (`Uninstall`) still runs as one elevated run and writes the file
+  next to `dev-config.ps1` (`%ProgramData%\CalmOS`). The path isn't a parameter. A direct
+  `-AllowUnsigned` run from a folder other users can change writes no machine-phase events,
+  with a warning. Runs started by `bootstrap.ps1` always install to a protected folder.
+  Started from an elevated window, setup can't write the user's folder until the user
+  phase starts, so the file is replaced only then, with the machine phase's events copied in;
+  until that point it still holds the previous run. Tools that follow a run start setup from a
+  window that isn't elevated.
 - **Format**: UTF-8 without BOM, one JSON object per line (`\n`). A fresh run starts
   a new file. After the WSL reboot the resumed run appends to it, like the log.
   Read it as it grows: a line is complete once its `\n` is written. Open it with
@@ -81,14 +89,14 @@ log stay as they are. `-Progress` cannot be combined with `-Scenario`.
 
 | `event` | Extra fields | When |
 | --- | --- | --- |
-| `run.start` | `action`, `workload`, `phaseCount`, `minor` | The elevated worker starts a fresh run. |
+| `run.start` | `action`, `workload`, `phaseCount`, `minor` | A fresh run starts. Once per run. |
 | `run.resume` | `action`, `workload`, `phaseCount`, `minor` | The run continues after the reboot. |
-| `phase.start` | `index` (1-based), `count`, `id` (phase file name, such as `registry-system`), `title` | Before each phase. |
+| `phase.start` | `index` (1-based), `count`, `id` (phase file name, such as `registry-system`), `title`, `scope` (`machine` or `user`; absent when one process runs every step, as in cleanup) | Before each phase. A phase file with steps for both phases starts once in each, machine phases first, numbered together. |
 | `step.start` | `id`, `title` | Before a step that isn't already done is applied (the console's `->` line). |
 | `step.progress` | `id`, `phase`, `stage` (`downloading` or `installing`), optional `percent` (0-100), optional `bytes` and `total` (downloaded and expected bytes) | While a package installs or upgrades, between its `step.start` and `step.end`. At most four a second per step; a new `stage` is always written. |
 | `step.end` | `id`, `status`, optional `message`, optional `hresult` | Each step's result. |
 | `reboot.pending` | `reason` (`restartRequired`) | Setup is about to restart Windows, after `run.end`. A `-RestartWhenNeeded` resume task appends `run.resume` with the same `runId`; running the same command again starts a new file. |
-| `run.end` | `status` (`completed` or `failed`), `exitCode` (`0`, `1`, or `3010` when a restart is needed), `changed`, `alreadyOk`, `flagged`, `restartRequired`, optional `message` | The run finished or stopped. Counts are the console summary's and include steps before the reboot. |
+| `run.end` | `status` (`completed` or `failed`), `exitCode` (`0`, `1`, or `3010` when a restart is needed), `changed`, `alreadyOk`, `flagged`, `restartRequired`, optional `message` | The run finished or stopped. Once per run: after the user phase, or after a machine phase that failed, since the user phase then doesn't start. Counts are the console summary's, cover both phases and include steps before the reboot. |
 
 `status` is `alreadyOk`, `changed`, `flagged` (best-effort or unconfirmed; the run
 continues), `restartPending` (finishes after Windows restarts), `skipped` (left out with

@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Script:DevConfigDefinitionsSha256 = 'c2c2e0ad31e7c06fa9885d76268d8c7c6a855ce5ad9375c2686a2c6e9f4b898f'
+$Script:DevConfigDefinitionsSha256 = '7e8710f36314dd8bc620f5162aadabb055765ebaa131f8412932c4cbbf5a93e4'
 $Script:DevConfigDefinitionsMajor = 1
 $Script:DevConfigDefinitionsPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'definitions.json'
 $Script:DevConfigDefinitions = $null
@@ -133,6 +133,29 @@ function Test-DevConfigItemAction {
     return @($Item['actions']) -contains $Action
 }
 
+function ConvertTo-DevConfigStepScope {
+    param([Parameter(Mandatory)] [string] $Scope)
+    switch ($Scope) {
+        'machine' { return 'Machine' }
+        'user' { return 'User' }
+        default { throw "Unknown scope '$Scope' in setup definitions." }
+    }
+}
+
+# The phase of a split run (Machine or User) that runs a plan entry's code: its step item's or package operation's
+# scope, or its package's install.scope. Machine when none is declared.
+function Get-DevConfigPlanEntryScope {
+    param([Parameter(Mandatory)] $Entry)
+    $record = switch ($Entry.Kind) {
+        'package' { $Entry.Package['install'] }
+        default { $Entry.Item }
+    }
+    if ($record -and $record.Contains('scope')) {
+        return ConvertTo-DevConfigStepScope -Scope $record['scope']
+    }
+    return 'Machine'
+}
+
 # Registry setting hashtable, as New-DevConfigRegistryStep takes it, for a definitions item.
 function ConvertTo-DevConfigRegistrySetting {
     param([Parameter(Mandatory)] [System.Collections.IDictionary] $Item)
@@ -142,6 +165,7 @@ function ConvertTo-DevConfigRegistrySetting {
     if ($Item.Contains('description')) { $setting.Description = $Item['description'] }
     if ($Item.Contains('bestEffort') -and $Item['bestEffort']) { $setting.BestEffort = $true }
     if ($registry.Contains('policy') -and $registry['policy'] -eq 'machine') { $setting.Policy = 'Machine' }
+    if ($Item.Contains('scope')) { $setting.Scope = ConvertTo-DevConfigStepScope -Scope $Item['scope'] }
     foreach ($key in 'value', 'resetValue') {
         if (-not $registry.Contains($key)) { continue }
         $value = $registry[$key]
@@ -404,6 +428,7 @@ function Resolve-DevConfigPlanSteps {
                     $built.SkipIds = @(@($built.SkipIds) + (Get-DevConfigPackageSkipIds -Package $entry.Package) | Select-Object -Unique)
                 }
                 if ($entry.Description -and -not ($keepDescription -and $entry.Kind -eq 'step')) { $built.Description = $entry.Description }
+                $built.Scope = Get-DevConfigPlanEntryScope -Entry $entry
                 $built
             }
         }

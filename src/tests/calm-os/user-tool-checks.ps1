@@ -131,6 +131,8 @@ try {
     }
 
     Check 'Per-user tools run as the signed-in user, and in this process for another account' {
+        # Setup runs them in its user phase; only cleanup still reaches them elevated.
+        $Script:DevConfigAction = 'Uninstall'
         $script:runs = @()
         function script:Test-DevConfigIsAdmin { $true }
         function script:Invoke-DevConfigUnelevatedCommand { param($FilePath, $Arguments, $TimeoutSeconds) $script:runs += "user:$FilePath"; [pscustomobject]@{ ExitCode = 0; Output = '' } }
@@ -406,7 +408,7 @@ try {
         $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $sourceRoot 'dev-config.ps1'), [ref]$tokens, [ref]$errors)
         $statements = @($ast.EndBlock.Statements)
         $flag = [array]::FindIndex([object[]]$statements, [Predicate[object]]{ param($s) $s.Extent.Text -match '^\$Script:DevConfigMachinePathOnly\s*=\s*\$true$' })
-        $elevate = [array]::FindIndex([object[]]$statements, [Predicate[object]]{ param($s) $s.Extent.Text -like 'Invoke-DevConfigElevate *' })
+        $elevate = [array]::FindIndex([object[]]$statements, [Predicate[object]]{ param($s) $s.Extent.Text -match '(?m)^\s*Invoke-DevConfigElevate ' })
         $refresh = [array]::FindIndex([object[]]$statements, [Predicate[object]]{ param($s) $s.Extent.Text -eq 'Update-DevConfigSessionPath' })
         $ensure = [array]::FindIndex([object[]]$statements, [Predicate[object]]{ param($s) $s.Extent.Text -match 'Invoke-DevConfigEnsurePwsh' })
         Assert ($flag -ge 0 -and $flag -lt $elevate) 'The machine-PATH flag must be set before elevating.'

@@ -97,6 +97,10 @@
       },
       "PayloadPath": {
         "type": "string"
+      },
+      "MachinePhaseRunId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
       }
     }
   },
@@ -382,6 +386,7 @@
         {
           "name": "PythonRuntime",
           "kind": "python-runtime",
+          "scope": "user",
           "description": "Install the Python runtime with Python Install Manager",
           "actions": [
             "Full",
@@ -455,7 +460,7 @@
       "install": {
         "method": "winget",
         "intent": "install-or-upgrade",
-        "userScopeOk": true
+        "scope": "user"
       },
       "uninstall": {
         "order": 1,
@@ -856,6 +861,7 @@
         {
           "name": "GitHubCopilotProfile",
           "kind": "step",
+          "scope": "user",
           "description": "Add a GitHub Copilot profile to Windows Terminal",
           "uninstallDescription": "Remove the Copilot Terminal fragment and icon",
           "actions": [
@@ -868,6 +874,7 @@
         {
           "name": "WinUITemplates",
           "kind": "step",
+          "scope": "user",
           "description": "Install WinUI dotnet-new templates",
           "uninstallDescription": "Uninstall the WinUI dotnet-new template package",
           "actions": [
@@ -879,6 +886,7 @@
         {
           "name": "WinSkillsMarketplace",
           "kind": "step",
+          "scope": "user",
           "description": "Add win-dev-skills to the Copilot plugin marketplace",
           "uninstallDescription": "Remove the win-dev-skills Copilot marketplace",
           "actions": [
@@ -891,6 +899,7 @@
         {
           "name": "WinUIPlugin",
           "kind": "step",
+          "scope": "user",
           "description": "Install the WinUI Copilot plugin from win-dev-skills",
           "uninstallDescription": "Uninstall the WinUI Copilot plugin",
           "actions": [
@@ -953,6 +962,7 @@
         {
           "name": "CascadiaDefaultFont",
           "kind": "step",
+          "scope": "user",
           "description": "Configure Cascadia Mono NF for the next sign-in",
           "actions": [
             "Full",
@@ -972,6 +982,7 @@
         {
           "name": "PowerShellAnalyzerSettings",
           "kind": "step",
+          "scope": "user",
           "description": "Configure PSScriptAnalyzer in VS Code.",
           "actions": [
             "Full"
@@ -985,6 +996,7 @@
         {
           "name": "OhMyPoshProfile",
           "kind": "step",
+          "scope": "user",
           "description": "Add Oh My Posh init to the PowerShell 7 profile",
           "uninstallDescription": "Remove managed Oh My Posh profile initialization",
           "actions": [
@@ -1303,6 +1315,7 @@
         {
           "name": "WebSearchOff",
           "kind": "registry",
+          "scope": "machine",
           "description": "Disable web search in Start/Search",
           "actions": [
             "Full",
@@ -1402,6 +1415,7 @@
         {
           "name": "RustStableToolchain",
           "kind": "step",
+          "scope": "user",
           "description": "Install and default the stable Rust toolchain",
           "actions": [
             "Full"
@@ -1415,6 +1429,7 @@
         {
           "name": "DarkTheme",
           "kind": "step",
+          "scope": "user",
           "description": "Force dark app/system theme",
           "actions": [
             "Full",
@@ -1450,6 +1465,7 @@
         {
           "name": "Ps7DefaultProfile",
           "kind": "step",
+          "scope": "user",
           "description": "Set PowerShell 7 as the default Windows Terminal profile",
           "uninstallDescription": "Remove Terminal defaults and PowerShell, Copilot, and Ubuntu profiles",
           "actions": [
@@ -1467,6 +1483,7 @@
         {
           "name": "TypeScriptCompiler",
           "kind": "step",
+          "scope": "user",
           "description": "Install the TypeScript compiler globally with npm.",
           "actions": [
             "Full"
@@ -1498,6 +1515,7 @@
         {
           "name": "VSCodeExtensions",
           "kind": "step",
+          "scope": "user",
           "description": "Install or verify requested VS Code extensions.",
           "actions": [
             "Full"
@@ -1523,6 +1541,7 @@
         {
           "name": "WslUbuntu",
           "kind": "step",
+          "scope": "user",
           "description": "Install the default Ubuntu distro",
           "actions": [
             "Full",

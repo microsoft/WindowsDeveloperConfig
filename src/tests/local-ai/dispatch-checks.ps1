@@ -95,7 +95,7 @@ function Assert-DevConfigWorkloadContent {
                 Assert-Equal $script:contentChecks.Count 2 'AI should check content hashes before and after copy'
                 Assert-Equal $script:childArguments.Count $(if ($NoLaunch) { 0 } else { $scenarioArguments.Count }) 'NoLaunch should not execute the installer'
                 Assert-Equal $scenarioArguments[$scenarioArguments.IndexOf('-File') + 1] $expectedTarget 'Dispatch should select only the requested installer'
-                Assert-Equal ($scenarioArguments -contains '-ExecutionPolicy') (-not $AllowUnsigned) 'Signed dispatch should retain RemoteSigned'
+                Assert-Equal ($scenarioArguments[0..2] -join ' ') '-NoProfile -ExecutionPolicy RemoteSigned' 'Dispatch names RemoteSigned, signed or not'
                 Assert-Equal ($scenarioArguments -contains '-Backend') ($Scenario -in @('local-ai', 'pytorch')) 'Only PyTorch and local AI should receive backend selection'
                 Assert-Equal ($scenarioArguments -contains '-Runtime') ($Scenario -eq 'local-ai') 'Only local AI should receive runtime selection'
                 Assert-Equal ($scenarioArguments -contains '-RequireTriton') $RequireTriton 'Dispatch should preserve Triton selection'
