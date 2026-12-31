@@ -34,7 +34,7 @@ $shell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPo
 
 $Script:DevConfigAllowUnsigned = $true
 $command = Get-DevConfigTerminalFontCommand -ScriptPath $script
-Assert-Check ($command -like "`"$shell`" -NoProfile -ExecutionPolicy Bypass -File *-ApplyTerminalFont -AllowUnsigned") "The unsigned RunOnce command names a policy: $command"
+Assert-Check ($command -like "`"$shell`" -NoProfile -ExecutionPolicy RemoteSigned -File *-ApplyTerminalFont -AllowUnsigned") "The unsigned RunOnce command names RemoteSigned: $command"
 $Script:DevConfigAllowUnsigned = $false
 $signed = Get-DevConfigTerminalFontCommand -ScriptPath $script
 $Script:DevConfigAllowUnsigned = $true
@@ -60,10 +60,15 @@ $script:pending = New-Pending $command
 $script:registered = $command
 Assert-Check (Test-DevConfigCascadiaDefaultFont) 'A schedule this version made counts as done'
 
-$legacy = $command.Replace(' -ExecutionPolicy Bypass', '')
+$legacy = $command.Replace(' -ExecutionPolicy RemoteSigned', '')
 $script:pending = New-Pending $legacy
 $script:registered = $legacy
 Assert-Check (-not (Test-DevConfigCascadiaDefaultFont)) 'A schedule an older version left, with no policy, is replaced'
+
+$bypass = $command.Replace('-ExecutionPolicy RemoteSigned', '-ExecutionPolicy Bypass')
+$script:pending = New-Pending $bypass
+$script:registered = $bypass
+Assert-Check (-not (Test-DevConfigCascadiaDefaultFont)) 'A schedule an older version left with Bypass is replaced'
 
 $script:pending = New-Pending $command
 $script:registered = $null

@@ -555,14 +555,10 @@ function Get-DevConfigRelaunchArguments {
         [string] $RunId,
         [switch] $RelayMachineProgress
     )
-    $arguments = @('-NoProfile')
-    if (-not $AllowUnsigned) {
-        $arguments += '-ExecutionPolicy', 'RemoteSigned'
-    } elseif ($ApplyTerminalFont) {
-        # The font update runs from RunOnce at the next sign-in, where no process policy is inherited; under the
-        # default Restricted policy powershell.exe wouldn't run the unsigned script at all.
-        $arguments += '-ExecutionPolicy', 'Bypass'
-    }
+    # A scheduled task or RunOnce starts a process with no policy of its own, and under Windows' default (Restricted)
+    # Windows PowerShell wouldn't run setup's scripts at all. RemoteSigned runs them, signed or not: they're local,
+    # and bootstrap unblocks every script it installs.
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned')
     $arguments += '-File', "`"$ScriptPath`""
     if ($ApplyTerminalFont) {
         $arguments += '-ApplyTerminalFont'

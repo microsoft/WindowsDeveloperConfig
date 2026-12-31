@@ -31,6 +31,11 @@ anything runs, forwarding through elevation, relaunch, and reboot resume, and
 that skipped items are never checked or changed. Run it in both Windows
 PowerShell 5.1 and PowerShell 7.
 
+`src\tests\calm-os\script-policy-checks.ps1` runs the user phase's task and the
+resume task's command lines for unsigned scripts without PowerShell 7, under a
+simulated `Restricted` or `AllSigned` policy, and checks that they start;
+nothing is registered. Run it in both Windows PowerShell 5.1 and PowerShell 7.
+
 `src\tests\calm-os\restart-checks.ps1` checks restart handling with simulated
 WSL, task scheduler, console keys, and `shutdown.exe` calls: Ubuntu waits for
 the restart and phases that can wait run last; at a console setup asks

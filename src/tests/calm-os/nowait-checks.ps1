@@ -31,12 +31,13 @@ Assert-Check ($arguments -like '*-Resumed -NoWait') "Reboot resume keeps -NoWait
 Assert-Check ((Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -Action Full) -notcontains '-NoWait') 'Without -NoWait the command line is unchanged'
 Assert-Check ((Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -ApplyTerminalFont -NoWait) -notcontains '-NoWait') 'The Terminal font helper never gets -NoWait'
 
-# The font helper runs from RunOnce at the next sign-in with no inherited policy, so it names one itself.
+# Every relaunch, signed or not, names RemoteSigned: a task or RunOnce starts it with no policy of its own.
 $arguments = (Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -ApplyTerminalFont -AllowUnsigned) -join ' '
-Assert-Check ($arguments -ceq '-NoProfile -ExecutionPolicy Bypass -File "C:\Setup\dev-config.ps1" -ApplyTerminalFont -AllowUnsigned') "The unsigned font helper names a policy: $arguments"
+Assert-Check ($arguments -ceq '-NoProfile -ExecutionPolicy RemoteSigned -File "C:\Setup\dev-config.ps1" -ApplyTerminalFont -AllowUnsigned') "The unsigned font helper names RemoteSigned: $arguments"
 $arguments = (Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -ApplyTerminalFont) -join ' '
 Assert-Check ($arguments -ceq '-NoProfile -ExecutionPolicy RemoteSigned -File "C:\Setup\dev-config.ps1" -ApplyTerminalFont') "The signed font helper keeps RemoteSigned: $arguments"
-Assert-Check ((Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -Action Full -AllowUnsigned) -notcontains '-ExecutionPolicy') 'Other unsigned relaunches are unchanged'
+$arguments = (Get-DevConfigRelaunchArguments -ScriptPath 'C:\Setup\dev-config.ps1' -Action Full -AllowUnsigned) -join ' '
+Assert-Check ($arguments -ceq '-NoProfile -ExecutionPolicy RemoteSigned -File "C:\Setup\dev-config.ps1" -Action Full -NoElevate -AllowUnsigned') "Other unsigned relaunches name RemoteSigned too: $arguments"
 
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $sourceRoot 'bootstrap.ps1'), [ref]$null, [ref]$null)
 $blocks = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.ParamBlockAst] }, $true) |

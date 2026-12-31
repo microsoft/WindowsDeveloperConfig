@@ -317,7 +317,7 @@ try {
             $call = $script:Starts[0]
             Assert ($call.Wait -and $call.NoNewWindow -and $call.PassThru) 'Process waiting and console behavior changed.'
             Assert (($call.Arguments -join ' ') -eq
-                '-NoProfile -File "C:\Setup Files\dev-config.ps1" -Action Partial -Workload winui -NoElevate -Resumed -AllowUnsigned') 'Relaunch arguments changed.'
+                '-NoProfile -ExecutionPolicy RemoteSigned -File "C:\Setup Files\dev-config.ps1" -Action Partial -Workload winui -NoElevate -Resumed -AllowUnsigned') 'Relaunch arguments changed.'
         }
     }
     Check 'Every script start limits PSModulePath to admin-owned folders' {

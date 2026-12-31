@@ -10,8 +10,8 @@
   Elevates, verifies Microsoft signatures, and installs the repository-root release
   under %ProgramData%\CalmOS with Administrator/SYSTEM write access.
   Files stay on disk for helper loading and reboot resume.
-  Production requests process-scoped RemoteSigned. -AllowUnsigned uses src/ without
-  signature checks or execution-policy changes.
+  Every launch requests process-scoped RemoteSigned; saved policies don't change.
+  -AllowUnsigned uses src/ without signature checks.
 
   Setup runs in two phases. The elevated side runs the machine phase; this process then
   runs the user phase as the signed-in user, without administrator rights, from the files
@@ -543,8 +543,7 @@ function Invoke-CalmOsBootstrap {
         if ($pwsh) { $shell = $pwsh }
     }
     $escapedShell = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($shell)
-    $arguments = @('-NoProfile')
-    if (-not $AllowUnsigned) { $arguments += '-ExecutionPolicy', 'RemoteSigned' }
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned')
 
     # Copies the machine phase's progress events for this run into the user's progress file as the elevated process writes
     # them, until it exits. Its run.end is held back and returned, since the user phase ends the run. -Skip leaves out
@@ -807,8 +806,7 @@ function Invoke-CalmOsBootstrap {
             }
 
             $shellName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
-            $arguments = @('-NoProfile')
-            if (-not $AllowUnsigned) { $arguments += '-ExecutionPolicy', 'RemoteSigned' }
+            $arguments = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned')
             $arguments += '-File', $target, '-Ref', $Ref, '-InstallRoot', $InstallRoot
             if ($Scenario) {
                 $arguments += '-Scenario', $Scenario, '-AiBackend', $AiBackend, '-AiRuntime', $AiRuntime
@@ -1040,8 +1038,7 @@ function Invoke-CalmOsBootstrap {
                 Write-Verbose "Could not read the machine phase's record: $($_.Exception.Message)"
             }
             if ($handoffRunId -eq $phaseRunId) {
-                $userArguments = @('-NoProfile')
-                if (-not $AllowUnsigned) { $userArguments += '-ExecutionPolicy', 'RemoteSigned' }
+                $userArguments = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned')
                 $userArguments += '-File', "`"$(Join-Path $InstallRoot 'dev-config.ps1')`"", '-Action', $Action
                 if ($Workload -ne 'devconfig') { $userArguments += '-Workload', $Workload }
                 if ($Skip.Count -gt 0) { $userArguments += '-Skip', ($Skip -join ',') }
@@ -1240,6 +1237,8 @@ function Invoke-CalmOsBootstrap {
             if (-not $AllowUnsigned) {
                 Assert-DevConfigMicrosoftSigned -Directory $workloadsDir
             }
+            # RemoteSigned refuses an unsigned helper still marked as downloaded, as a -PayloadPath copy can be.
+            Get-ChildItem -LiteralPath $workloadsDir -Recurse -Filter '*.ps1' -File | Unblock-File
             . (Join-Path $workloadsDir '_common\content-hashes.ps1')
             Assert-DevConfigWorkloadContent -WorkloadsRoot $workloadsDir
 
@@ -1265,8 +1264,7 @@ function Invoke-CalmOsBootstrap {
             Remove-Item -LiteralPath $work -Recurse -Force
             $target = Join-Path $scenarioRoot "Workloads\$Scenario\install.ps1"
             Write-Host "  Scenario ready in $scenarioRoot" -ForegroundColor DarkGray
-            $scenarioArguments = @('-NoProfile')
-            if (-not $AllowUnsigned) { $scenarioArguments += '-ExecutionPolicy', 'RemoteSigned' }
+            $scenarioArguments = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned')
             $scenarioArguments += '-File', $target
             if ($Scenario -in @('local-ai', 'pytorch')) { $scenarioArguments += '-Backend', $AiBackend }
             if ($Scenario -eq 'local-ai') { $scenarioArguments += '-Runtime', $AiRuntime }

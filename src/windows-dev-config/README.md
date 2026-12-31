@@ -461,7 +461,7 @@ Administrators/SYSTEM own the setup and download directories and have write acce
 <details>
 <summary><strong>Execution policy</strong></summary>
 
-Production requests process-scoped `RemoteSigned` for every launch, including PowerShell 7 relaunches and reboot resume. Verified files are unblocked to avoid publisher-trust prompts. Organization policy wins: `AllSigned` may still prompt, `Restricted` blocks setup. Setup never changes saved policies or adds trusted publishers. `-AllowUnsigned` leaves execution policy unchanged.
+Production requests process-scoped `RemoteSigned` for every launch, including PowerShell 7 relaunches and reboot resume. Verified files are unblocked to avoid publisher-trust prompts. Organization policy wins: `AllSigned` may still prompt, `Restricted` blocks setup. Setup never changes saved policies or adds trusted publishers. `-AllowUnsigned` gets the same process-scoped `RemoteSigned`, so a run's later processes (the user phase's task, reboot resume, the next sign-in's Terminal font) start under Windows' default policy too; a script still marked as downloaded won't run.
 
 Elevated setup only runs PowerShell 7 from where an administrator installed it (`Program Files\PowerShell\7` or the Store package under `Program Files\WindowsApps`), never a `pwsh.exe` found on `PATH`; otherwise it uses Windows PowerShell by its full path. It loads modules only from admin-owned folders, and installs the WinGet module for all users, so nothing a standard user can write ends up running as administrator.
 
