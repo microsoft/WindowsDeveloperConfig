@@ -230,8 +230,17 @@ if ($Action -ne 'Uninstall') {
         $machineArguments = Get-DevConfigRelaunchArguments -ScriptPath $PSCommandPath -Resumed:$Resumed -AllowUnsigned:$AllowUnsigned `
             -Progress:$Script:DevConfigProgress -NoWait -RequestElevation -Action $Action -Workload $Workload -Skip $Skip `
             -RestartWhenNeeded:$RestartWhenNeeded -NoRestart:$NoRestart -Scope Machine -RunId $driverRunId
+        # The user's progress file gets this run's events only when it holds this run or another (then it starts over).
+        # One that stays locked or can't be read gets none: appending could mix two runs, and starting over could erase
+        # this run's own events.
+        $progressState = if ($progressTo) { Get-DevConfigProgressRunState -Path $progressTo -RunId $driverRunId } else { $null }
+        if ($progressState -eq 'Unknown') {
+            $progressTo = $null
+        }
+        # After a restart the machine phase's events go after the ones already there.
+        $appendProgress = [bool]$savedRunId -and $progressState -eq 'Mine'
         $machine = Invoke-DevConfigMachinePhase -Arguments $machineArguments -ProgressFrom $progressFrom -ProgressTo $progressTo `
-            -RunId $driverRunId -AppendProgress:([bool]$savedRunId)
+            -RunId $driverRunId -AppendProgress:$appendProgress
         if (-not $machine) {
             # A declined UAC prompt returns here; pause so Explorer-launched users can read the reason.
             Write-Host ''
@@ -241,8 +250,9 @@ if ($Action -ne 'Uninstall') {
             exit 1
         }
         if ($machine.ExitCode -ne 0 -and $machine.ExitCode -ne $Script:DevConfigRestartExitCode) {
-            # The user phase doesn't start after a failed machine phase, so the machine phase's run.end ends the run.
-            if ($progressTo -and $machine.RunEnd) {
+            # The user phase doesn't start after a failed machine phase, so the machine phase's run.end ends the run. It
+            # goes only into this run's file; when the relay couldn't open it, it still holds an earlier run.
+            if ($progressTo -and $machine.RunEnd -and (Get-DevConfigProgressRunState -Path $progressTo -RunId $driverRunId) -eq 'Mine') {
                 $null = Write-DevConfigProgressBytes -Path $progressTo -Mode Append -Bytes ([Text.UTF8Encoding]::new($false).GetBytes($machine.RunEnd + "`n"))
             }
             $handoff = $null
@@ -444,30 +454,68 @@ if ($Script:DevConfigProgress) {
         # its run.start among them.
         # After a restart the file already holds the events copied before it; only the rest are added.
         $machineProgress = Join-Path $PSScriptRoot "$Workload-progress.jsonl"
-        $continueProgress = $Script:DevConfigResumed -and [bool]$restoredRunId -and $restoredRunId -eq $Script:DevConfigRunId -and
-            (Test-Path -LiteralPath $progressPath)
+        $priorState = 'Other'
+        if ($Script:DevConfigResumed -and [bool]$restoredRunId -and $restoredRunId -eq $Script:DevConfigRunId) {
+            $priorState = Get-DevConfigProgressRunState -Path $progressPath -RunId $Script:DevConfigRunId
+        }
+        $continueProgress = $priorState -eq 'Mine'
         $alreadyCopied = 0
-        $copied = $null
         try {
             if ($continueProgress -and (Test-Path -LiteralPath $machineProgress)) {
                 $present = [Collections.Generic.HashSet[string]]::new([string[]]@([IO.File]::ReadAllLines($progressPath)))
                 $alreadyCopied = @([IO.File]::ReadAllLines($machineProgress) | Where-Object { $present.Contains($_) }).Count
             }
-            $copied = Copy-DevConfigMachineProgress -From $machineProgress -To $progressPath -RunId $Script:DevConfigRunId -Skip $alreadyCopied -Append:$continueProgress
+            # A file that may hold this run's events from before the restart but can't be read isn't recreated.
+            if ($priorState -ne 'Unknown') {
+                $null = Copy-DevConfigMachineProgress -From $machineProgress -To $progressPath -RunId $Script:DevConfigRunId -Skip $alreadyCopied -Append:$continueProgress
+            }
         } catch {
             # Progress never stops a run.
             Write-Verbose "Could not copy the machine phase's progress: $($_.Exception.Message)"
         }
-        Start-DevConfigProgress -Path $progressPath -Append
-        if ($copied -and $copied.Count -gt 0) { $runEvent = $null }
-    } elseif ($userDriven -and (Test-Path -LiteralPath $progressPath) -and (Get-Item -LiteralPath $progressPath).Length -gt 0) {
+        # The copy counts events even when it couldn't open the file, so the file itself shows whether it holds this
+        # run. If it holds another, the user phase starts it over; if it can't be read, this phase writes no events.
+        switch (Get-DevConfigProgressRunState -Path $progressPath -RunId $Script:DevConfigRunId) {
+            'Mine' {
+                Start-DevConfigProgress -Path $progressPath -Append
+                $runEvent = $null
+            }
+            'Other' {
+                Start-DevConfigProgress -Path $progressPath
+            }
+            default {
+                $Script:DevConfigProgressPath = $null
+                $runEvent = $null
+            }
+        }
+    } elseif ($userDriven) {
         # The driver already copied the machine phase's events, its run.start among them.
-        Start-DevConfigProgress -Path $progressPath -Append
-        $runEvent = $null
+        switch (Get-DevConfigProgressRunState -Path $progressPath -RunId $Script:DevConfigRunId) {
+            'Mine' {
+                Start-DevConfigProgress -Path $progressPath -Append
+                $runEvent = $null
+            }
+            'Other' {
+                Start-DevConfigProgress -Path $progressPath
+            }
+            default {
+                $Script:DevConfigProgressPath = $null
+                $runEvent = $null
+            }
+        }
     } else {
-        # Append after the reboot only when the saved run id came back, so one file never mixes runs.
-        $continueProgress = $Script:DevConfigResumed -and [bool]$restoredRunId -and $restoredRunId -eq $Script:DevConfigRunId
-        Start-DevConfigProgress -Path $progressPath -Append:$continueProgress
+        # Append after the reboot only when the saved run id came back and the file holds that run, so one file never
+        # mixes runs: the id is saved even when the file couldn't be started. A file that can't be read gets no events.
+        $state = 'Other'
+        if ($Script:DevConfigResumed -and [bool]$restoredRunId -and $restoredRunId -eq $Script:DevConfigRunId) {
+            $state = Get-DevConfigProgressRunState -Path $progressPath -RunId $Script:DevConfigRunId
+        }
+        if ($state -eq 'Unknown') {
+            $Script:DevConfigProgressPath = $null
+            $runEvent = $null
+        } else {
+            Start-DevConfigProgress -Path $progressPath -Append:($state -eq 'Mine')
+        }
     }
     if ($runEvent) {
         Write-DevConfigProgress -Event $runEvent -Data $runData

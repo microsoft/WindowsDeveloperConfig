@@ -71,26 +71,84 @@ function Write-DevConfigProgressBytes {
     )
     for ($attempt = 1; $attempt -le 5; $attempt++) {
         try {
-            $stream = [IO.FileStream]::new($Path, $Mode, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete')
-            try {
-                $stream.Write($Bytes, 0, $Bytes.Length)
-            } finally {
-                $stream.Dispose()
+            # A one-byte buffer sends the bytes straight to the file, so a failed write leaves nothing for Dispose to write
+            # again.
+            $stream = [IO.FileStream]::new($Path, $Mode, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete', 1)
+        } catch {
+            # Only a sharing or lock violation (another process has the file open) clears on its own; any other error
+            # would fail the same way on every attempt. PowerShell wraps a constructor's exception in
+            # MethodInvocationException.
+            $openError = $_.Exception
+            if ($openError -is [Management.Automation.MethodInvocationException] -and $openError.InnerException) {
+                $openError = $openError.InnerException
             }
-            return $true
-        } catch [IO.DirectoryNotFoundException] {
-            Write-Verbose "Could not write the progress file: $($_.Exception.Message)"
+            if ($openError -is [IO.IOException] -and ($openError.HResult -band 0xFFFF) -in 32, 33 -and $attempt -lt 5) {
+                Start-Sleep -Milliseconds (50 * $attempt)
+                continue
+            }
+            Write-Verbose "Could not write the progress file: $($openError.Message)"
             return $false
-        } catch [IO.IOException] {
-            # A sharing violation clears as soon as the reader closes the file.
-            Start-Sleep -Milliseconds (50 * $attempt)
+        }
+        # Never retried once writing starts: part of the line may already be in the file, and writing it again would
+        # leave it twice.
+        try {
+            $stream.Write($Bytes, 0, $Bytes.Length)
+            $stream.Flush()
+            return $true
         } catch {
             Write-Verbose "Could not write the progress file: $($_.Exception.Message)"
             return $false
+        } finally {
+            try { $stream.Dispose() } catch { Write-Verbose "Could not close the progress file: $($_.Exception.Message)" }
         }
     }
-    Write-Verbose "Could not write the progress file: $Path stayed locked."
     return $false
+}
+
+# Whose run the progress file holds: 'Mine' when its first event carries RunId, 'Other' when it's missing, empty or
+# another run's, and 'Unknown' when it stays locked or can't be read. A run appends only on 'Mine' and starts over only
+# on 'Other'; on 'Unknown' it writes no events, since appending could mix runs and starting over could erase its own.
+function Get-DevConfigProgressRunState {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $RunId
+    )
+    $first = $null
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            $stream = [IO.FileStream]::new($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+            try {
+                $first = [IO.StreamReader]::new($stream, [Text.UTF8Encoding]::new($false)).ReadLine()
+            } finally {
+                $stream.Dispose()
+            }
+            break
+        } catch {
+            $openError = $_.Exception
+            if ($openError -is [Management.Automation.MethodInvocationException] -and $openError.InnerException) {
+                $openError = $openError.InnerException
+            }
+            if ($openError -is [IO.FileNotFoundException] -or $openError -is [IO.DirectoryNotFoundException]) {
+                return 'Other'
+            }
+            if ($openError -is [IO.IOException] -and ($openError.HResult -band 0xFFFF) -in 32, 33 -and $attempt -lt 5) {
+                Start-Sleep -Milliseconds (50 * $attempt)
+                continue
+            }
+            Write-Verbose "Could not read the progress file: $($openError.Message)"
+            return 'Unknown'
+        }
+    }
+    if (-not $first) { return 'Other' }
+    try {
+        $record = $first | ConvertFrom-Json
+    } catch {
+        return 'Other'
+    }
+    if ($record -is [Management.Automation.PSCustomObject] -and $null -ne $record.PSObject.Properties['runId'] -and $record.runId -eq $RunId) {
+        return 'Mine'
+    }
+    return 'Other'
 }
 
 # Truncates the file on a fresh run and appends after the reboot, like the run log.
@@ -166,7 +224,54 @@ function Get-DevConfigStepId {
     return $Name
 }
 
-# Generic .NET and PowerShell exceptions carry no useful HRESULT, so only specific ones are reported.
+# HRESULTs that only name the kind of .NET or PowerShell exception, not what failed. A failed WinGet module install, for
+# one, throws InvalidOperationException (0x80131509) around the module's own error code.
+$Script:DevConfigGenericHResults = @(
+    0
+    -2147467263 # 0x80004001 E_NOTIMPL
+    -2147467262 # 0x80004002 E_NOINTERFACE (InvalidCastException)
+    -2147467261 # 0x80004003 E_POINTER (NullReferenceException, ArgumentNullException)
+    -2147467259 # 0x80004005 E_FAIL
+    -2147024809 # 0x80070057 E_INVALIDARG (ArgumentException)
+    -2146233088 # 0x80131500 COR_E_EXCEPTION
+    -2146233087 # 0x80131501 COR_E_SYSTEM (PowerShell's RuntimeException)
+    -2146233086 # 0x80131502 COR_E_ARGUMENTOUTOFRANGE
+    -2146233083 # 0x80131505 COR_E_TIMEOUT
+    -2146233079 # 0x80131509 COR_E_INVALIDOPERATION
+    -2146233067 # 0x80131515 COR_E_NOTSUPPORTED
+    -2146233033 # 0x80131537 COR_E_FORMAT
+    -2146233029 # 0x8013153B COR_E_OPERATIONCANCELED
+    -2146232969 # 0x80131577 KeyNotFoundException
+    -2146232828 # 0x80131604 COR_E_TARGETINVOCATION
+    -2146232800 # 0x80131620 COR_E_IO
+)
+
+# The first specific HRESULT in an exception or the ones inside it, outermost first, or $null when every one is generic.
+function Get-DevConfigSpecificHResult {
+    param(
+        [Parameter(Mandatory)] [System.Exception] $Exception
+    )
+    $pending = [Collections.Generic.Queue[System.Exception]]::new()
+    $pending.Enqueue($Exception)
+    # Bounded, in case an exception chain ever loops.
+    for ($seen = 0; $pending.Count -gt 0 -and $seen -lt 32; $seen++) {
+        $current = $pending.Dequeue()
+        # A COMException carries the code it was given, such as a WinGet exit code, even when that equals a managed
+        # exception's default; only an unset one (0, or E_FAIL from setup's own fallback) is generic.
+        $explicit = $current -is [Runtime.InteropServices.COMException] -and $current.HResult -notin @(0, -2147467259)
+        if ($explicit -or $current.HResult -notin $Script:DevConfigGenericHResults) {
+            return $current.HResult
+        }
+        if ($current -is [AggregateException]) {
+            foreach ($inner in $current.InnerExceptions) { $pending.Enqueue($inner) }
+        } elseif ($current.InnerException) {
+            $pending.Enqueue($current.InnerException)
+        }
+    }
+    return $null
+}
+
+# hresult is left out unless the failure, or an exception inside it, carries a specific one.
 function Get-DevConfigProgressFailure {
     param(
         [Parameter(Mandatory)] [string] $Id,
@@ -174,8 +279,9 @@ function Get-DevConfigProgressFailure {
         [Parameter(Mandatory)] [System.Exception] $Exception
     )
     $failure = [ordered]@{ id = $Id; status = $Status; message = $Exception.Message }
-    if ($Exception.HResult -notin @(0, -2146233088, -2146233087)) {
-        $failure['hresult'] = '0x{0:X8}' -f $Exception.HResult
+    $hresult = Get-DevConfigSpecificHResult -Exception $Exception
+    if ($null -ne $hresult) {
+        $failure['hresult'] = '0x{0:X8}' -f $hresult
     }
     return $failure
 }

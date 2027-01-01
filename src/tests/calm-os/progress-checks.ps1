@@ -87,6 +87,27 @@ try {
     Assert-Check ($stopped -and $failedEvent.status -eq 'failed' -and $failedEvent.message -eq 'Plain failure.') 'A failing step reports failed and still stops the run'
     Assert-Check (-not $failedEvent.PSObject.Properties['hresult']) 'A generic PowerShell failure carries no HRESULT'
 
+    # A failed WinGet module install throws InvalidOperationException around the module's code: the code is reported,
+    # not the wrapper's 0x80131509. -1978335107 is 0x8A15007D (APPINSTALLER_CLI_ERROR_ADMIN_CONTEXT_ACTION_PROHIBITED).
+    $wrapped = New-DevConfigStep -Name 'WrappedCode' -Check { $false } -BestEffort -Apply {
+        throw [InvalidOperationException]::new('winget install Example.Tool failed: refused',
+            [Runtime.InteropServices.COMException]::new('refused', -1978335107))
+    }
+    Invoke-DevConfigSteps -Steps @($wrapped)
+    $wrappedEvent = (Read-ProgressEvent $path)[-1]
+    Assert-Check ($wrappedEvent.status -eq 'flagged' -and $wrappedEvent.PSObject.Properties['hresult'] -and $wrappedEvent.hresult -eq '0x8A15007D') "A wrapped failure reports the inner HRESULT: $($wrappedEvent | ConvertTo-Json -Compress)"
+    $generic = New-DevConfigStep -Name 'OnlyGeneric' -Check { $false } -BestEffort -Apply {
+        throw [InvalidOperationException]::new('outer', [ArgumentException]::new('inner'))
+    }
+    Invoke-DevConfigSteps -Steps @($generic)
+    $genericEvent = (Read-ProgressEvent $path)[-1]
+    Assert-Check ($genericEvent.status -eq 'flagged' -and -not $genericEvent.PSObject.Properties['hresult']) "Only generic codes all the way in: no HRESULT: $($genericEvent | ConvertTo-Json -Compress)"
+    $aggregate = [AggregateException]::new([Exception[]]@([InvalidOperationException]::new('a'), [IO.FileNotFoundException]::new('b')))
+    Assert-Check ((Get-DevConfigSpecificHResult -Exception $aggregate) -eq -2147024894) 'Every inner exception of an AggregateException is searched'
+    # A code a COMException was given (a WinGet exit code, say) is kept even when it equals a managed default.
+    Assert-Check ((Get-DevConfigSpecificHResult -Exception ([InvalidOperationException]::new('x', [Runtime.InteropServices.COMException]::new('y', -2147024809)))) -eq -2147024809 -and
+        $null -eq (Get-DevConfigSpecificHResult -Exception ([ArgumentException]::new('z')))) 'A COMException keeps an explicit E_INVALIDARG; an ArgumentException''s default is dropped'
+
     # After the reboot a fully done phase collapses on the console but still reports each step.
     $Script:DevConfigResumed = $true
     $script:console.Clear()
@@ -125,6 +146,54 @@ try {
     try { Write-DevConfigProgress -Event 'run.end' } catch { $threw = $true }
     Assert-Check (-not $threw) 'A failed progress write does not fail the run'
     $Script:DevConfigProgressPath = $null
+
+    # Only a sharing or lock violation is waited out. Any other error fails at once instead of costing about 0.8 s per
+    # event, every event.
+    $badName = Join-Path $work ('x' * 300 + '.jsonl')
+    # The first failure is slow in Windows PowerShell whatever the code does, so it isn't timed.
+    $null = Write-DevConfigProgressBytes -Path $badName -Mode Append -Bytes ([byte[]](65, 10))
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $wrote = Write-DevConfigProgressBytes -Path $badName -Mode Append -Bytes ([byte[]](65, 10))
+    $timer.Stop()
+    Assert-Check (-not $wrote -and $timer.ElapsedMilliseconds -lt 400) "An error that can't clear isn't retried ($($timer.ElapsedMilliseconds) ms; the four retries took at least 500)"
+
+    # A reader that doesn't share writes is waited out, and the line lands once.
+    $locked = Join-Path $work 'locked.jsonl'
+    [IO.File]::WriteAllText($locked, '')
+    $ready = Join-Path $work 'locked.ready'
+    $holder = "`$s = [IO.FileStream]::new('$locked', 'Open', 'Read', 'Read'); [IO.File]::WriteAllText('$ready', ''); Start-Sleep -Milliseconds 250; `$s.Dispose()"
+    $holderProcess = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand',
+        ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($holder))) -PassThru -WindowStyle Hidden
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $ready) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 20 }
+    $wrote = Write-DevConfigProgressBytes -Path $locked -Mode Append -Bytes ([Text.Encoding]::ASCII.GetBytes("{`"event`":`"x`"}`n"))
+    $holderProcess.WaitForExit()
+    Assert-Check ((Test-Path -LiteralPath $ready) -and $wrote -and [IO.File]::ReadAllText($locked) -ceq "{`"event`":`"x`"}`n") 'A sharing violation is retried until the reader closes the file, and the line is written once'
+
+    # A run appends only to a file whose first event is its own.
+    $owned = Join-Path $work 'owned.jsonl'
+    $mine = 'a' * 32
+    Assert-Check ((Get-DevConfigProgressRunState -Path $owned -RunId $mine) -eq 'Other') 'A missing file is no run''s'
+    [IO.File]::WriteAllText($owned, '')
+    Assert-Check ((Get-DevConfigProgressRunState -Path $owned -RunId $mine) -eq 'Other') 'An empty file is no run''s'
+    [IO.File]::WriteAllText($owned, "{`"v`":1,`"runId`":`"$('b' * 32)`",`"event`":`"run.start`"}`n{`"v`":1,`"runId`":`"$mine`",`"event`":`"run.start`"}`n")
+    Assert-Check ((Get-DevConfigProgressRunState -Path $owned -RunId $mine) -eq 'Other') 'A file another run started is not this run''s'
+    [IO.File]::WriteAllText($owned, "{`"v`":1,`"runId`":`"$mine`",`"event`":`"run.start`"}`n")
+    Assert-Check ((Get-DevConfigProgressRunState -Path $owned -RunId $mine) -eq 'Mine') 'A file this run started is its own'
+
+    # A file another program holds without sharing reads is never taken for another run's, which would start it over
+    # and erase this run's events: a brief hold is waited out, a long one is 'Unknown'.
+    foreach ($case in @(@{ Hold = 150; Expected = 'Mine' }, @{ Hold = 3000; Expected = 'Unknown' })) {
+        $heldReady = Join-Path $work "held-$($case.Hold).ready"
+        $heldBy = "`$s = [IO.FileStream]::new('$owned', 'Open', 'ReadWrite', 'None'); [IO.File]::WriteAllText('$heldReady', ''); Start-Sleep -Milliseconds $($case.Hold); `$s.Dispose()"
+        $heldProcess = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand',
+            ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($heldBy))) -PassThru -WindowStyle Hidden
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while (-not (Test-Path -LiteralPath $heldReady) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 20 }
+        $state = Get-DevConfigProgressRunState -Path $owned -RunId $mine
+        $heldProcess.WaitForExit()
+        Assert-Check ((Test-Path -LiteralPath $heldReady) -and $state -eq $case.Expected) "A file held without sharing for $($case.Hold) ms reads as $($case.Expected) ($state)"
+    }
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

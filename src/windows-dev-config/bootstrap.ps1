@@ -1063,13 +1063,43 @@ function Invoke-CalmOsBootstrap {
             }
         }
         if ($progressTo -and $machineRunEnd -and $proc.ExitCode -notin @(0, 3010)) {
-            # The run ends here, so the machine phase's run.end is the run's.
-            $stream = [IO.FileStream]::new($progressTo, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete')
-            try {
-                $bytes = [Text.UTF8Encoding]::new($false).GetBytes($machineRunEnd + "`n")
-                $stream.Write($bytes, 0, $bytes.Length)
-            } finally {
-                $stream.Dispose()
+            # The run ends here, so the machine phase's run.end is the run's. It goes into the file only when that holds
+            # this run: when the relay couldn't open it, it holds an earlier one, and a file that stays locked gets none.
+            $ownRun = $false
+            for ($attempt = 1; $attempt -le 5; $attempt++) {
+                try {
+                    $in = [IO.FileStream]::new($progressTo, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+                    try {
+                        $firstLine = [IO.StreamReader]::new($in, [Text.UTF8Encoding]::new($false)).ReadLine()
+                    } finally {
+                        $in.Dispose()
+                    }
+                    $firstEvent = $null
+                    if ($firstLine) {
+                        try { $firstEvent = $firstLine | ConvertFrom-Json } catch { $firstEvent = $null }
+                    }
+                    $ownRun = $firstEvent -is [Management.Automation.PSCustomObject] -and [bool]$firstEvent.PSObject.Properties['runId'] -and $firstEvent.runId -eq $phaseRunId
+                    break
+                } catch {
+                    $openError = $_.Exception
+                    if ($openError -is [Management.Automation.MethodInvocationException] -and $openError.InnerException) { $openError = $openError.InnerException }
+                    if (-not ($openError -is [IO.IOException] -and ($openError.HResult -band 0xFFFF) -in 32, 33)) { break }
+                    Start-Sleep -Milliseconds (50 * $attempt)
+                }
+            }
+            if ($ownRun) {
+                # Progress is optional: a failed write must not hide the machine phase's failure below.
+                try {
+                    $stream = [IO.FileStream]::new($progressTo, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]'ReadWrite, Delete', 1)
+                    try {
+                        $bytes = [Text.UTF8Encoding]::new($false).GetBytes($machineRunEnd + "`n")
+                        $stream.Write($bytes, 0, $bytes.Length)
+                    } finally {
+                        $stream.Dispose()
+                    }
+                } catch {
+                    Write-Verbose "Could not write the progress file: $($_.Exception.Message)"
+                }
             }
         }
         # 3010 is "succeeded, restart required": report it through $LASTEXITCODE instead of throwing.
